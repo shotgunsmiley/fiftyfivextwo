@@ -10,6 +10,7 @@ const FREE := {"skin": [0, 1, 2, 3, 4], "face": [0, 1, 2, 3], "hair_style": [0, 
 const FACE_NAMES := ["Plain", "Freckles", "Moustache", "Short Beard", "Scarred Veteran", "Grand Beard"]
 const DYE_NAMES := ["Gold", "Teal", "Rose", "Bone White", "Coal Black", "Ember"]
 const TAUNTS := ["(none)", "May the faster hand win.", "I have been practising.", "Blink and you lose.", "Again? Fine.", "Steel never lies."]
+const FEEDBACK_URL := "https://forms.gle/qquXV7ohLNqy4Ee2A"
 const GEM_COL := {"amber": Color("#e8a040"), "garnet": Color("#c0304a"), "sapphire": Color("#3a6ad0"), "voidstone": Color("#a77cf0")}
 
 var M
@@ -388,7 +389,10 @@ func _settings() -> void:
 			else:
 				M.error_toast(rr))
 	var c2 := UI.add_card(body, "dark")
-	UI.add_label(c2, "Pulse Network v5.5.1. PLS is an in-game balance earned by mining and by your phone acting as a node while you mine. It cannot be bought, sold or cashed out.", 16, UI.MUTED)
+	UI.add_label(c2, "Pulse Network v%s. PLS is an in-game balance earned by mining and by your phone acting as a node while you mine. It cannot be bought, sold or cashed out." % str(ProjectSettings.get_setting("application/config/version", "1.0.0")), 16, UI.MUTED)
+	var fb := UI.add_button(c2, "SEND FEEDBACK", "teal", 54, 20)
+	fb.pressed.connect(func(): OS.shell_open(FEEDBACK_URL))
+	UI.add_label(c2, "Found a bug or have an idea? Tell us in a short form.", 15, UI.MUTED)
 	var tut := UI.add_button(c2, "SHOW THE TUTORIAL AGAIN", "stone", 50, 18)
 	tut.pressed.connect(func():
 		await M.api.post("/me/flags", {"tutorial": false})

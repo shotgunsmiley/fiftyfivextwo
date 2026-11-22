@@ -38,7 +38,7 @@ S = load_server(DATA)
 B = S.ApiError
 
 def reg(name):
-    out = S.h_register({'username': name, 'password': 'secret123'}, '1.1.1.1')
+    out = S.h_register({'username': name, 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '1.1.1.1')
     return S.session_user(out['token']), out['token']
 
 def ledger_ok():
@@ -84,7 +84,7 @@ def t_accounts():
         assert e.code == 'name_taken'
     for bad in ('ab', 'has space', 'x' * 17):
         try:
-            S.h_register({'username': bad, 'password': 'secret123'}, 'ip')
+            S.h_register({'username': bad, 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, 'ip')
             raise AssertionError('bad name allowed: ' + bad)
         except B as e:
             assert e.code == 'bad_username'
@@ -93,7 +93,7 @@ def t_accounts():
         raise AssertionError('wrong password accepted')
     except B as e:
         assert e.code == 'bad_login'
-    out = S.h_login({'username': 'ALICE', 'password': 'secret123'}, 'ip')
+    out = S.h_login({'username': 'ALICE', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, 'ip')
     assert S.session_user(out['token'])['uid'] == a['uid']
     assert a['balance'] == 25
     S.h_logout(a, {}, out['token'])
@@ -507,7 +507,7 @@ def t_persistence_pg():
     sys.modules['psycopg2'] = fake
     S3 = load_server(tempfile.mktemp(suffix='.json'), {'DATABASE_URL': 'postgres://fake'})
     assert S3.STORE.name == 'postgres'
-    S3.h_register({'username': 'PgUser', 'password': 'secret123'}, 'ip')
+    S3.h_register({'username': 'PgUser', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, 'ip')
     S3.flush()
     S4 = load_server(tempfile.mktemp(suffix='.json'), {'DATABASE_URL': 'postgres://fake'})
     assert 'pguser' in S4.DB['names']
@@ -554,8 +554,8 @@ def http_part():
                 time.sleep(0.05)
         out = []
         st, h = req('GET', '/health')
-        assert st == 200 and h['version'] == 5.5
-        st, r = req('POST', '/auth/register', {'username': 'HttpHero', 'password': 'secret123'})
+        assert st == 200 and h['version'] == '1.0.0'
+        st, r = req('POST', '/auth/register', {'username': 'HttpHero', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'})
         assert st == 200
         tok = r['token']
         assert req('GET', '/me')[0] == 401

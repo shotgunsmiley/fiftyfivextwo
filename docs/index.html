@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pulse Network — Swing the pick. Power the network.</title>
-<meta name="description" content="Pulse is a free old-school 3D mining game for Android. Your phone helps run the network while you play, and every 10 minutes the network pays you back.">
-<meta property="og:title" content="Pulse Network">
-<meta property="og:description" content="Swing the pick. Power the network. Free mining adventure for Android.">
+<meta name="description" content="Pulse Network 1.0 is a free retro 3D mining, forging and duel game for Android. Your phone helps run the network while you play. PLS is an in-game currency with no cash value. 18+.">
+<meta property="og:title" content="Pulse Network 1.0">
+<meta property="og:description" content="Swing the pick. Power the network. Free retro mining adventure for Android. 18+.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Alegreya:wght@400;500;700&family=Silkscreen&display=swap" rel="stylesheet">
@@ -232,7 +232,7 @@
   @keyframes tick{to{transform:translateX(-100%)}}
   .dot{animation:live 1.6s ease-in-out infinite}
   @keyframes live{50%{box-shadow:0 0 14px var(--green)}}
-  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}#embers{display:none}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}#embers{display:none}.ticker span{padding-left:12px}}
 
   footer{margin:6px 0 26px;padding:14px;text-align:center;color:#b9a882;font-size:13px}
   footer .px{color:var(--gold);font-size:12px}
@@ -255,6 +255,17 @@
   .hero-over .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
   .hero-ver{font-size:11px;color:#d9c9a3;margin-top:10px}
   .hero-ver b{color:var(--gold)}
+  .hero-prev{margin-top:4px;font-size:12px}
+  .hero-prev a{color:#cdbb92}
+  .whatsnew{list-style:none;display:grid;gap:8px}
+  .whatsnew li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:2px solid #b89a62;border-radius:4px;background:rgba(255,250,230,.45);font-size:15px;line-height:1.35}
+  .whatsnew li .skill-ico{flex:0 0 34px;width:34px;height:34px;font-size:17px;color:var(--gold)}
+  .whatsnew b{font-family:'Cinzel',serif;color:#3a1206}
+  .rg-note{margin-top:10px;padding:10px 12px;border:2px solid #7a5a2e;border-radius:4px;background:rgba(58,36,0,.08);font-size:14px;color:var(--ink-dim)}
+  .rg-note b{color:#3a1206}
+  .foot-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-top:10px}
+  .foot-links a{color:#e6d6b0;font-family:'Cinzel',serif;font-weight:600}
+  .foot-rg{margin-top:10px;color:var(--gold);font-family:'Cinzel',serif;font-weight:800;letter-spacing:1px}
 
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
@@ -573,7 +584,7 @@
         <a href="#solana">Solana</a>
         <a href="#future">Roadmap</a>
       </nav>
-      <div class="ticker px"><span><b>●</b> Pulse 5.5.1 is out &nbsp;·&nbsp; Payday every 10 minutes &nbsp;·&nbsp; <b>Monsters</b> hit the town square every 90 minutes &nbsp;·&nbsp; 8 new games &nbsp;·&nbsp; PULSE live on Solana's test network &nbsp;·&nbsp; Open testing: early miners shape the game &nbsp;·&nbsp;</span></div>
+      <div class="ticker px"><span><b>●</b> Pulse 1.0 is out &nbsp;·&nbsp; Network payday every 10 minutes &nbsp;·&nbsp; <b>Monsters</b> hit the town square every 90 minutes &nbsp;·&nbsp; 8 new games &nbsp;·&nbsp; PULSE live on Solana's test network &nbsp;·&nbsp; Early miners shape the game &nbsp;·&nbsp; 18+ · Play responsibly &nbsp;·&nbsp;</span></div>
     </div>
   </header>
 
@@ -627,22 +638,48 @@
     </svg>
     <div class="hero-over">
       <h1>Swing the pick. Power the network.</h1>
-      <p>A free old-school mining adventure for Android. Your phone helps run the network while you play, and every 10 minutes the network pays you back.</p>
+      <p>A free retro mining adventure for Android. Your phone helps run the network while you play, and every 10 minutes your node time turns into PLS, the in-game currency.</p>
       <div class="btns">
-        <a class="btn-gold" href="https://shotgunsmiley.github.io/pulse/download/PulseNetwork_v5.5.1.apk">⬇ Download for Android</a>
+        <a class="btn-gold" href="download/PulseNetwork_v1.0.0.apk">⬇ Download Pulse 1.0</a>
         <a class="btn-stone" href="#play">⛏ Try a strike</a>
       </div>
-      <div class="hero-ver px">Version <b>5.5.1</b> · free · Android may ask you to allow installs from your browser</div>
+      <div class="hero-ver px">Version <b>1.0.0</b> · free · 18+ · Android may ask you to allow installs from your browser</div>
+      <div class="hero-prev"><a href="download/PulseNetwork_v5.5.1.apk">Previous version (5.5.1 test build)</a></div>
     </div>
   </div>
 
   <div class="cols">
     <main>
 
+      <!-- WHAT'S NEW IN 1.0 -->
+      <div class="box stone reveal" id="v1">
+        <div class="panel-title">What's New in 1.0</div>
+        <div class="parch pbody">
+          <div class="big-h">Pulse 1.0 is here.</div>
+          <p class="lead-in">The first full release, after the 5.5.1 test build. Same world, more polish.</p>
+          <ul class="whatsnew">
+            <li><div class="skill-ico">🪪</div><span><b>Sign-up step:</b> confirm you are 18 or older and accept the Terms before you play.</span></li>
+            <li><div class="skill-ico">✉</div><span><b>Feedback button:</b> send a bug or idea straight from the app.</span></li>
+            <li><div class="skill-ico">⛏</div><span><b>Mining and duel fixes:</b> cleaner, steadier screens for mining and duels.</span></li>
+            <li><div class="skill-ico">💾</div><span><b>Safer saves:</b> the server now keeps your progress more safely.</span></li>
+          </ul>
+          <div class="rg-note">Found a bug? Use the in-app button, the <a href="https://forms.gle/qquXV7ohLNqy4Ee2A">feedback form</a> or our <a href="https://discord.gg/7586k5jCED">Discord</a>.</div>
+        </div>
+      </div>
+
       <!-- NEWS -->
       <div class="box stone reveal" id="news">
         <div class="panel-title">Latest News</div>
         <div class="parch" style="margin:10px">
+          <article class="news">
+            <div class="thumb"><svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><use href="#s-chest"/></svg></div>
+            <div>
+              <h3>Pulse 1.0: The first full release</h3>
+              <div class="cat px">Game Update</div>
+              <p>A new sign-up step, an in-app feedback button, mining and duel fixes, and a server that keeps your progress more safely.</p>
+              <a class="more" href="#v1">Read more »</a>
+            </div>
+          </article>
           <article class="news">
             <div class="thumb"><svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice"><use href="#s-golem"/></svg></div>
             <div>
@@ -666,7 +703,7 @@
             <div>
               <h3>PULSE is live on Solana's test network</h3>
               <div class="cat px">Dev Blog</div>
-              <p>Link a Solana wallet in the app and your node rewards also arrive as a real PULSE token. Anyone can count every coin on the public explorer.</p>
+              <p>Link a Solana wallet in the app and your node rewards also arrive as a test PULSE token. Anyone can count every coin on the public explorer.</p>
               <a class="more" href="#solana">Read more »</a>
             </div>
           </article>
@@ -679,7 +716,7 @@
         <div class="parch pbody">
           <div class="big-h">Mining used to need a warehouse.<br><em>Now it needs your thumb.</em></div>
           <div class="vs">
-            <div class="old"><div class="sub-h">Old-school crypto mining</div><ul><li>Rooms full of roaring computers</li><li>Huge electricity bills</li><li>Thousands of dollars of gear before you earn a thing</li></ul></div>
+            <div class="old"><div class="sub-h">Classic crypto mining</div><ul><li>Rooms full of roaring computers</li><li>Huge electricity bills</li><li>Thousands of dollars of gear before you earn a thing</li></ul></div>
             <div class="arrow">➜</div>
             <div class="new"><div class="sub-h">Pulse</div><ul><li>The phone already in your pocket</li><li>Your phone helps run the network while you play</li><li>Free to start. You can't buy your way in.</li></ul></div>
           </div>
@@ -687,7 +724,7 @@
           <div class="grid3">
             <div class="feat"><div class="skill-ico">⛏</div><div><b>Swing</b><span>Time your strikes to hit the gold zone. Perfect hits crack veins faster, haul more ore and level you up.</span></div></div>
             <div class="feat"><div class="skill-ico">📡</div><div><b>Check in</b><span>While you mine, your phone becomes a node. It checks in every 30 seconds, signed with a digital fingerprint only your phone can make.</span></div></div>
-            <div class="feat"><div class="skill-ico">💎</div><div><b>Payday</b><span>Every 10 minutes the network adds up every check-in and pays out. Ten check-ins earn you 1 PLS.</span></div></div>
+            <div class="feat"><div class="skill-ico">💎</div><div><b>Payday</b><span>Every 10 minutes the network adds up every check-in and hands out in-game PLS. Ten check-ins earn you 1 PLS.</span></div></div>
           </div>
 
           <div class="payday">
@@ -736,7 +773,7 @@
         <div class="panel-title">The World</div>
         <div class="parch pbody" style="padding-bottom:4px">
           <div class="big-h">A whole adventure in your pocket.</div>
-          <p class="lead-in">Old-school 3D adventure vibes, built for one thumb. A lamp-lit town with a glowing crystal at its heart, and a mine that goes deeper than you'd think.</p>
+          <p class="lead-in">Retro 3D adventure vibes, built for one thumb. A lamp-lit town with a glowing crystal at its heart, and a mine that goes deeper than you'd think.</p>
         </div>
         <div class="showcase" style="padding-top:0">
           <div class="scard reveal">
@@ -837,7 +874,8 @@
               </div>
             </div>
           </div>
-          <div class="burn">🔥 <b>5% of every duel pot is burned.</b> It's gone forever, so every duel makes PLS a little rarer.</div>
+          <div class="burn">🔥 <b>5% of every duel pot is burned.</b> It's gone forever, which keeps the in-game economy in check.</div>
+          <div class="rg-note"><b>18+ only. Play responsibly.</b> Duels and the Gambit Hall use PLS, an in-game currency. PLS has no cash value, can't be bought with money and can't be cashed out. Only stake what you are happy to lose, and take breaks.</div>
         </div>
       </div>
 
@@ -847,8 +885,8 @@
         <div class="parch pbody">
           <div class="big-h">Every coin, out in the open.</div>
           <p>PULSE lives on <b>Solana</b>, one of the fastest blockchains on the planet. A blockchain is a public record that nobody can secretly edit, so anyone, anywhere can count every PULSE that exists and see exactly where it went.</p>
-          <p style="margin-top:8px">Link a Solana wallet in the app and every reward you earn as a node is also sent to you as a <b>real PULSE token</b>, in your own wallet, under your own control.</p>
-          <p style="margin-top:8px">Right now this runs on Solana's test network, the full dress rehearsal before launch. <b>Test tokens, real tech.</b></p>
+          <p style="margin-top:8px">Link a Solana wallet in the app and every reward you earn as a node is also sent to you as a <b>test PULSE token</b>, in your own wallet, under your own control.</p>
+          <p style="margin-top:8px">Right now this runs on Solana's test network, the full dress rehearsal before launch. <b>Test tokens, real tech.</b> Test PULSE has no cash value.</p>
           <a class="btn-stone sol-link" href="https://explorer.solana.com/address/DpdUyYp9FUMhBVXaMNpwoTy1c9pzYZ4TwHcjVhUgL3vL?cluster=devnet">◎ See PULSE on Solana</a>
           <div class="grid2">
             <div class="feat"><div class="skill-ico">📡</div><div><b>Only phones make new coins</b><span>Right now, the only thing that creates PULSE is phones running the network. No secret stash.</span></div></div>
@@ -871,13 +909,13 @@
       <div class="box stone reveal" id="fair">
         <div class="panel-title">Fair Play</div>
         <div class="parch pbody">
-          <div class="big-h">Cheaters don't get paid.</div>
-          <p class="lead-in">A network that pays people is a network people will try to fool. Pulse was built for that from day one.</p>
+          <div class="big-h">Cheaters don't get rewarded.</div>
+          <p class="lead-in">A network that hands out rewards is a network people will try to fool. Pulse was built for that from day one.</p>
           <div class="grid2">
             <div class="feat"><div class="skill-ico">🖐</div><div><b>Fingerprinted phones</b><span>Each phone has a secret key that never leaves it. A faked check-in won't match.</span></div></div>
             <div class="feat"><div class="skill-ico">🔁</div><div><b>No copy-paste</b><span>Every check-in is numbered. Send an old one again and it bounces.</span></div></div>
-            <div class="feat"><div class="skill-ico">⛏</div><div><b>Real swings only</b><span>Check-ins only count while you're actually mining. Idle phones don't earn.</span></div></div>
-            <div class="feat"><div class="skill-ico">📱</div><div><b>One phone, one paycheck</b><span>Ten phones on one account don't earn ten times. Only one earns at a time.</span></div></div>
+            <div class="feat"><div class="skill-ico">⛏</div><div><b>Real swings only</b><span>Check-ins only count while you're actually mining. Idle phones don't collect PLS.</span></div></div>
+            <div class="feat"><div class="skill-ico">📱</div><div><b>One phone, one reward</b><span>Ten phones on one account don't collect ten times. Only one counts at a time.</span></div></div>
             <div class="feat"><div class="skill-ico">🚦</div><div><b>Speed limits on new coins</b><span>Daily limits per player and a cap for the whole network keep supply in check.</span></div></div>
             <div class="feat"><div class="skill-ico">📒</div><div><b>Books that always balance</b><span>Every coin is recorded leaving one place and arriving in another. Nothing appears from thin air.</span></div></div>
           </div>
@@ -889,17 +927,18 @@
         <div class="panel-title">Quest Log: What's Next</div>
         <div class="parch pbody">
           <div class="big-h">We're still digging.</div>
-          <p class="lead-in">Pulse goes deeper one level at a time. Five levels are already live.</p>
+          <p class="lead-in">Pulse goes deeper one level at a time.</p>
           <div class="qlegend"><span><i style="background:#2f9a35"></i>Complete</span><span><i style="background:#f2c14e"></i>In progress</span><span><i style="background:#a3201a"></i>Not started</span></div>
           <ul class="quests">
             <li class="q-done"><span class="qdot"></span><div><b>Level 1: Phones become nodes</b><span class="tag2">LIVE</span><span class="d">Your phone joins the network the moment you start mining.</span></div></li>
-            <li class="q-done"><span class="qdot"></span><div><b>Level 2: Payday every 10 minutes</b><span class="tag2">LIVE</span><span class="d">Node time turns into PLS automatically, with every coin on the books.</span></div></li>
-            <li class="q-done"><span class="qdot"></span><div><b>Level 3: PULSE on Solana</b><span class="tag2">LIVE</span><span class="d">Rewards land as a real token on Solana's test network, visible to the whole world.</span></div></li>
+            <li class="q-done"><span class="qdot"></span><div><b>Level 2: Payday every 10 minutes</b><span class="tag2">LIVE</span><span class="d">Node time turns into in-game PLS automatically, with every coin on the books.</span></div></li>
+            <li class="q-done"><span class="qdot"></span><div><b>Level 3: PULSE on Solana</b><span class="tag2">LIVE</span><span class="d">Rewards land as a test token on Solana's test network, visible to the whole world.</span></div></li>
             <li class="q-done"><span class="qdot"></span><div><b>Level 4: Pulse 5</b><span class="tag2">LIVE</span><span class="d">A new look, expeditions, fishing, cabins, pets, thrones, markets, 8 new games and monsters in the town square.</span></div></li>
-            <li class="q-now"><span class="qdot"></span><div><b>Level 5: Open testing</b><span class="tag2">NOW</span><span class="d">Real players, real phones. Tuning rewards, hunting cheaters, polishing the world. This is where you come in.</span></div></li>
+            <li class="q-done"><span class="qdot"></span><div><b>Level 5: Pulse 1.0</b><span class="tag2">LIVE</span><span class="d">The first full release: sign-up step, in-app feedback, mining and duel fixes and safer saves.</span></div></li>
+            <li class="q-now"><span class="qdot"></span><div><b>Level 5b: Player testing</b><span class="tag2">NOW</span><span class="d">Real players, real phones. Tuning rewards, hunting cheaters, polishing the world. This is where you come in.</span></div></li>
             <li class="q-next"><span class="qdot"></span><div><b>Level 6: The final token plan</b><span class="tag2">NEXT</span><span class="d">A fixed total supply, released to phones on a set schedule. No surprise printing, ever.</span></div></li>
             <li class="q-done"><span class="qdot"></span><div><b>Level 7: One-tap wallets</b><span class="tag2">LIVE</span><span class="d">Link Phantom or Solflare straight from the app by signing a message. No copy-paste.</span></div></li>
-            <li class="q-next"><span class="qdot"></span><div><b>Level 8: The real launch</b><span class="tag2">LATER</span><span class="d">PULSE on Solana's main network, once the legal side is fully sorted. We won't rush this one.</span></div></li>
+            <li class="q-next"><span class="qdot"></span><div><b>Level 8: The real launch</b><span class="tag2">LATER</span><span class="d">PULSE on Solana's main network, only once the legal side is fully sorted. No date yet, and we won't rush this one.</span></div></li>
           </ul>
         </div>
       </div>
@@ -907,10 +946,10 @@
       <!-- FINAL CTA -->
       <div class="box stone reveal final">
         <div class="big-h">The cave is open.</div>
-        <p>Pulse is in testing right now. Early miners help shape everything: the rewards, the games, the world.</p>
+        <p>Pulse 1.0 is out. Early miners help shape everything: the games, the world, what comes next.</p>
         <div class="btns">
-          <a class="btn-gold" href="https://shotgunsmiley.github.io/pulse/download/PulseNetwork_v5.5.1.apk">⬇ Download Pulse 5.5</a>
-          <a class="btn-stone" href="https://github.com/shotgunsmiley/pulse">Follow on GitHub</a>
+          <a class="btn-gold" href="download/PulseNetwork_v1.0.0.apk">⬇ Download Pulse 1.0</a>
+          <a class="btn-stone" href="https://discord.gg/7586k5jCED">Join the Discord</a>
         </div>
       </div>
     </main>
@@ -920,8 +959,8 @@
       <div class="box stone">
         <div class="panel-title">Play Pulse</div>
         <div class="side-play">
-          <a class="btn-gold" href="https://shotgunsmiley.github.io/pulse/download/PulseNetwork_v5.5.1.apk">Play Now</a>
-          <p>Free · Android · v5.5.1</p>
+          <a class="btn-gold" href="download/PulseNetwork_v1.0.0.apk">Play Now</a>
+          <p>Free · Android · v1.0.0 · 18+</p>
         </div>
       </div>
 
@@ -936,7 +975,7 @@
           <div class="parch" style="margin:10px;padding:4px 12px 10px">
             <div class="stat"><span><span class="dot"></span>Phones running it</span><b id="s-nodes">–</b></div>
             <div class="stat"><span>Miners signed up</span><b id="s-players">–</b></div>
-            <div class="stat"><span>PLS paid (24h)</span><b id="s-paid">–</b></div>
+            <div class="stat"><span>PLS handed out (24h)</span><b id="s-paid">–</b></div>
             <div class="stat"><span>PLS burned forever</span><b id="s-burned">–</b></div>
             <div class="stat"><span>The books</span><b id="s-books" style="font-size:12px">checking…</b></div>
             <div id="live-note">Numbers come straight from the Pulse server.</div>
@@ -958,6 +997,9 @@
             <a href="#stake">Arena & Gambit Hall</a>
             <a href="https://explorer.solana.com/address/DpdUyYp9FUMhBVXaMNpwoTy1c9pzYZ4TwHcjVhUgL3vL?cluster=devnet">PULSE on Solana</a>
             <a href="https://github.com/shotgunsmiley/pulse">Source on GitHub</a>
+            <a href="https://discord.gg/7586k5jCED">Discord</a>
+            <a href="https://forms.gle/qquXV7ohLNqy4Ee2A">Send feedback</a>
+            <a href="download/PulseNetwork_v5.5.1.apk">Previous version (5.5.1)</a>
           </div>
         </div>
       </div>
@@ -966,8 +1008,16 @@
 
   <footer class="stone">
     <div class="px">PULSE NETWORK</div>
-    <div style="margin-top:6px"><b>Pulse Network</b> is in testing. PLS and test PULSE have no cash value, can't be bought, and aren't an investment.</div>
-    <div style="margin-top:4px">Original game and art. Code on <a href="https://github.com/shotgunsmiley/pulse">GitHub</a>.</div>
+    <div style="margin-top:6px"><b>Pulse Network 1.0</b> is a free game. PLS and test PULSE have no cash value, can't be bought, and aren't an investment.</div>
+    <nav class="foot-links" aria-label="Legal and contact">
+      <a href="terms.html">Terms</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://forms.gle/qquXV7ohLNqy4Ee2A">Feedback form</a>
+      <a href="https://discord.gg/7586k5jCED">Discord</a>
+    </nav>
+    <div style="margin-top:6px">Contact: [CONTACT EMAIL]</div>
+    <div class="foot-rg">18+ · Play responsibly</div>
+    <div style="margin-top:6px">Original game and art. Code on <a href="https://github.com/shotgunsmiley/pulse">GitHub</a>.</div>
   </footer>
 </div>
 

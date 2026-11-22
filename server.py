@@ -55,19 +55,92 @@ def to_int(v, default=None):
 # STORAGE: whole-state snapshot to a JSON file, or to Postgres when DATABASE_URL
 # is set (Render's own disk is wiped on restarts; a database is not).
 # ---------------------------------------------------------------------------
+# JSON-file mode keeps rolling gzip backups (PULSE_BACKUP_KEEP=0 turns them off).
+# If the data file is missing or corrupt at start-up, the newest good backup is restored.
+# Note: on a host whose disk is wiped (Render free) the backups are wiped too; use Postgres there.
+BACKUP_DIR = os.environ.get('PULSE_BACKUP_DIR', '').strip() or (DATA_FILE + '.backups')
+BACKUP_KEEP = max(0, int(os.environ.get('PULSE_BACKUP_KEEP', '10') or 0))
+BACKUP_EVERY = max(1.0, float(os.environ.get('PULSE_BACKUP_EVERY', '600') or 600))
+
+def _atomic_write(path, data):
+    """Write to a temp file, flush + fsync it, then swap it in with os.replace."""
+    tmp = '%s.tmp%d' % (path, os.getpid())
+    with open(tmp, 'wb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    try:
+        dfd = os.open(os.path.dirname(os.path.abspath(path)) or '.', os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except Exception:
+        pass
+
 class FileStore:
     name = 'file'
-    def load(self):
+    def __init__(self):
+        self.last_backup = 0.0
+        self.restored_from = ''
+    def _backups(self):
         try:
-            with open(DATA_FILE, 'r') as f:
-                return json.load(f)
+            names = [n for n in os.listdir(BACKUP_DIR) if n.startswith('pulse-') and n.endswith('.json.gz')]
+        except Exception:
+            return []
+        return [os.path.join(BACKUP_DIR, n) for n in sorted(names, reverse=True)]
+    def _read_backup(self, path):
+        import gzip
+        try:
+            with gzip.open(path, 'rt', encoding='utf-8') as f:
+                doc = json.load(f)
+            return doc if isinstance(doc, dict) else None
         except Exception:
             return None
+    def load(self):
+        exists = os.path.exists(DATA_FILE)
+        if exists:
+            try:
+                with open(DATA_FILE, 'r') as f:
+                    doc = json.load(f)
+                if isinstance(doc, dict):
+                    return doc
+            except Exception:
+                pass
+        for path in self._backups():          # newest first
+            doc = self._read_backup(path)
+            if doc is not None:
+                if exists:                    # keep the broken file for inspection
+                    try:
+                        os.replace(DATA_FILE, '%s.corrupt-%d' % (DATA_FILE, int(time.time())))
+                    except Exception:
+                        pass
+                _atomic_write(DATA_FILE, json.dumps(doc, separators=(',', ':')).encode('utf-8'))
+                self.restored_from = os.path.basename(path)
+                print('Pulse: data file %s - restored from backup %s' % ('corrupt' if exists else 'missing', path), flush=True)
+                return doc
+        return None
     def save(self, text):
-        tmp = DATA_FILE + '.tmp'
-        with open(tmp, 'w') as f:
-            f.write(text)
-        os.replace(tmp, DATA_FILE)
+        raw = text.encode('utf-8')
+        _atomic_write(DATA_FILE, raw)
+        if BACKUP_KEEP > 0 and time.time() - self.last_backup >= BACKUP_EVERY:
+            try:
+                self.backup(raw)
+            except Exception:
+                traceback.print_exc()
+    def backup(self, raw):
+        import gzip
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        t = time.time()
+        name = 'pulse-%s-%03d.json.gz' % (time.strftime('%Y%m%d-%H%M%S', time.gmtime(t)), int(t * 1000) % 1000)
+        _atomic_write(os.path.join(BACKUP_DIR, name), gzip.compress(raw, 6))
+        self.last_backup = t
+        for old in self._backups()[BACKUP_KEEP:]:
+            try:
+                os.remove(old)
+            except Exception:
+                pass
 
 class PgStore:
     name = 'postgres'
@@ -353,7 +426,7 @@ def tier_status(u, t):
     if lvl < t['level']:
         return False, 'Reach level %d' % t['level']
     if pick_tier(u) < t['pick']:
-        return False, 'Needs a %s pickaxe or better' % {1: 'Iron', 2: 'Crystal'}[t['pick']]
+        return False, 'Needs %s pickaxe or better' % {1: 'an Iron', 2: 'a Crystal'}[t['pick']]
     return True, ''
 
 def marker_pos(ch, t_ms):
@@ -6677,6 +6750,266 @@ def profile_view(u, full=True):
 GET_OPTIONAL.update({'/boss': h_boss})
 POST_AUTH.update({'/boss/start': h_boss_start, '/boss/strike': h_boss_strike})
 GET_ADMIN.update({'/admin/boss': h_admin_boss})
+
+
+# ===========================================================================
+# PULSE v1.0.0 - release layer
+#   - /health shows only ok, service, version, uptime, storage
+#   - sign-up asks for date of birth (18+) and terms acceptance
+#   - cash-out SAFETY LAYER ONLY (spec A2): flags default OFF, kill switch,
+#     jurisdictions blocked by default, licence record, hash-chained audit log.
+#     PLS has NO cash value. There is no payout rail, no KYC vendor and no
+#     PLS-to-money conversion in this code: nothing here can move money.
+# ===========================================================================
+VERSION = '1.0.0'
+STARTED_AT = now()
+MIN_AGE = 18
+TERMS_VERSION = '2026-11-21'      # must match docs/terms.html
+
+def h_health(q):
+    return {'ok': True, 'service': 'pulse', 'version': VERSION, 'uptime': int(now() - STARTED_AT), 'storage': STORE.name}
+
+# ---------------------------------------------------------------- accounts: new fields
+_v55_user_fix = user_fix
+def user_fix(u):
+    _v55_user_fix(u)
+    for k, v in (('dob', None), ('terms_version', None), ('terms_accepted_at', None),
+                 ('age_verified', False), ('cashout_blocked', True)):
+        if k not in u:
+            u[k] = v
+    return u
+
+for _u in DB['users'].values():
+    user_fix(_u)
+
+# ---------------------------------------------------------------- audit log (append-only, hash chain)
+AUDIT_GENESIS = '0' * 64
+
+def _audit_hash(prev, entry):
+    body = {k: v for k, v in entry.items() if k != 'hash'}
+    return hashlib.sha256((prev + json.dumps(body, sort_keys=True, separators=(',', ':'))).encode('utf-8')).hexdigest()
+
+def audit(action, actor='system', uid='', before=None, after=None, reason='', ip=''):
+    log = DB.setdefault('audit_log', [])
+    prev = log[-1]['hash'] if log else AUDIT_GENESIS
+    e = {'id': len(log) + 1, 't': round(now(), 3), 'actor': actor, 'uid': uid, 'action': action, 'before': before,
+         'after': after, 'reason': str(reason or '')[:200], 'ip': ip_tag(ip) if ip else '', 'prev': prev}
+    e['hash'] = _audit_hash(prev, e)
+    log.append(e)
+    save()
+    return e
+
+def audit_verify(log=None):
+    """(True, None) if the chain is intact, else (False, id of the first bad entry)."""
+    log = DB.get('audit_log', []) if log is None else log
+    prev = AUDIT_GENESIS
+    for i, e in enumerate(log):
+        if e.get('id') != i + 1 or e.get('prev') != prev or e.get('hash') != _audit_hash(prev, e):
+            return False, e.get('id', i + 1)
+        prev = e['hash']
+    return True, None
+
+# ---------------------------------------------------------------- sign-up: age + terms
+DOB_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+def age_terms_required():
+    return os.environ.get('PULSE_REQUIRE_AGE_TERMS', '1').strip() != '0'
+
+def parse_dob(v):
+    if v is None or (isinstance(v, str) and not v.strip()):
+        raise ApiError('dob_required', 'Enter your date of birth.')
+    if not isinstance(v, str) or not DOB_RE.match(v.strip()):
+        raise ApiError('bad_dob', 'Date of birth must look like YYYY-MM-DD.')
+    try:
+        d = datetime.datetime.strptime(v.strip(), '%Y-%m-%d').date()
+    except ValueError:
+        raise ApiError('bad_dob', 'That date of birth is not a real date.')
+    today = datetime.datetime.utcnow().date()
+    if d > today or d.year < 1900:
+        raise ApiError('bad_dob', 'That date of birth is not valid.')
+    return d
+
+def age_on(d, today=None):
+    today = today or datetime.datetime.utcnow().date()
+    return today.year - d.year - ((today.month, today.day) < (d.month, d.day))
+
+_v55_h_register = h_register
+def h_register(b, ip):
+    need = age_terms_required()
+    dob = None
+    tv = b.get('terms_version')
+    tv = tv.strip()[:32] if isinstance(tv, str) else ''
+    if need:
+        if b.get('terms_accepted') is not True or tv != TERMS_VERSION:
+            raise ApiError('terms_required', 'Please read and accept the Terms of Use to sign up.')
+        dob = parse_dob(b.get('dob'))
+        if age_on(dob) < MIN_AGE:
+            raise ApiError('underage', 'You must be %d or older to play Pulse.' % MIN_AGE, 403)
+    out = _v55_h_register(b, ip)
+    u = user_fix(DB['users'][DB['names'][str(b.get('username', '')).strip().lower()]])
+    u['age_verified'] = False          # self-declared only; real checks would come from a KYC vendor later
+    u['cashout_blocked'] = True
+    if dob is not None:
+        u['dob'] = dob.isoformat()
+    if need:
+        u['terms_version'] = tv
+        u['terms_accepted_at'] = int(now())
+        audit('terms_accepted', actor='user', uid=u['uid'], after={'terms_version': tv, 'age_18_plus_declared': True}, ip=ip)
+    save()
+    return out
+
+# ---------------------------------------------------------------- cash-out flags (default OFF)
+CASHOUT_FLAGS = ('CASHOUT_ENABLED', 'CASHOUT_REQUESTS_ENABLED', 'CASHOUT_PAYOUTS_ENABLED')
+PLACEHOLDER_RE = re.compile(r'placeholder|^\s*\[.*\]\s*$|^x+$|^(test|tbd|todo|none|n/?a)$', re.I)
+
+def _truthy(v):
+    return str(v).strip().lower() in ('1', 'true', 'yes', 'on')
+
+def cashout_flag(name):
+    """Read at request time: DB setting first, then env (CASHOUT_X or PULSE_CASHOUT_X), else False."""
+    s = DB.get('settings', {})
+    if name in s:
+        return bool(s[name])
+    env = os.environ.get(name, os.environ.get('PULSE_' + name, ''))
+    return _truthy(env) if env else False
+
+def license_status():
+    rec = DB.get('cashout_license')
+    if not rec:
+        return {'active': False, 'reason': 'no_license_record'}
+    try:
+        exp = datetime.datetime.strptime(str(rec.get('expiry', '')), '%Y-%m-%d').date()
+    except ValueError:
+        return {'active': False, 'reason': 'bad_expiry'}
+    if exp <= datetime.datetime.utcnow().date():
+        return {'active': False, 'reason': 'license_expired', 'expiry': rec.get('expiry')}
+    return {'active': True, 'license_id': rec.get('license_id'), 'expiry': rec.get('expiry'),
+            'approved_states': rec.get('approved_states', [])}
+
+def payouts_effective():
+    return (cashout_flag('CASHOUT_ENABLED') and cashout_flag('CASHOUT_REQUESTS_ENABLED')
+            and cashout_flag('CASHOUT_PAYOUTS_ENABLED') and license_status()['active'])
+
+def jurisdiction_status(code):
+    j = DB.get('jurisdictions', {}).get(str(code or '').upper())
+    return j['status'] if j else 'blocked'           # every region blocked unless explicitly allowed
+
+def _need_reason(b):
+    r = str(b.get('reason', '')).strip()
+    if not r:
+        raise ApiError('reason_required', 'Give a reason; it goes in the audit log.')
+    return r
+
+def h_admin_cashout_status(q):
+    ok, bad = audit_verify()
+    return {'ok': True, 'pls_cash_value': False, 'payout_rail': None,
+            'flags': {f: cashout_flag(f) for f in CASHOUT_FLAGS}, 'payouts_effective': payouts_effective(),
+            'license': license_status(), 'jurisdictions': DB.get('jurisdictions', {}), 'jurisdiction_default': 'blocked',
+            'audit': {'entries': len(DB.get('audit_log', [])), 'chain_ok': ok, 'first_bad': bad}}
+
+def h_admin_cashout_audit(q):
+    n = max(1, min(500, to_int((q.get('n') or ['100'])[0], 100)))
+    ok, bad = audit_verify()
+    return {'ok': True, 'chain_ok': ok, 'first_bad': bad, 'entries': DB.get('audit_log', [])[-n:]}
+
+def h_admin_cashout_flags(b, ip):
+    name = str(b.get('flag', '')).strip().upper()
+    if name not in CASHOUT_FLAGS:
+        raise ApiError('bad_flag', 'flag must be one of %s.' % ', '.join(CASHOUT_FLAGS))
+    if not isinstance(b.get('value'), bool):
+        raise ApiError('bad_value', 'value must be true or false.')
+    val, reason = b['value'], _need_reason(b)
+    if name == 'CASHOUT_PAYOUTS_ENABLED' and val:
+        lic = license_status()
+        if not lic['active']:
+            audit('flag_change_refused', actor='admin', before={name: cashout_flag(name)}, after={name: True},
+                  reason='%s (%s)' % (reason, lic['reason']), ip=ip)
+            raise ApiError('license_required', 'Payouts need an active, unexpired licence/clearance record first.', 403)
+    old = cashout_flag(name)
+    DB.setdefault('settings', {})[name] = val
+    audit('flag_change', actor='admin', before={name: old}, after={name: val}, reason=reason, ip=ip)
+    return {'ok': True, 'flags': {f: cashout_flag(f) for f in CASHOUT_FLAGS}}
+
+def h_admin_cashout_kill(b, ip):
+    reason = str(b.get('reason', '')).strip() or 'kill switch'
+    before = {f: cashout_flag(f) for f in CASHOUT_FLAGS}
+    s = DB.setdefault('settings', {})
+    s['CASHOUT_REQUESTS_ENABLED'] = False
+    s['CASHOUT_PAYOUTS_ENABLED'] = False
+    audit('kill_switch', actor='admin', before=before, after={f: cashout_flag(f) for f in CASHOUT_FLAGS}, reason=reason, ip=ip)
+    return {'ok': True, 'flags': {f: cashout_flag(f) for f in CASHOUT_FLAGS}}
+
+def h_admin_cashout_jurisdiction(b, ip):
+    code = str(b.get('code', '')).strip().upper()
+    status = str(b.get('status', '')).strip().lower()
+    if not re.match(r'^[A-Z]{2}(-[A-Z0-9]{1,3})?$', code):
+        raise ApiError('bad_code', 'Use a code like US-NJ or GB.')
+    if status not in ('blocked', 'allowed'):
+        raise ApiError('bad_status', 'status must be blocked or allowed.')
+    reason = _need_reason(b)
+    J = DB.setdefault('jurisdictions', {})
+    old = J.get(code)
+    J[code] = {'code': code, 'status': status, 'caps': b.get('caps') if isinstance(b.get('caps'), dict) else {},
+               'effective': str(b.get('effective', ''))[:10] or day_key(), 'license_ref': str(b.get('license_ref', ''))[:64]}
+    audit('allowlist_change', actor='admin', before=old, after=J[code], reason=reason, ip=ip)
+    return {'ok': True, 'jurisdiction': J[code]}
+
+def h_admin_cashout_license(b, ip):
+    lid = str(b.get('license_id', '')).strip()
+    if not lid or PLACEHOLDER_RE.search(lid):
+        raise ApiError('bad_license', 'A real licence/approval id is required (placeholders are refused).')
+    try:
+        exp = datetime.datetime.strptime(str(b.get('expiry', '')), '%Y-%m-%d').date()
+    except ValueError:
+        raise ApiError('bad_expiry', 'expiry must be YYYY-MM-DD.')
+    if exp <= datetime.datetime.utcnow().date():
+        raise ApiError('license_expired', 'That licence has already expired.')
+    reason = _need_reason(b)
+    old = DB.get('cashout_license')
+    rec = {'license_id': lid[:64], 'date': str(b.get('date', ''))[:10], 'expiry': exp.isoformat(),
+           'approved_states': [str(x)[:8] for x in (b.get('approved_states') or [])][:60],
+           'approved_caps': b.get('approved_caps') if isinstance(b.get('approved_caps'), dict) else {},
+           'approved_features': [str(x)[:32] for x in (b.get('approved_features') or [])][:20]}
+    DB['cashout_license'] = rec
+    audit('license_record_set', actor='admin', before=old, after=rec, reason=reason, ip=ip)
+    return {'ok': True, 'license': license_status()}
+
+def h_cashout_status(u, q):
+    """Player view. In v1.0 cash-out is never available: PLS has no cash value."""
+    if not cashout_flag('CASHOUT_ENABLED') or not cashout_flag('CASHOUT_REQUESTS_ENABLED'):
+        reason = 'cashout_off'
+    elif not payouts_effective():
+        reason = 'cashout_paused'
+    elif u.get('cashout_blocked', True) or not u.get('age_verified'):
+        reason = 'not_eligible'
+    elif jurisdiction_status(u.get('residence_state')) != 'allowed':
+        reason = 'not_available_in_region'
+    else:
+        reason = 'not_offered'          # no payout rail exists in this build
+    return {'ok': True, 'available': False, 'reason': reason,
+            'message': 'PLS is an in-game balance with no cash value. Cash-out is not available.'}
+
+GET_PUBLIC['/health'] = h_health
+GET_AUTH['/cashout/status'] = h_cashout_status
+GET_ADMIN.update({'/admin/cashout/status': h_admin_cashout_status, '/admin/cashout/audit': h_admin_cashout_audit})
+POST_PUBLIC['/auth/register'] = h_register
+POST_ADMIN = {'/admin/cashout/flags': h_admin_cashout_flags, '/admin/cashout/kill': h_admin_cashout_kill,
+              '/admin/cashout/jurisdiction': h_admin_cashout_jurisdiction, '/admin/cashout/license': h_admin_cashout_license}
+
+_v55_do_POST = Handler.do_POST
+def _v10_do_POST(self):
+    path = urlparse(self.path).path.rstrip('/')
+    if path not in POST_ADMIN:
+        return _v55_do_POST(self)
+    if not _gate(self):
+        return
+    b = self.read_json()
+    def go():
+        if not ADMIN_TOKEN or not hmac.compare_digest(self.token(), ADMIN_TOKEN):
+            raise ApiError('not_found', 'Unknown address.', 404)
+        return POST_ADMIN[path](b, self.ip())
+    self.run(go)
+Handler.do_POST = _v10_do_POST
 
 # ---------------------------------------------------------------------------
 # START

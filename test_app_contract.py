@@ -27,7 +27,7 @@ def need(obj, keys, where):
         checked[0] += 1
 
 def reg(name):
-    r = S.h_register({'username': name, 'password': 'secret123'}, 'ip')
+    r = S.h_register({'username': name, 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, 'ip')
     need(r, ['token', 'profile'], '/auth/register')
     return S.session_user(r['token'])
 
@@ -37,7 +37,7 @@ for u in (a, b):
     S.move('mint', S.U(u['uid']), 5000, 'test')
     u['ore'].update({'coal': 99, 'iron': 99, 'crystal': 99, 'void': 99})
 S.h_forge(a, {'recipe': 'iron_pickaxe'})
-need(S.h_login({'username': 'ContractA', 'password': 'secret123'}, 'ip'), ['token', 'profile'], '/auth/login')
+need(S.h_login({'username': 'ContractA', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, 'ip'), ['token', 'profile'], '/auth/login')
 try:
     S.h_login({'username': 'ContractA', 'password': 'nope'}, 'ip')
 except S.ApiError as e:

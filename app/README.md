@@ -226,7 +226,7 @@ Fractional payouts are carried forward ("dust") instead of being rounded down, s
 | Storage | A JSON file by default, or Postgres when `DATABASE_URL` is set |
 | Accounts | Username + password (PBKDF2-hashed), 30-day login sessions |
 
-All art is original, inspired by old-school blocky RPG style. Nothing is copied from RuneScape.
+All art is original, in a retro blocky RPG style.
 
 ### Server routes (for reference)
 - **Public:** `/health`, `/economy`, `/recipes`, `/shop`, `/leaderboard`, `/chat/history`, `/auth/register`, `/auth/login`

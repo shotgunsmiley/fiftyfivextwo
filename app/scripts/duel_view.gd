@@ -120,6 +120,11 @@ func setup(m, me_look: Dictionary, me_tier: String, opp_name: String, op_look: D
 	caption.add_theme_constant_override("shadow_offset_x", 2)
 	caption.add_theme_constant_override("shadow_offset_y", 2)
 	over.add_child(caption)
+	# a 16 px gap under the caption so the result text clears the bottom edge of the arena picture
+	var under := Control.new()
+	under.custom_minimum_size = Vector2(0, 16)
+	under.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over.add_child(under)
 	_start_guard()
 
 

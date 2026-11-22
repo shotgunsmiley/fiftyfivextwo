@@ -34,7 +34,7 @@ STATE = {}
 
 def t_starter():
     assert S.MINT_POLICY == 'nodes_only'
-    r = S.h_register({'username': 'Fresh', 'password': 'secret123'}, '1.1.1.1')
+    r = S.h_register({'username': 'Fresh', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '1.1.1.1')
     u = S.DB['users'][r['profile']['uid']]
     STATE['u'] = u
     assert u['balance'] == S.STARTER_PLS == 10, u['balance']
@@ -89,7 +89,7 @@ def t_node_mints():
 
 def t_classic_switch():
     S.MINT_POLICY = 'classic'
-    r = S.h_register({'username': 'Classic', 'password': 'secret123'}, '1.1.1.2')
+    r = S.h_register({'username': 'Classic', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '1.1.1.2')
     assert S.DB['users'][r['profile']['uid']]['balance'] == 25
     S.MINT_POLICY = 'nodes_only'
     return 'PULSE_MINT_POLICY=classic brings back the old rules'

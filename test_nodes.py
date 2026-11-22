@@ -99,9 +99,9 @@ def start():
     raise RuntimeError('server did not start')
 
 proc = start()
-U1 = req('POST', '/auth/register', {'username': 'NodeOne', 'password': 'secret123'})
+U1 = req('POST', '/auth/register', {'username': 'NodeOne', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'})
 T1, UID1 = U1['token'], U1['profile']['uid']
-U2 = req('POST', '/auth/register', {'username': 'NodeTwo', 'password': 'secret123'})
+U2 = req('POST', '/auth/register', {'username': 'NodeTwo', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'})
 T2, UID2 = U2['token'], U2['profile']['uid']
 PH1, PH1B, PH2 = Phone(), Phone(), Phone()
 STATE = {}

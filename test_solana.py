@@ -217,7 +217,7 @@ def wait_for(fn, t=20):
     return fn()
 
 proc = start()
-U = req('POST', '/auth/register', {'username': 'Solana1', 'password': 'secret123'})
+U = req('POST', '/auth/register', {'username': 'Solana1', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'})
 TOK, UID = U['token'], U['profile']['uid']
 WALLET = str(Keypair().pubkey())
 PH = Phone()

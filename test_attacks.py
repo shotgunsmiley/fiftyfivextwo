@@ -43,7 +43,7 @@ def reg(ip='10.0.0.%d', age_h=48, practice=0):
     N[0] += 1
     ip = ip % N[0] if '%d' in ip else ip
     S.REQ.ip = ip
-    out = S.h_register({'username': 'u%04d' % N[0], 'password': 'secret123'}, ip)
+    out = S.h_register({'username': 'u%04d' % N[0], 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, ip)
     u = S.DB['users'][S.DB['names']['u%04d' % N[0]]]
     u['created'] -= age_h * 3600
     u['practice_n'] = practice
@@ -182,7 +182,7 @@ def a_http():
         t0 = time.time()
         r = urllib.request.urlopen(base + '/health', timeout=10)
         h = json.loads(r.read())
-        assert h['version'] == 5.5
+        assert h['version'] == '1.0.0'
         dt = time.time() - t0
         for c in idle:
             c.close()
@@ -231,13 +231,13 @@ def a_login_bruteforce():
         S.AUTH_HITS.clear()
         raises('bad_login', lambda: S.h_login({'username': u['username'], 'password': 'guess%d' % i}, '198.18.0.%d' % i))
     S.AUTH_HITS.clear()
-    raises('locked', lambda: S.h_login({'username': u['username'], 'password': 'secret123'}, '198.18.1.1'))
+    raises('locked', lambda: S.h_login({'username': u['username'], 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '198.18.1.1'))
     v = reg()
     S.AUTH_HITS.clear()
-    assert S.h_login({'username': v['username'], 'password': 'secret123'}, '198.18.1.1')['ok']
+    assert S.h_login({'username': v['username'], 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '198.18.1.1')['ok']
     tick(901)
     S.SEC['login_fail'].clear() if False else None
-    assert S.h_login({'username': u['username'], 'password': 'secret123'}, '198.18.1.2')['ok']
+    assert S.h_login({'username': u['username'], 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '198.18.1.2')['ok']
     return 'password guessing from many addresses locks that one account for 15 minutes; other players log in normally'
 
 def a_mass_register():
@@ -245,15 +245,15 @@ def a_mass_register():
     made = 0
     for i in range(10):
         try:
-            S.h_register({'username': 'farm%02d' % i, 'password': 'secret123'}, ip)
+            S.h_register({'username': 'farm%02d' % i, 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, ip)
             made += 1
         except E as e:
             assert e.code in ('too_many_accounts', 'slow_down'), e.code
     assert made == S.REG_PER_IP_DAY, made
     bals = [S.DB['users'][S.DB['names']['farm%02d' % i]]['balance'] for i in range(made)]
     assert bals[:S.STARTER_PER_IP_DAY] == [S.STARTER_PLS] * S.STARTER_PER_IP_DAY and sum(bals[S.STARTER_PER_IP_DAY:]) == 0, bals
-    raises('name_reserved', lambda: S.h_register({'username': 'Pulse', 'password': 'secret123'}, '100.64.9.10'))
-    raises('name_reserved', lambda: S.h_register({'username': 'admin_bob', 'password': 'secret123'}, '100.64.9.10'))
+    raises('name_reserved', lambda: S.h_register({'username': 'Pulse', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
+    raises('name_reserved', lambda: S.h_register({'username': 'admin_bob', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
     ledger_ok()
     return ('10 sign-ups from one network: %d accounts made, only the first %d got starter coins; names like "Pulse" or "admin..." '
             'cannot be taken to fake system messages' % (made, S.STARTER_PER_IP_DAY))

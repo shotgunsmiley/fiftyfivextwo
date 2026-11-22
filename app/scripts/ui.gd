@@ -192,6 +192,37 @@ static func add_input(parent: Node, placeholder: String, secret: bool = false) -
 	return e
 
 
+# A big, thumb-sized tick box: a cream square with a dark edge, and a gold mark when ticked.
+static func _check_icon(ticked: bool, s: int = 40) -> ImageTexture:
+	var img := Image.create_empty(s, s, false, Image.FORMAT_RGBA8)
+	img.fill(OUTLINE)
+	img.fill_rect(Rect2i(4, 4, s - 8, s - 8), CREAM)
+	if ticked:
+		img.fill_rect(Rect2i(10, 10, s - 20, s - 20), AMBER)
+		img.fill_rect(Rect2i(14, 14, s - 28, s - 28), INK)
+	return ImageTexture.create_from_image(img)
+
+
+static func add_check(parent: Node, text: String, size: int = 18, color: Color = CREAM) -> CheckBox:
+	var c := CheckBox.new()
+	c.text = text
+	c.add_theme_font_size_override("font_size", size)
+	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.custom_minimum_size = Vector2(0, 56)
+	c.add_theme_icon_override("unchecked", _check_icon(false))
+	c.add_theme_icon_override("checked", _check_icon(true))
+	c.add_theme_icon_override("unchecked_disabled", _check_icon(false))
+	c.add_theme_icon_override("checked_disabled", _check_icon(true))
+	c.add_theme_constant_override("h_separation", 12)
+	for k in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		c.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		c.add_theme_color_override(k, color)
+	parent.add_child(c)
+	return c
+
+
 static func add_bar(parent: Node, frac: float, color: Color = TEAL, h: int = 16) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.min_value = 0.0

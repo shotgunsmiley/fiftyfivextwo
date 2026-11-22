@@ -117,7 +117,10 @@ func init(m) -> void:
 	chest_btn.visible = false
 	var row := UI.add_row(self, 6)
 	for t in [1, 2, 3, 4]:
-		var b := UI.add_button(row, ["", "COAL", "IRON", "CRYSTAL", "VOID"][t], "stone", 50, 17)
+		# 62 tall so a locked vein can show "LOCKED" over its name on two lines
+		var b := UI.add_button(row, ["", "COAL", "IRON", "CRYSTAL", "VOID"][t], "stone", 62, 17)
+		b.clip_text = false
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.pressed.connect(func(): select_tier(t))
 		tier_btns[t] = b
 	var more := UI.add_row(self, 6)
@@ -213,7 +216,7 @@ func _load_veins() -> void:
 		var b: Button = tier_btns[t]
 		UI.style_button(b, "amber" if t == tier else ("stone" if v["unlocked"] else "dark"))
 		var m := str(v.get("mastery", ""))
-		b.text = ("" if v["unlocked"] else "LOCKED ") + ["", "COAL", "IRON", "CRYSTAL", "VOID"][t] + {"bronze": " *", "silver": " **", "gold": " ***"}.get(m, "")
+		b.text = ("" if v["unlocked"] else "LOCKED\n") + ["", "COAL", "IRON", "CRYSTAL", "VOID"][t] + {"bronze": " *", "silver": " **", "gold": " ***"}.get(m, "")
 	info.text = "Veins today: %s" % UI.n(r.get("day_blocks", 0))
 	cart_btn.visible = bool(r.get("cart_ready", false))
 	cart_btn.disabled = false
@@ -385,22 +388,29 @@ func _show_result(r: Dictionary) -> void:
 		M.play("thud")
 		M.vibrate(15)
 		w.hero.stumble()
-	else:
+	var streak := int(r.get("streak", 0))
+	# at a perfect-streak milestone the milestone line below is printed instead of the per-strike line
+	var milestone: bool = q == "perfect" and streak in [10, 25, 50, 100]
+	if q != "miss":
 		var got := int(r["ore_gained"]) + int(r.get("bonus_ore", 0))
 		text += "  +%s %s   (%s damage)" % [UI.n(got), UI.ore_name(str(r["ore"])), UI.n(r["damage"])]
 		M.vibrate_pattern(q)
 		w.ore_fly(tier, mini(got, 8))
 		w.xp_drop(tier, xp_gain, got, UI.ore_name(str(r["ore"])).to_lower())
-		M.log_msg("%s strike: +%d %s, +%d xp" % [q.capitalize(), got, UI.ore_name(str(r["ore"])).to_lower(), xp_gain], colors.get(q, UI.WHITE))
+		if not milestone:
+			M.log_msg("%s strike: +%d %s, +%d xp" % [q.capitalize(), got, UI.ore_name(str(r["ore"])).to_lower(), xp_gain], colors.get(q, UI.WHITE))
 	w.vein_damage(tier, float(r["vein_hp"]) / maxf(1.0, float(r["vein_max"])))
-	var streak := int(r.get("streak", 0))
-	var combo := float(r.get("combo", 1.0))
+	# the server caps the ore multiplier at x2.0; the display never shows more than that
+	var combo := clampf(float(r.get("combo", 1.0)), 1.0, 2.0)
 	w.set_combo(int(round((combo - 1.0) / 0.25)))
 	if streak >= 3:
-		streak_label.text = "STREAK %d  -  x%s ore" % [streak, str(snappedf(combo, 0.01))] + ("   RHYTHM +1" if rh > 0 else "")
+		var cs := str(snappedf(combo, 0.01))
+		if cs.find(".") < 0:
+			cs += ".0"
+		streak_label.text = "STREAK %d  -  x%s ore" % [streak, cs] + ("  (MAX)" if combo >= 2.0 else "") + ("   RHYTHM +1" if rh > 0 else "")
 	else:
 		streak_label.text = ""
-	if q == "perfect" and streak in [10, 25, 50, 100]:
+	if milestone:
 		M.toast("%d PERFECT IN A ROW!" % streak, UI.GOLD)
 		M.log_msg("%d perfect strikes in a row!" % streak, UI.GOLD)
 		M.play("levelup", 1.2)

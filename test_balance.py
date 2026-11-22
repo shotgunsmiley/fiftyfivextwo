@@ -28,7 +28,7 @@ N = [0]
 def reg():
     N[0] += 1
     S.REQ.ip = '10.9.%d.%d' % (N[0] // 200, N[0] % 200 + 1)
-    S.h_register({'username': 'bal%03d' % N[0], 'password': 'secret123'}, S.REQ.ip)
+    S.h_register({'username': 'bal%03d' % N[0], 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, S.REQ.ip)
     return S.DB['users'][S.DB['names']['bal%03d' % N[0]]]
 
 
