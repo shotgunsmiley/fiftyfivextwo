@@ -449,7 +449,7 @@ func _show_result(r: Dictionary) -> void:
 					M.log_msg("You earned %s mastery of the %s." % [medal.to_lower(), str(v["name"]).to_lower()], UI.GOLD)
 					_load_veins()
 	if r.get("cleared", false):
-		M.toast("VEIN CLEARED!  +%s EMBLEMS" % UI.n(r["pls"]) if int(r["pls"]) > 0 else "VEIN CLEARED!", UI.GOLD)
+		M.toast("VEIN CLEARED!  +%s EMBLEMS" % UI.n(r["emblems"]) if int(r["emblems"]) > 0 else "VEIN CLEARED!", UI.GOLD)
 		M.play("coin")
 		M.vibrate(80)
 		w.vein_cleared(tier)

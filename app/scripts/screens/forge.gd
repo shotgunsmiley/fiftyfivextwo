@@ -83,7 +83,7 @@ func _render() -> void:
 				parts.append("%s %s" % [UI.n(up_ore[k]), UI.ore_name(k)])
 			var ub := UI.add_button(row, "UPGRADE", "amber", 56, 20)
 			ub.pressed.connect(func(): _act("/upgrade", {"slot": slot}, "Upgraded!"))
-			UI.add_label(card, "Upgrade: %s Emblems + %s" % [UI.n(up["pls"]), ", ".join(PackedStringArray(parts))], 16, UI.MUTED)
+			UI.add_label(card, "Upgrade: %s Emblems + %s" % [UI.n(up["emblems"]), ", ".join(PackedStringArray(parts))], 16, UI.MUTED)
 	UI.add_label(list, "RECIPES", 22, UI.AMBER)
 	var ids := recipes.keys()
 	ids.sort_custom(func(a, b): return _tier_rank(recipes[a]["tier"]) * 10 + _slot_rank(recipes[a]["slot"]) < _tier_rank(recipes[b]["tier"]) * 10 + _slot_rank(recipes[b]["slot"]))
@@ -94,14 +94,14 @@ func _render() -> void:
 		UI.add_label(head, str(rec["name"]), 24, UI.WHITE)
 		UI.add_label(head, "Durability %s" % UI.n(rec["durability"]), 16, UI.MUTED)
 		var chips := UI.add_row(card, 8)
-		var can := float(p.get("balance", 0)) >= float(rec["cost_pls"])
+		var can := float(p.get("balance", 0)) >= float(rec["cost_emblems"])
 		var cost: Dictionary = rec["cost_ore"]
 		for k in cost.keys():
 			var have := int(ore.get(k, 0))
 			var need := int(cost[k])
 			can = can and have >= need
 			_chip(chips, UI.ORE_ICONS[k], have, need)
-		_chip(chips, "coin", int(p.get("balance", 0)), int(rec["cost_pls"]))
+		_chip(chips, "coin", int(p.get("balance", 0)), int(rec["cost_emblems"]))
 		var b := UI.add_button(card, "FORGE" if can else "NEED MORE", "amber", 56, 22)
 		b.disabled = not can
 		b.pressed.connect(func(): _act("/forge", {"recipe": rid}, "Forged %s!" % rec["name"]))

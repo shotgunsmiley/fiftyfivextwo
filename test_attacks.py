@@ -6,10 +6,10 @@ Run:  python test_attacks.py
 import os, sys, json, time, tempfile, importlib, socket, subprocess, urllib.request, urllib.error, random, threading
 
 for k in list(os.environ):
-    if k.startswith('PULSE_') and k not in ('PULSE_DATA_FILE',):
+    if k.startswith('FIFTYFIVEXTWO_') and k not in ('FIFTYFIVEXTWO_DATA_FILE',):
         del os.environ[k]
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -158,8 +158,8 @@ def a_http():
     s.bind(('127.0.0.1', 0))
     port = s.getsockname()[1]
     s.close()
-    env = {k: v for k, v in os.environ.items() if not k.startswith('PULSE_')}
-    env.update(PORT=str(port), PULSE_DATA_FILE=tempfile.mktemp(suffix='.json'), PULSE_MAX_CONNECTIONS='40')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('FIFTYFIVEXTWO_')}
+    env.update(PORT=str(port), FIFTYFIVEXTWO_DATA_FILE=tempfile.mktemp(suffix='.json'), FIFTYFIVEXTWO_MAX_CONNECTIONS='40')
     p = subprocess.Popen([sys.executable, os.path.join(HERE, 'server.py')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     base = 'http://127.0.0.1:%d' % port
     try:
@@ -251,7 +251,7 @@ def a_mass_register():
             assert e.code in ('too_many_accounts', 'slow_down'), e.code
     assert made == S.REG_PER_IP_DAY, made
     bals = [S.DB['users'][S.DB['names']['farm%02d' % i]]['balance'] for i in range(made)]
-    assert bals[:S.STARTER_PER_IP_DAY] == [S.STARTER_PLS] * S.STARTER_PER_IP_DAY and sum(bals[S.STARTER_PER_IP_DAY:]) == 0, bals
+    assert bals[:S.STARTER_PER_IP_DAY] == [S.STARTER_EMBLEMS] * S.STARTER_PER_IP_DAY and sum(bals[S.STARTER_PER_IP_DAY:]) == 0, bals
     raises('name_reserved', lambda: S.h_register({'username': 'fiftyfiveXtwo', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
     raises('name_reserved', lambda: S.h_register({'username': 'admin_bob', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
     ledger_ok()

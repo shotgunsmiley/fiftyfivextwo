@@ -4,10 +4,10 @@ Run:  python test_balance.py
 import os, sys, tempfile, importlib, subprocess
 
 for k in list(os.environ):
-    if k.startswith('PULSE_'):
+    if k.startswith('FIFTYFIVEXTWO_'):
         del os.environ[k]
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -38,8 +38,8 @@ def give(u, n):
 
 def t_prices():
     r = S.h_recipes({})['recipes']
-    assert r['iron_pickaxe']['cost_pls'] == 10 and r['iron_pickaxe']['durability'] == 600
-    assert r['crystal_pickaxe']['cost_pls'] == 35 and r['void_pickaxe']['cost_pls'] == 90
+    assert r['iron_pickaxe']['cost_emblems'] == 10 and r['iron_pickaxe']['durability'] == 600
+    assert r['crystal_pickaxe']['cost_emblems'] == 35 and r['void_pickaxe']['cost_emblems'] == 90
     assert S.T_ENTRY == 20
     u = reg()
     u['ore']['iron'], u['ore']['coal'] = 12, 8
@@ -100,16 +100,16 @@ def t_upgrade_ore():
     u['ore']['iron'], u['ore']['coal'] = 12, 8
     S.h_forge(u, {'recipe': 'iron_pickaxe'})
     c = S.upgrade_cost(u['gear']['pickaxe'])
-    assert c['ore'] == {'iron': 25} and c['pls'] == 6
+    assert c['ore'] == {'iron': 25} and c['emblems'] == 6
     return 'upgrades soak up ore: 25 / 50 / 75 iron per star'
 
 
 def t_classic_unchanged():
-    code = ("import os,sys,tempfile;os.environ['PULSE_DATA_FILE']=tempfile.mktemp();sys.path.insert(0,%r);"
+    code = ("import os,sys,tempfile;os.environ['FIFTYFIVEXTWO_DATA_FILE']=tempfile.mktemp();sys.path.insert(0,%r);"
             "import server as S;r=S.h_recipes({})['recipes'];"
-            "assert r['iron_pickaxe']['cost_pls']==40 and r['iron_pickaxe']['durability']==150 and S.T_ENTRY==50;print('ok')") % HERE
-    env = {k: v for k, v in os.environ.items() if not k.startswith('PULSE_')}
-    env['PULSE_MINT_POLICY'] = 'classic'
+            "assert r['iron_pickaxe']['cost_emblems']==40 and r['iron_pickaxe']['durability']==150 and S.T_ENTRY==50;print('ok')") % HERE
+    env = {k: v for k, v in os.environ.items() if not k.startswith('FIFTYFIVEXTWO_')}
+    env['FIFTYFIVEXTWO_MINT_POLICY'] = 'classic'
     out = subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True, timeout=60)
     assert out.stdout.strip().endswith('ok'), out.stderr[-400:]
     return 'classic economy keeps the old prices'

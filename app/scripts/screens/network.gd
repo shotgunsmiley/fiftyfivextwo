@@ -89,7 +89,7 @@ func _load() -> void:
 		UI.add_label(pc, "RECENT PAYDAYS", 20, UI.AMBER)
 		for p in pd.slice(0, 6):
 			var tt := Time.get_datetime_dict_from_unix_time(int(p["at"]))
-			UI.add_label(pc, "%02d:%02d UTC  -  %s Emblems to %s phones" % [tt["hour"], tt["minute"], UI.n(p["pls"]), UI.n(p["nodes"])], 17)
+			UI.add_label(pc, "%02d:%02d UTC  -  %s Emblems to %s phones" % [tt["hour"], tt["minute"], UI.n(p["emblems"]), UI.n(p["nodes"])], 17)
 	if me.get("ok", false):
 		var mc := UI.add_card(body, "stone")
 		UI.add_label(mc, "YOUR PHONE", 20, UI.AMBER)
@@ -123,7 +123,7 @@ func _wallet_card(sol: Dictionary) -> void:
 		UI.add_label(wc, "ON-CHAIN REWARDS", 18, UI.AMBER)
 		for x in rew:
 			var row2 := UI.add_row(wc, 6)
-			UI.add_label(row2, "%s Emblems - %s" % [UI.n(x.get("pls", 0)), str(x.get("status", ""))], 17)
+			UI.add_label(row2, "%s Emblems - %s" % [UI.n(x.get("emblems", 0)), str(x.get("status", ""))], 17)
 			var sig := str(x.get("sig", ""))
 			if sig != "":
 				var vb := UI.add_button(row2, "VIEW", "stone", 42, 16)

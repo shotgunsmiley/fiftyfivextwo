@@ -2,7 +2,7 @@
 Glyphs are rasterised 1-bit (no smoothing) from DejaVu Sans Bold (free licence, renamed),
 packed into one atlas, and embedded as base64 so the game builds the FontFile in code
 (no import step, works the same in the editor, headless and the APK).
-Run: python pixelfont.py ../godot/pulse_v4/scripts/pixel_font.gd
+Run: python pixelfont.py ../godot/fiftyfivextwo/scripts/pixel_font.gd
 """
 import sys, base64, io
 from PIL import Image, ImageDraw, ImageFont

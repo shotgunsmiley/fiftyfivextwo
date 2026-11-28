@@ -5,10 +5,10 @@ Run:  python test_bosses.py
 import os, sys, tempfile, importlib, random, time
 
 for k in list(os.environ):
-    if k.startswith('PULSE_'):
+    if k.startswith('FIFTYFIVEXTWO_'):
         del os.environ[k]
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')

@@ -4,10 +4,10 @@ Run:  python test_extras.py
 import os, sys, tempfile, importlib, random, time
 
 for k in list(os.environ):
-    if k.startswith('PULSE_'):
+    if k.startswith('FIFTYFIVEXTWO_'):
         del os.environ[k]
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -103,15 +103,15 @@ def t_cart_chest():
     raises('cart_gone', lambda: P['/cart/claim'](u, {}))
     raises('chest_locked', lambda: P['/chest/claim'](u, {}))
     for d in range(5):
-        os.environ['PULSE_FAKE_DAY'] = 'C%02d' % d
-        os.environ['PULSE_FAKE_WEEK'] = 'CW1'
+        os.environ['FIFTYFIVEXTWO_FAKE_DAY'] = 'C%02d' % d
+        os.environ['FIFTYFIVEXTWO_FAKE_WEEK'] = 'CW1'
         G['/me'](u, {})
     me = G['/me'](u, {})
     assert me['daily']['chest_ready'] and me['daily']['week_days'] == 5
     got = P['/chest/claim'](u, {})['got']
     assert ('gem' in got or 'dye' in got) and got['coal'] == 20
     raises('chest_open', lambda: P['/chest/claim'](u, {}))
-    os.environ.pop('PULSE_FAKE_DAY'); os.environ.pop('PULSE_FAKE_WEEK')
+    os.environ.pop('FIFTYFIVEXTWO_FAKE_DAY'); os.environ.pop('FIFTYFIVEXTWO_FAKE_WEEK')
     return 'daily cart once a day; chest opens after 5 days in a week, once (%s)' % got
 
 

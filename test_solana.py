@@ -130,9 +130,9 @@ threading.Thread(target=ThreadingHTTPServer(('127.0.0.1', RPORT), RPC).serve_for
 AUTH = Keypair()
 CH.accounts[str(AUTH.pubkey())] = {'owner': SYSTEM, 'lamports': 2 * 10 ** 9}     # "faucet" SOL
 DATA = tempfile.mktemp(suffix='.json')
-ENV = dict(os.environ, PORT=str(SPORT), PULSE_DATA_FILE=DATA, PULSE_AUTH_LIMIT='1000', PULSE_SOL_SECRET=str(AUTH),
-           PULSE_SOL_RPC='http://127.0.0.1:%d' % RPORT, PULSE_SOL_EVERY='0.5', PULSE_SETTLE_EVERY='0.5', PULSE_EPOCH_SECONDS='3',
-           PULSE_UNITS_PER_PLS='1', PULSE_HB_MIN_GAP='0', PULSE_EPOCH_CAP_PLS='10000000')
+ENV = dict(os.environ, PORT=str(SPORT), FIFTYFIVEXTWO_DATA_FILE=DATA, FIFTYFIVEXTWO_AUTH_LIMIT='1000', FIFTYFIVEXTWO_SOL_SECRET=str(AUTH),
+           FIFTYFIVEXTWO_SOL_RPC='http://127.0.0.1:%d' % RPORT, FIFTYFIVEXTWO_SOL_EVERY='0.5', FIFTYFIVEXTWO_SETTLE_EVERY='0.5', FIFTYFIVEXTWO_EPOCH_SECONDS='3',
+           FIFTYFIVEXTWO_UNITS_PER_EMBLEMS='1', FIFTYFIVEXTWO_HB_MIN_GAP='0', FIFTYFIVEXTWO_EPOCH_CAP_EMBLEMS='10000000')
 ENV.pop('DATABASE_URL', None)
 BASE = 'http://127.0.0.1:%d' % SPORT
 
@@ -237,7 +237,7 @@ def earn(units):
         req('POST', '/mine/strike', {'id': r['id'], 'tap_ms': tap}, TOK)
         PH.seq += 1
         ts = int(time.time())
-        msg = 'pulse-heartbeat:%s:%d:%d:1' % (ST['nid'], PH.seq, ts)
+        msg = 'fiftyfivextwo-heartbeat:%s:%d:%d:1' % (ST['nid'], PH.seq, ts)
         h = req('POST', '/node/heartbeat', {'node_token': ST['nt'], 'seq': PH.seq, 'ts': ts, 'mining': True, 'sig': PH.sign(msg)}, TOK)
         got += 1 if h.get('counted') else 0
     return got
@@ -253,7 +253,7 @@ def t_wait_for_wallet():
     assert n == 3
     time.sleep(5)                       # epoch (3 s) ends, settles into the game ledger
     me = req('GET', '/solana/mine', None, TOK)
-    assert me['pending_pulse'] == 3 and me['confirmed_pulse'] == 0 and me['sol_wallet'] is None, me
+    assert me['pending_emblems'] == 3 and me['confirmed_emblems'] == 0 and me['sol_wallet'] is None, me
     assert CH.minted_txs == 0
     assert CH.accounts.get(ST['mint'], {}).get('mint'), 'mint not created on first need'
     return '3 Emblems of node rewards waiting; nothing minted until a wallet is linked; mint created on chain'
@@ -263,8 +263,8 @@ def t_link_and_mint():
     assert not bad['ok']
     r = req('POST', '/solana/wallet', {'address': WALLET}, TOK)
     assert r['ok']
-    me = wait_for(lambda: (lambda m: m if m['confirmed_pulse'] == 3 else None)(req('GET', '/solana/mine', None, TOK)), 15)
-    assert me and me['confirmed_pulse'] == 3, me
+    me = wait_for(lambda: (lambda m: m if m['confirmed_emblems'] == 3 else None)(req('GET', '/solana/mine', None, TOK)), 15)
+    assert me and me['confirmed_emblems'] == 3, me
     ata = str(Pubkey.find_program_address([bytes(Pubkey.from_string(WALLET)), bytes(Pubkey.from_string(TOKEN22)), bytes(Pubkey.from_string(ST['mint']))], Pubkey.from_string(ATA))[0])
     assert CH.accounts[ata]['amount'] == 3 * 10 ** 9 and CH.accounts[ST['mint']]['supply'] == 3 * 10 ** 9
     return 'wallet linked -> 3 Emblems minted on chain to its token account (supply 3)'
@@ -275,7 +275,7 @@ def t_only_nodes():
     time.sleep(3)
     assert CH.accounts[ST['mint']]['supply'] == before
     n = earn(2)
-    me = wait_for(lambda: (lambda m: m if m['confirmed_pulse'] == 5 else None)(req('GET', '/solana/mine', None, TOK)), 20)
+    me = wait_for(lambda: (lambda m: m if m['confirmed_emblems'] == 5 else None)(req('GET', '/solana/mine', None, TOK)), 20)
     assert me and CH.accounts[ST['mint']]['supply'] == 5 * 10 ** 9, (me, CH.accounts[ST['mint']])
     m = CH.accounts[ST['mint']]
     assert m['auth'] == str(AUTH.pubkey()) and m['freeze'] == 0 and m['decimals'] == 9

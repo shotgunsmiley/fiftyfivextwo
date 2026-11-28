@@ -15,11 +15,11 @@ Run:  python sim_week.py [days]
 import os, sys, json, random, tempfile, importlib, statistics, collections
 
 for k in list(os.environ):
-    if k.startswith('PULSE_'):
+    if k.startswith('FIFTYFIVEXTWO_'):
         del os.environ[k]
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 7
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -41,8 +41,8 @@ def tick(sec):
 
 
 def set_day(d):
-    os.environ['PULSE_FAKE_DAY'] = 'D%03d' % d
-    os.environ['PULSE_FAKE_WEEK'] = 'W%02d' % (d // 7)
+    os.environ['FIFTYFIVEXTWO_FAKE_DAY'] = 'D%03d' % d
+    os.environ['FIFTYFIVEXTWO_FAKE_WEEK'] = 'W%02d' % (d // 7)
 
 
 # ------------------------------------------------------------------ players
@@ -56,7 +56,7 @@ class P:
         self.node_denied = collections.Counter()
         self.log = collections.defaultdict(lambda: collections.Counter())
         self.days = []
-        self.first_pls_day = None
+        self.first_emblems_day = None
         self.notes = []
 
     def call(self, fn, body, tag=None):
@@ -266,7 +266,7 @@ def try_forge(p, day):
         r = rec[rid]
         if r['slot'] in p.u['gear'] and S_tier_rank(p.u['gear'][r['slot']]) >= S_tier_rank({'tier': r['tier']}):
             continue
-        if all(p.u['ore'].get(o, 0) >= n for o, n in r['cost_ore'].items()) and p.u['balance'] >= r['cost_pls']:
+        if all(p.u['ore'].get(o, 0) >= n for o, n in r['cost_ore'].items()) and p.u['balance'] >= r['cost_emblems']:
             if p.call(S.h_forge, {'recipe': rid}, 'forge'):
                 p.log[day]['forged'] += 1
                 p.notes.append('day %d: forged %s' % (day + 1, r['name']))
@@ -408,12 +408,12 @@ for day in range(DAYS):
         if p.joined_day > day:
             continue
         lv = S.level_for(p.u['xp']) if hasattr(S, 'level_for') else p.u.get('level')
-        earned = p.u['balance'] - bal0.get(p.name, S.STARTER_PLS)
+        earned = p.u['balance'] - bal0.get(p.name, S.STARTER_EMBLEMS)
         p.days.append({'day': day + 1, 'balance': p.u['balance'], 'xp': p.u['xp'], 'level': lv,
                        'ore': dict(p.u['ore']), 'gear': sorted(p.u['gear']), 'flagged': p.u.get('flagged', False),
                        **{k: v for k, v in p.log[day].items()}})
-        if p.first_pls_day is None and p.u['balance'] > S.STARTER_PLS and p.log[day]['strikes']:
-            p.first_pls_day = day + 1
+        if p.first_emblems_day is None and p.u['balance'] > S.STARTER_EMBLEMS and p.log[day]['strikes']:
+            p.first_emblems_day = day + 1
 
 # ------------------------------------------------------------------ report
 held = sum(x['balance'] for x in S.DB['users'].values())
@@ -429,7 +429,7 @@ for p in players + newbies:
     hits = sum(x.get('hits', 0) for x in p.days)
     row = {'kind': p.kind, 'skill': round(p.skill, 2), 'final': d, 'strikes': strikes,
            'hit_rate': round(hits / max(1, strikes), 2), 'errors': dict(p.errors), 'node_denied': dict(p.node_denied),
-           'first_pls_day': p.first_pls_day, 'notes': p.notes, 'days': p.days}
+           'first_emblems_day': p.first_emblems_day, 'notes': p.notes, 'days': p.days}
     (report['newbies'] if p.kind == 'newbie' else report['players'])[p.name] = row
     if p.kind == 'newbie' and p.joined_day < DAYS - 2:
         continue

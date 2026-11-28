@@ -2,7 +2,7 @@
 
 A free retro 3D mining, forging and duel game for Android. Your phone acts as a network node while you mine, and that node time earns **Emblems**, the in-game currency.
 
-**Download:** [PulseNetwork_v1.0.0.apk](https://shotgunsmiley.github.io/pulse/download/PulseNetwork_v1.0.0.apk) · **Website:** https://shotgunsmiley.github.io/pulse/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
+**Download:** [fiftyfiveXtwo_v1.0.0.apk](https://shotgunsmiley.github.io/pulse/download/fiftyfiveXtwo_v1.0.0.apk) · **Website:** https://shotgunsmiley.github.io/pulse/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
 
 > **Emblems have no cash value.** It can't be bought, sold, sent to other players or cashed out. Players must be 18 or older. The cash-out code in `server.py` is a safety layer only: every switch is off and nothing in it can move money. Nothing cash-related gets switched on without the owner's lawyer clearing it in writing.
 
@@ -16,7 +16,7 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 - **Safer saves:** the data file is written atomically, with rolling gzip backups and auto-restore if the file is corrupt.
 - **Smaller `/health`:** only `ok`, `service`, `version`, `uptime` and `storage`.
 - **Terms and Privacy pages** on the website (`docs/terms.html`, `docs/privacy.html`).
-- **New signing key.** 1.0.0 is signed with a new key, so phones with 5.5.1 must uninstall it before installing 1.0.0. Accounts live on the server, so nothing is lost.
+- **Fresh start.** This release is a full reset: new name (fiftyfiveXtwo), new currency (Emblems), a new app ID (`org.fiftyfivextwo.game`) and a new data file and database table. Old accounts, balances and saves do not carry over, and older builds cannot talk to this server. Because the app ID is new, an older install can stay on the phone; it just stops working.
 
 ---
 
@@ -38,7 +38,7 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 - **New Emblems comes only from phone-node time while mining** (10 counted heartbeats = 1 Emblem, settled every 10 minutes, capped per player and per hour), plus a one-time 10 Emblems starter grant.
 - **Emblems leaves the game** through forging, repairs, upgrades, the cosmetic shop, crew creation, the 5% duel rake, cup and King of the Hill burns, bounty and market fees, and the luck-game house edge.
 - **Double-entry ledger:** every movement leaves one account and arrives in another, so the total is always zero. Admins can check it at `/admin/audit`.
-- **Devnet Emblems:** if `PULSE_SOL_SECRET` is set, node rewards are also minted as a test token on Solana's test network. It has no value and nothing converts between it and Emblems.
+- **Devnet Emblems:** if `FIFTYFIVEXTWO_SOL_SECRET` is set, node rewards are also minted as a test token on Solana's test network. It has no value and nothing converts between it and Emblems.
 
 ---
 
@@ -70,10 +70,10 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 | Setting | Why |
 |---|---|
 | `DATABASE_URL` | A Postgres address (free Neon database). **Without it, the free plan wipes all accounts on every restart.** `/health` then shows `"storage": "postgres"`. |
-| `PULSE_ADMIN_TOKEN` | A long random secret. Needed for every `/admin/...` page. Keep it private. |
-| `PULSE_SOL_SECRET` | Optional. Turns on the devnet test token. Never paste it in chat or commit it. |
+| `FIFTYFIVEXTWO_ADMIN_TOKEN` | A long random secret. Needed for every `/admin/...` page. Keep it private. |
+| `FIFTYFIVEXTWO_SOL_SECRET` | Optional. Turns on the devnet test token. Never paste it in chat or commit it. |
 
-Other `PULSE_...` settings (rate limits, caps, backups) have safe defaults. `PULSE_REQUIRE_AGE_TERMS=0` turns off the sign-up age and Terms check, for local testing only.
+Other `FIFTYFIVEXTWO_...` settings (rate limits, caps, backups) have safe defaults. `FIFTYFIVEXTWO_REQUIRE_AGE_TERMS=0` turns off the sign-up age and Terms check, for local testing only.
 
 Keep the server awake with a free ping to `/health` every 5 to 10 minutes (UptimeRobot or cron-job.org).
 
@@ -105,11 +105,11 @@ Last full run (2026-11-28, 1.0.0): every suite passes except `test_solana`, whic
 
 ## Building the APK
 
-1.0.0 was built with Godot 4.4.1 and its export templates, using the Android preset in `app/export_presets.cfg` (package `org.pulse.pulsev4`, arm64-v8a, Internet and Vibrate permissions).
+1.0.0 was built with Godot 4.4.1 and its export templates, using the Android preset in `app/export_presets.cfg` (package `org.fiftyfivextwo.game`, arm64-v8a, Internet and Vibrate permissions).
 
 - **Every update must be signed with the same key** (`pulse-release.jks`, alias `pulse`), or it won't install over the last version. The owner keeps the key and its password. **Never commit the keystore**: this repo is public.
 - Before each build, raise `version/code` (1.0.0 is code 9) and `version/name` in `app/export_presets.cfg`, and `config/version` in `app/project.godot`.
-- Put the signed APK at `docs/download/PulseNetwork_vX.Y.Z.apk` and update the download links in `docs/index.html`.
+- Put the signed APK at `docs/download/fiftyfiveXtwo_vX.Y.Z.apk` and update the download links in `docs/index.html`.
 
 ---
 

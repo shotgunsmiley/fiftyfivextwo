@@ -82,8 +82,8 @@ func _quests() -> void:
 		UI.add_label(card, "%s  (%s/%s)" % [q["desc"], UI.n(q["progress"]), UI.n(q["target"])], 18, Color("#5a4a30"))
 		UI.add_bar(card, float(q["progress"]) / maxf(1.0, float(q["target"])), UI.AMBER, 12)
 		var rw := "%s %s" % [UI.n(q["ore_amt"]), UI.ore_name(str(q["ore"]))]
-		if int(q["pls"]) > 0:
-			rw = "%s Emblems + %s" % [UI.n(q["pls"]), rw]
+		if int(q["emblems"]) > 0:
+			rw = "%s Emblems + %s" % [UI.n(q["emblems"]), rw]
 		UI.add_label(card, "Reward: " + rw, 18, Color("#5a4a30"))
 		if done and not q["claimed"]:
 			var qid: String = q["id"]
@@ -100,8 +100,8 @@ func _claim(qid: String) -> void:
 		M.play("rare")
 		M.vibrate(80)
 		var got := "+%s %s" % [UI.n(r["ore_amt"]), UI.ore_name(str(r["ore"]))]
-		if int(r["pls"]) > 0:
-			got = "+%s Emblems  %s" % [UI.n(r["pls"]), got]
+		if int(r["emblems"]) > 0:
+			got = "+%s Emblems  %s" % [UI.n(r["emblems"]), got]
 		M.toast("Quest complete! " + got, UI.GOLD)
 		M.refresh_profile()
 	else:

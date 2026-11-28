@@ -6,11 +6,11 @@ Run:  python test_games.py
 import os, sys, tempfile, importlib, random, time, statistics
 
 for k in list(os.environ):
-    if k.startswith('PULSE_'):
+    if k.startswith('FIFTYFIVEXTWO_'):
         del os.environ[k]
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
-os.environ['PULSE_EXTRA_BONUSES'] = '0'
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_EXTRA_BONUSES'] = '0'
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -45,7 +45,7 @@ def raises(code, fn):
 
 
 N = [0]
-def reg(pls=0):
+def reg(emblems=0):
     N[0] += 1
     ip = '10.%d.%d.7' % (N[0] // 200, N[0] % 200)
     S.REQ.ip = ip
@@ -53,8 +53,8 @@ def reg(pls=0):
     u = S.DB['users'][S.DB['names']['gm%03d' % N[0]]]
     u['created'] -= 100 * 3600
     u['practice_n'] = 20
-    if pls:
-        S.move('mint', S.U(u['uid']), pls, 'test_grant')
+    if emblems:
+        S.move('mint', S.U(u['uid']), emblems, 'test_grant')
     return u
 
 
@@ -259,9 +259,9 @@ def t_gotd_stats():
     row = [x for x in s['skill'] if x['game'] == g][0]
     assert row['played'] == 6 and len(row['recent']) == 6 and row['gotd']
     # next day the board pays out
-    os.environ['PULSE_FAKE_DAY'] = 'G-NEXT'
+    os.environ['FIFTYFIVEXTWO_FAKE_DAY'] = 'G-NEXT'
     G['/games'](u, {})
-    os.environ.pop('PULSE_FAKE_DAY')
+    os.environ.pop('FIFTYFIVEXTWO_FAKE_DAY')
     assert sum(sum(x['gems'].values()) for x in S.DB['users'].values()) >= 1
     return 'Game of the Day (%s): +20 xp x5, daily board, winner paid a gem next day; per-game stats and ranks' % S.GAME_NAMES[g]
 
@@ -332,7 +332,7 @@ def t_exact_math():
 def t_ore_mode():
     u = reg()
     u['ore']['iron'] = 1000
-    pls0 = u['balance']
+    emblems0 = u['balance']
     ledger_before = dict(S.DB['accounts'])
     n = 0
     for i in range(200):
@@ -346,7 +346,7 @@ def t_ore_mode():
     P['/luck/cavein/reveal'](u, {'cell': cell})
     P['/luck/cavein/cashout'](u, {})
     raises('not_enough', lambda: P['/luck/wheel'](u, {'bet': 500, 'currency': 'ore', 'ore': 'void'}))
-    assert u['balance'] == pls0 and S.DB['accounts'] == ledger_before
+    assert u['balance'] == emblems0 and S.DB['accounts'] == ledger_before
     return 'ore play: %d ore bets moved only ore (%d iron left), never Emblems; ledger untouched' % (n, u['ore']['iron'])
 
 
@@ -384,7 +384,7 @@ def t_bad_inputs():
     if c == 13:
         raises('bad_guess', lambda: P['/luck/highlow/guess'](u, {'guess': 'higher'}))
     raises('bad_ore', lambda: P['/luck/wheel'](u, {'bet': 5, 'currency': 'ore', 'ore': 'gold'}))
-    raises('insufficient_pls', lambda: P['/luck/wheel'](reg(), {'bet': 50}))
+    raises('insufficient_emblems', lambda: P['/luck/wheel'](reg(), {'bet': 50}))
     ledger_ok()
     return 'bad bets, risks, picks, guesses, ores and empty wallets refused'
 

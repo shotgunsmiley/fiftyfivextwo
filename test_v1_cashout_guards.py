@@ -15,11 +15,11 @@ def check(name, fn):
         RESULTS.append(('FAIL', name, repr(e)))
 
 for k in ('CASHOUT_ENABLED', 'CASHOUT_REQUESTS_ENABLED', 'CASHOUT_PAYOUTS_ENABLED'):
-    os.environ.pop(k, None); os.environ.pop('PULSE_' + k, None)
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
-os.environ['PULSE_AUTH_LIMIT'] = '100000'
-os.environ['PULSE_REG_PER_IP_DAY'] = '100000'
-os.environ['PULSE_REQUIRE_AGE_TERMS'] = '1'          # these tests sign up the v1.0 way
+    os.environ.pop(k, None); os.environ.pop('FIFTYFIVEXTWO_' + k, None)
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_AUTH_LIMIT'] = '100000'
+os.environ['FIFTYFIVEXTWO_REG_PER_IP_DAY'] = '100000'
+os.environ['FIFTYFIVEXTWO_REQUIRE_AGE_TERMS'] = '1'          # these tests sign up the v1.0 way
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -49,7 +49,7 @@ def setflag(f, v, reason='test'):
 def t_defaults_off():
     st = S.h_admin_cashout_status({})
     assert st['flags'] == {f: False for f in FLAGS} and st['payouts_effective'] is False
-    assert st['license']['active'] is False and st['pls_cash_value'] is False and st['payout_rail'] is None
+    assert st['license']['active'] is False and st['emblems_cash_value'] is False and st['payout_rail'] is None
     assert S.jurisdiction_status('US-NJ') == 'blocked' and S.jurisdiction_status('') == 'blocked'
     u = player('guardone')
     r = S.h_cashout_status(u, {})
@@ -148,8 +148,8 @@ def t_audit_chain():
 def t_http_admin():
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     admin = 'adm-' + os.urandom(8).hex()
-    env = {k: v for k, v in os.environ.items() if not k.startswith('PULSE_') and not k.startswith('CASHOUT_')}
-    env.update(PORT=str(port), PULSE_DATA_FILE=tempfile.mktemp(suffix='.json'), PULSE_ADMIN_TOKEN=admin)
+    env = {k: v for k, v in os.environ.items() if not k.startswith('FIFTYFIVEXTWO_') and not k.startswith('CASHOUT_')}
+    env.update(PORT=str(port), FIFTYFIVEXTWO_DATA_FILE=tempfile.mktemp(suffix='.json'), FIFTYFIVEXTWO_ADMIN_TOKEN=admin)
     p = subprocess.Popen([sys.executable, os.path.join(HERE, 'server.py')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     base = 'http://127.0.0.1:%d' % port
     def call(path, b=None, tok=None):

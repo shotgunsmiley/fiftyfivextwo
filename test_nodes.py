@@ -70,9 +70,9 @@ def free_port():
 DATA = tempfile.mktemp(suffix='.json')
 PORT = free_port()
 ADMIN = secrets.token_urlsafe(16)
-ENV = dict(os.environ, PORT=str(PORT), PULSE_DATA_FILE=DATA, PULSE_AUTH_LIMIT='1000', PULSE_ADMIN_TOKEN=ADMIN,
-           PULSE_HB_MIN_GAP='1', PULSE_EPOCH_SECONDS='6', PULSE_SETTLE_EVERY='1', PULSE_UNITS_PER_PLS='2',
-           PULSE_DAILY_UNIT_CAP='8', PULSE_EPOCH_CAP_PLS='10000000')
+ENV = dict(os.environ, PORT=str(PORT), FIFTYFIVEXTWO_DATA_FILE=DATA, FIFTYFIVEXTWO_AUTH_LIMIT='1000', FIFTYFIVEXTWO_ADMIN_TOKEN=ADMIN,
+           FIFTYFIVEXTWO_HB_MIN_GAP='1', FIFTYFIVEXTWO_EPOCH_SECONDS='6', FIFTYFIVEXTWO_SETTLE_EVERY='1', FIFTYFIVEXTWO_UNITS_PER_EMBLEMS='2',
+           FIFTYFIVEXTWO_DAILY_UNIT_CAP='8', FIFTYFIVEXTWO_EPOCH_CAP_EMBLEMS='10000000')
 ENV.pop('DATABASE_URL', None)
 BASE = 'http://127.0.0.1:%d' % PORT
 
@@ -128,7 +128,7 @@ def strike(tok):
 
 def handshake(tok, uid, phone, nid):
     c = req('POST', '/node/challenge', {'node_id': nid}, tok)
-    assert c['ok'] and c['message'] == 'pulse-handshake:%s:%s:%s' % (nid, uid, c['nonce'])
+    assert c['ok'] and c['message'] == 'fiftyfivextwo-handshake:%s:%s:%s' % (nid, uid, c['nonce'])
     h = req('POST', '/node/handshake', {'node_id': nid, 'nonce': c['nonce'], 'sig': phone.sign(c['message'])}, tok)
     assert h['ok'], h
     return h['node_token']
@@ -136,7 +136,7 @@ def handshake(tok, uid, phone, nid):
 def beat(tok, phone, nid, ntok, mining=True, seq=None, ts=None, sig=None):
     phone.seq = phone.seq + 1 if seq is None else seq
     ts = int(time.time()) if ts is None else ts
-    msg = 'pulse-heartbeat:%s:%d:%d:%d' % (nid, phone.seq, ts, 1 if mining else 0)
+    msg = 'fiftyfivextwo-heartbeat:%s:%d:%d:%d' % (nid, phone.seq, ts, 1 if mining else 0)
     return req('POST', '/node/heartbeat', {'node_token': ntok, 'seq': phone.seq, 'ts': ts, 'mining': mining,
                                            'sig': sig or phone.sign(msg)}, tok)
 
@@ -186,7 +186,7 @@ def t_tamper():
     old = PH1.seq
     r = beat(T1, PH1, n1, nt, seq=old)
     assert not r['ok'] and r['error'] == 'replayed', r
-    r = beat(T1, PH1, n1, nt, sig=PH2.sign('pulse-heartbeat:%s:%d:%d:1' % (n1, old + 5, int(time.time()))), seq=old + 5)
+    r = beat(T1, PH1, n1, nt, sig=PH2.sign('fiftyfivextwo-heartbeat:%s:%d:%d:1' % (n1, old + 5, int(time.time()))), seq=old + 5)
     assert not r['ok'] and r['error'] == 'bad_signature', r
     r = beat(T1, PH1, n1, nt, seq=old + 6, ts=int(time.time()) - 3600)
     assert not r['ok'] and r['error'] == 'clock', r

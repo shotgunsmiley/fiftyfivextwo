@@ -10,8 +10,8 @@ import os, sys, random, tempfile, importlib, statistics, json
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 PLAYERS = int(sys.argv[2]) if len(sys.argv) > 2 else 300
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ.update({'PULSE_DATA_FILE': tempfile.mktemp(suffix='.json'), 'PULSE_AUTH_LIMIT': '1000000', 'PULSE_FAKE_DAY': 'D000',
-                   'PULSE_FAKE_WEEK': 'W00', 'PULSE_FAKE_SEASON': 'S0'})
+os.environ.update({'FIFTYFIVEXTWO_DATA_FILE': tempfile.mktemp(suffix='.json'), 'FIFTYFIVEXTWO_AUTH_LIMIT': '1000000', 'FIFTYFIVEXTWO_FAKE_DAY': 'D000',
+                   'FIFTYFIVEXTWO_FAKE_WEEK': 'W00', 'FIFTYFIVEXTWO_FAKE_SEASON': 'S0'})
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -81,8 +81,8 @@ def play_skill(u, start, submit, skill, extra=None):
 daily = []
 minted_per_player_day = []
 for day in range(DAYS):
-    os.environ['PULSE_FAKE_DAY'] = 'D%03d' % day
-    os.environ['PULSE_FAKE_WEEK'] = 'W%02d' % (day // 7)
+    os.environ['FIFTYFIVEXTWO_FAKE_DAY'] = 'D%03d' % day
+    os.environ['FIFTYFIVEXTWO_FAKE_WEEK'] = 'W%02d' % (day // 7)
     mint_before = -S.DB['accounts']['mint']
     burn_before = S.DB['accounts']['burn']
     earned_today = {b['u']['uid']: 0 for b in bots}
@@ -167,7 +167,7 @@ for day in range(DAYS):
                   'supply_held': held, 'house': S.DB['accounts']['house'], 'locked': S.DB['accounts']['escrow'] + S.DB['accounts']['pots'],
                   'median_balance': statistics.median(bals), 'top10_share': round(top, 3)})
 
-cap_day = S.DAILY_UNIT_CAP // S.UNITS_PER_PLS
+cap_day = S.DAILY_UNIT_CAP // S.UNITS_PER_EMBLEMS
 over = [x for x in minted_per_player_day if x > cap_day]
 assert not over, 'a player earned more than the daily cap: %s' % over[:3]
 by_kind = {}

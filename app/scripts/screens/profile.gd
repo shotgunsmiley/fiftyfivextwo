@@ -254,7 +254,7 @@ func _node_card() -> void:
 		UI.add_label(c, str(r.get("message", "Node status unavailable.")), 18, UI.RED)
 		return
 	var when := "while you mine" if str(r["policy"]) == "while_mining" else ("whenever the app is open" if str(r["policy"]) == "always" else "(rewards paused)")
-	UI.add_label(c, "Your phone signs a heartbeat every %ss and earns %s. %s units = 1 Emblem, paid every %s minutes." % [UI.n(r["interval"]), when, UI.n(r["units_per_pls"]), UI.n(r.get("payout_minutes", 10))], 17, UI.MUTED)
+	UI.add_label(c, "Your phone signs a heartbeat every %ss and earns %s. %s units = 1 Emblem, paid every %s minutes." % [UI.n(r["interval"]), when, UI.n(r["units_per_emblems"]), UI.n(r.get("payout_minutes", 10))], 17, UI.MUTED)
 	UI.add_label(c, "Today: %s / %s units    Total earned: %s Emblems    Next payout in %s min" % [UI.n(r["units_today"]), UI.n(r["daily_cap"]), UI.n(r["total_earned"]), UI.n(int(r["next_settlement_in"]) / 60)], 18)
 	for n in r["nodes"]:
 		var here: bool = str(n["node_id"]) == M.node.node_id
@@ -282,7 +282,7 @@ func _node_card() -> void:
 	if not rw.is_empty():
 		UI.add_label(c, "Recent node rewards", 18, UI.GOLD)
 		for x in rw.slice(0, 6):
-			UI.add_label(c, "+%s Emblems for %s units" % [UI.n(x["pls"]), UI.n(x["units"])], 16, UI.MUTED)
+			UI.add_label(c, "+%s Emblems for %s units" % [UI.n(x["emblems"]), UI.n(x["units"])], 16, UI.MUTED)
 	await _devnet_card()
 
 
@@ -294,7 +294,7 @@ func _devnet_card() -> void:
 	var c := UI.add_card(body, "dark")
 	UI.add_label(c, "Emblems ON SOLANA DEVNET", 24, UI.GOLD)
 	UI.add_label(c, "A test token with no cash value. Each node reward is also minted as devnet Emblems to your own Solana wallet (Phantom or Solflare set to devnet). Your game Emblems stay separate.", 16, UI.MUTED)
-	UI.add_label(c, "On chain: %s Emblems    Waiting: %s Emblems" % [UI.n(r["confirmed_pulse"]), UI.n(r["pending_pulse"])], 18)
+	UI.add_label(c, "On chain: %s Emblems    Waiting: %s Emblems" % [UI.n(r["confirmed_emblems"]), UI.n(r["pending_emblems"])], 18)
 	var cur = r.get("sol_wallet")
 	var input := UI.add_input(c, "Paste your devnet wallet address")
 	input.text = "" if cur == null else str(cur)

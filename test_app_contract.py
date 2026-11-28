@@ -4,8 +4,8 @@ Runs the server in-process."""
 import os, sys, tempfile, importlib, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
-os.environ['PULSE_AUTH_LIMIT'] = '10000'
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_AUTH_LIMIT'] = '10000'
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
 fails = []
@@ -45,7 +45,7 @@ except S.ApiError as e:
 prof = S.h_me(a, {})['profile']
 need(prof, ['balance', 'ore.coal', 'ore.iron', 'ore.crystal', 'ore.void', 'level', 'title', 'xp', 'xp_level_start', 'xp_next',
             'gear.pickaxe.tier', 'gear.pickaxe.broken', 'gear.pickaxe.name', 'gear.pickaxe.dur', 'gear.pickaxe.max_dur',
-            'gear.pickaxe.stars', 'gear.pickaxe.repair_cost', 'gear.pickaxe.upgrade_cost.pls', 'gear.pickaxe.upgrade_cost.ore',
+            'gear.pickaxe.stars', 'gear.pickaxe.repair_cost', 'gear.pickaxe.upgrade_cost.emblems', 'gear.pickaxe.upgrade_cost.ore',
             'appearance', 'username', 'best', 'cosmetics', 'crew', 'day_blocks', 'week_blocks', 'lifetime_blocks', 'wins',
             'losses', 'draws', 'ranks', 'elo', 'luck.bets', 'luck.wagered', 'luck.paid', 'flagged'], '/me profile')
 need(S.h_veins(a, {}), ['veins.id', 'veins.unlocked', 'veins.name', 'veins.locked_reason', 'veins.hp_left', 'veins.hp', 'daily_mult', 'day_blocks'], '/mine/veins')
@@ -54,9 +54,9 @@ need(st, ['id', 'challenge.speed', 'challenge.offset', 'challenge.zone_center', 
 S.CHALLENGES[st['id']]['issued'] -= 2
 a['last_strike'] = 0
 sk = S.h_mine_strike(a, {'id': st['id'], 'tap_ms': 1500})
-need(sk, ['quality', 'ore_gained', 'ore', 'damage', 'vein_hp', 'vein_max', 'cleared', 'pls', 'level_up', 'level', 'title', 'gear', 'balance', 'ore_inv', 'xp'], '/mine/strike')
+need(sk, ['quality', 'ore_gained', 'ore', 'damage', 'vein_hp', 'vein_max', 'cleared', 'emblems', 'level_up', 'level', 'title', 'gear', 'balance', 'ore_inv', 'xp'], '/mine/strike')
 need(S.h_recipes({}), ['recipes.iron_pickaxe.name', 'recipes.iron_pickaxe.tier', 'recipes.iron_pickaxe.slot', 'recipes.iron_pickaxe.durability',
-                       'recipes.iron_pickaxe.cost_ore', 'recipes.iron_pickaxe.cost_pls'], '/recipes')
+                       'recipes.iron_pickaxe.cost_ore', 'recipes.iron_pickaxe.cost_emblems'], '/recipes')
 a['gear']['pickaxe']['dur'] -= 5
 need(S.h_repair(a, {'slot': 'pickaxe'}), ['profile'], '/repair')
 need(S.h_upgrade(a, {'slot': 'pickaxe'}), ['profile'], '/upgrade')
@@ -92,19 +92,19 @@ need(S.h_pvp_respond(b, {'invite_id': stt['invites'][0]['id'], 'accept': False})
 S.h_pvp_queue(a, {'game': 'sequence', 'stake': 50})
 need(S.h_pvp_status(a, {}), ['queue.game', 'queue.stake', 'queue.waiting'], '/pvp/status queue')
 S.h_pvp_cancel(a, {})
-os.environ['PULSE_FAKE_WEEK'] = '2098-W01'
+os.environ['FIFTYFIVEXTWO_FAKE_WEEK'] = '2098-W01'
 need(S.h_t_enter(a, {'game': 'quickdraw'}), ['tournament'], '/tournament/enter')
 ts = S.h_t_start(a, {'game': 'quickdraw'})
 need(ts, ['id', 'challenge'], '/tournament/start')
 S.CHALLENGES[ts['id']]['issued'] -= 60
 need(S.h_t_submit(a, {'id': ts['id'], 'result': {'reactions': [250] * 5}}), ['score', 'detail', 'improved'], '/tournament/submit')
-os.environ['PULSE_FAKE_WEEK'] = '2098-W02'
+os.environ['FIFTYFIVEXTWO_FAKE_WEEK'] = '2098-W02'
 tl = S.h_tournaments(a, {})
 need(tl, ['week', 'active.game', 'active.pot', 'active.players', 'active.my_best', 'active.my_place', 'active.my_attempts_left',
           'recent.week', 'recent.game', 'recent.payouts.place', 'recent.payouts.username', 'recent.payouts.prize'], '/tournaments')
-os.environ['PULSE_FAKE_WEEK'] = '2098-W01'
+os.environ['FIFTYFIVEXTWO_FAKE_WEEK'] = '2098-W01'
 need(S.h_tournaments(a, {}), ['active.top.place', 'active.top.username', 'active.top.score'], '/tournaments top')
-os.environ.pop('PULSE_FAKE_WEEK')
+os.environ.pop('FIFTYFIVEXTWO_FAKE_WEEK')
 need(S.h_flip(a, {'bet': 5, 'pick': 'teal'}), ['result', 'win', 'payout', 'roll', 'nonce', 'server_hash', 'balance'], '/luck/flip')
 need(S.h_dice(a, {'bet': 5, 'target': 50}), ['roll', 'win', 'payout', 'nonce', 'server_hash', 'balance'], '/luck/dice')
 cs = S.h_cave_start(a, {'bet': 5, 'caves': 3})
@@ -126,11 +126,11 @@ S.h_friend_request(a, {'username': 'ContractB'})
 need(S.h_friends(b, {}), ['pending.id', 'pending.from'], '/friends pending')
 S.h_friend_respond(b, {'id': S.h_friends(b, {})['pending'][0]['id'], 'accept': True})
 need(S.h_friends(a, {}), ['friends.username', 'friends.level', 'friends.online', 'friends.channel'], '/friends')
-need(S.h_quests(a, {}), ['resets_in', 'quests.id', 'quests.title', 'quests.desc', 'quests.progress', 'quests.target', 'quests.pls',
+need(S.h_quests(a, {}), ['resets_in', 'quests.id', 'quests.title', 'quests.desc', 'quests.progress', 'quests.target', 'quests.emblems',
                          'quests.ore', 'quests.ore_amt', 'quests.claimed'], '/quests')
 a_q = S.quests_for(a)['quests'][0]
 a_q['progress'] = a_q['target']
-need(S.h_claim(a, {'quest_id': a_q['id']}), ['pls', 'ore_amt', 'ore', 'balance'], '/quests/claim')
+need(S.h_claim(a, {'quest_id': a_q['id']}), ['emblems', 'ore_amt', 'ore', 'balance'], '/quests/claim')
 a['week_key'] = S.week_key(); a['week_blocks'] = 3
 for board in ('miners', 'level', 'elo_sniper'):
     need(S.h_leaderboard(a, {'board': [board]}), ['value_name', 'top.rank', 'top.crew', 'top.username', 'top.level', 'top.value', 'me.rank', 'me.value'], '/leaderboard ' + board)

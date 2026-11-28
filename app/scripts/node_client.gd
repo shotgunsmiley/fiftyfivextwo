@@ -11,8 +11,8 @@ signal status_changed(text: String, color: Color)
 signal pulsed(counted: bool)    # v5: every accepted heartbeat (the town crystal flares)
 
 const UI = preload("res://scripts/ui.gd")
-const KEY_PATH := "user://pulse_node_key.key"
-const STATE_PATH := "user://pulse_node.json"
+const KEY_PATH := "user://fiftyfivextwo_node_key.key"
+const STATE_PATH := "user://fiftyfivextwo_node.json"
 
 var M
 var key: CryptoKey = null
@@ -208,7 +208,7 @@ func _beat() -> void:
 	_save_state()
 	var ts := int(Time.get_unix_time_from_system())
 	var mining := is_mining()
-	var msg := "pulse-heartbeat:%s:%d:%d:%d" % [node_id, seq, ts, 1 if mining else 0]
+	var msg := "fiftyfivextwo-heartbeat:%s:%d:%d:%d" % [node_id, seq, ts, 1 if mining else 0]
 	var tz := int(Time.get_time_zone_from_system().get("bias", 0))
 	var r: Dictionary = await M.api.post("/node/heartbeat", {"node_token": node_token, "seq": seq, "ts": ts, "mining": mining, "sig": sign_msg(msg), "tz": tz})
 	sending = false

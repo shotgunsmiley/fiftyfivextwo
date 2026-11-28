@@ -14,10 +14,10 @@ def check(name, fn):
         traceback.print_exc()
         RESULTS.append(('FAIL', name, repr(e)))
 
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
-os.environ['PULSE_AUTH_LIMIT'] = '100000'
-os.environ['PULSE_REG_PER_IP_DAY'] = '100000'
-os.environ['PULSE_REQUIRE_AGE_TERMS'] = '1'
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_AUTH_LIMIT'] = '100000'
+os.environ['FIFTYFIVEXTWO_REG_PER_IP_DAY'] = '100000'
+os.environ['FIFTYFIVEXTWO_REQUIRE_AGE_TERMS'] = '1'
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -104,18 +104,18 @@ def t_saved():
     return 'dob, terms version and time saved; age_verified false, cash-out blocked; audited; dob never sent back'
 
 def t_switch_and_old_accounts():
-    os.environ['PULSE_REQUIRE_AGE_TERMS'] = '0'
+    os.environ['FIFTYFIVEXTWO_REQUIRE_AGE_TERMS'] = '0'
     try:
         b = body(dob=..., terms_accepted=..., terms_version=...)
         S.h_register(b, '10.9.1.4')
         u = S.DB['users'][S.DB['names'][b['username'].lower()]]
         assert u['dob'] is None and u['terms_version'] is None and u['cashout_blocked'] is True
     finally:
-        os.environ['PULSE_REQUIRE_AGE_TERMS'] = '1'
+        os.environ['FIFTYFIVEXTWO_REQUIRE_AGE_TERMS'] = '1'
     old = {'uid': 'legacy1'}
     S.user_fix(old)
     assert old['dob'] is None and old['cashout_blocked'] is True and old['age_verified'] is False
-    return 'PULSE_REQUIRE_AGE_TERMS=0 turns the gate off (tests/dev only); old 5.5.1 accounts get safe defaults'
+    return 'FIFTYFIVEXTWO_REQUIRE_AGE_TERMS=0 turns the gate off (tests/dev only); old 5.5.1 accounts get safe defaults'
 
 def t_health():
     h = S.h_health({})

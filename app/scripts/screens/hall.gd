@@ -26,7 +26,7 @@ var cave := {}            # active cave-in run from the server
 var history := []         # this session's results: {"game","nonce","roll"} for later checking
 var fair := {}
 var busy := false
-var cur := "pls"          # bet with "pls" or "ore"
+var cur := "emblems"          # bet with "emblems" or "ore"
 var ore_kind := "coal"
 var info := {}            # /luck/info: tables, wheel layout, free spin, open runs
 var hl := {}              # open High-Low run
@@ -106,11 +106,11 @@ func _set_tab(t: String) -> void:
 
 
 func _unit() -> String:
-	return "Emblems" if cur == "pls" else ore_kind
+	return "Emblems" if cur == "emblems" else ore_kind
 
 
 func _have() -> int:
-	return int(M.profile.get("balance", 0)) if cur == "pls" else int(M.profile.get("ore", {}).get(ore_kind, 0))
+	return int(M.profile.get("balance", 0)) if cur == "emblems" else int(M.profile.get("ore", {}).get(ore_kind, 0))
 
 
 # Every bet goes out with the currency the player picked.
@@ -133,10 +133,10 @@ func _bet_row(parent: Node) -> void:
 	var card := UI.add_card(parent, "deep")
 	# play for Emblems, or for ore with nothing but ore at risk
 	var crow := UI.add_row(card, 6)
-	var pb_ := UI.add_button(crow, "PLAY FOR Emblems", "amber" if cur == "pls" else "stone", 46, 16)
+	var pb_ := UI.add_button(crow, "PLAY FOR Emblems", "amber" if cur == "emblems" else "stone", 46, 16)
 	var ob := UI.add_button(crow, ("PLAY FOR ORE: %s" % ore_kind.to_upper()) if cur == "ore" else "PLAY FOR ORE", "amber" if cur == "ore" else "stone", 46, 16)
 	pb_.pressed.connect(func():
-		cur = "pls"
+		cur = "emblems"
 		_set_tab(tab))
 	ob.pressed.connect(func():
 		if cur == "ore":
@@ -210,7 +210,7 @@ func _flip(pick: String, disp: Label, res: Label) -> void:
 
 func _result_text(res: Label, r: Dictionary) -> void:
 	if r["win"]:
-		res.text = "YOU WIN +%s %s" % [UI.n(r["payout"]), "Emblems" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))]
+		res.text = "YOU WIN +%s %s" % [UI.n(r["payout"]), "Emblems" if str(r.get("currency", "emblems")) == "emblems" else str(r.get("ore", "ore"))]
 		res.add_theme_color_override("font_color", UI.GREEN)
 		M.play("win")
 		M.vibrate(60)
@@ -497,7 +497,7 @@ func _render_highlow() -> void:
 		for c in cards.slice(maxi(0, cards.size() - 8), cards.size() - 1):
 			trail.append(str(c))
 		UI.add_label(card, "Before: " + "  ".join(PackedStringArray(trail)), 17, UI.MUTED, true)
-	var unit := "Emblems" if str(hl.get("currency", "pls")) == "pls" else str(hl.get("ore", "ore"))
+	var unit := "Emblems" if str(hl.get("currency", "emblems")) == "emblems" else str(hl.get("ore", "ore"))
 	UI.add_label(card, "Bet %s %s  -  %d right so far  -  cash out now: x%.2f" % [UI.n(hl["bet"]), unit, int(hl["steps"]), float(hl["multiplier"])], 19, UI.GOLD, true)
 	var row := UI.add_row(card, 8)
 	var hi = hl.get("next_higher")
@@ -652,7 +652,7 @@ func _render_drop() -> void:
 		if not is_instance_valid(board):
 			return              # the player switched tabs mid-drop; the result is already paid
 		board.slot = int(r["slot"])
-		var unit := "Emblems" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))
+		var unit := "Emblems" if str(r.get("currency", "emblems")) == "emblems" else str(r.get("ore", "ore"))
 		res.text = "x%.2f  ->  %s %s" % [float(r["multiplier"]), UI.n(r["payout"]), unit]
 		res.add_theme_color_override("font_color", UI.GREEN if r["win"] else UI.RED)
 		M.play("win" if r["win"] else "lose")
@@ -830,7 +830,7 @@ func _render_wheel() -> void:
 		_after_bet(r, "wheel")
 		if not is_instance_valid(res):
 			return
-		var unit := "Emblems" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))
+		var unit := "Emblems" if str(r.get("currency", "emblems")) == "emblems" else str(r.get("ore", "ore"))
 		res.text = "x%s  ->  %s %s" % [str(r["multiplier"]), UI.n(r["payout"]), unit]
 		res.add_theme_color_override("font_color", UI.GREEN if r["win"] else (UI.WHITE if float(r["multiplier"]) > 0 else UI.RED))
 		M.play("win" if r["win"] else "lose"))

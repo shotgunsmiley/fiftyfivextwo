@@ -9,34 +9,34 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 VERSION = 5.0
-DATA_FILE = os.environ.get('PULSE_DATA_FILE', 'pulse_v4_data.json')
+DATA_FILE = os.environ.get('FIFTYFIVEXTWO_DATA_FILE', 'fiftyfivextwo_data.json')
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 SESSION_DAYS = 30
 # Where new Emblems may come from.
 #   nodes_only (default): only the hourly phone-node rewards create Emblems, plus a one-time starter grant
 #                         for each new account. Veins and quests give ore and XP, not Emblems.
 #   classic:              the original v4 rules (veins, quests and a 25 Emblems welcome bonus also create Emblems).
-MINT_POLICY = os.environ.get('PULSE_MINT_POLICY', 'nodes_only').strip()
+MINT_POLICY = os.environ.get('FIFTYFIVEXTWO_MINT_POLICY', 'nodes_only').strip()
 if MINT_POLICY not in ('nodes_only', 'classic'):
     MINT_POLICY = 'nodes_only'
-STARTER_PLS = int(os.environ.get('PULSE_STARTER_PLS', '10'))
+STARTER_EMBLEMS = int(os.environ.get('FIFTYFIVEXTWO_STARTER_EMBLEMS', '10'))
 DB_LOCK = threading.RLock()
 
 def now():
     return time.time()
 
 def day_key():
-    return os.environ.get('PULSE_FAKE_DAY') or datetime.datetime.utcnow().strftime('%Y-%m-%d')
+    return os.environ.get('FIFTYFIVEXTWO_FAKE_DAY') or datetime.datetime.utcnow().strftime('%Y-%m-%d')
 
 def week_key():
-    fake = os.environ.get('PULSE_FAKE_WEEK')
+    fake = os.environ.get('FIFTYFIVEXTWO_FAKE_WEEK')
     if fake:
         return fake
     y, w, _ = datetime.datetime.utcnow().isocalendar()
     return '%d-W%02d' % (y, w)
 
 def season_key():
-    return os.environ.get('PULSE_FAKE_SEASON') or datetime.datetime.utcnow().strftime('%Y-%m')
+    return os.environ.get('FIFTYFIVEXTWO_FAKE_SEASON') or datetime.datetime.utcnow().strftime('%Y-%m')
 
 class ApiError(Exception):
     def __init__(self, code, message=None, status=400):
@@ -55,12 +55,12 @@ def to_int(v, default=None):
 # STORAGE: whole-state snapshot to a JSON file, or to Postgres when DATABASE_URL
 # is set (Render's own disk is wiped on restarts; a database is not).
 # ---------------------------------------------------------------------------
-# JSON-file mode keeps rolling gzip backups (PULSE_BACKUP_KEEP=0 turns them off).
+# JSON-file mode keeps rolling gzip backups (FIFTYFIVEXTWO_BACKUP_KEEP=0 turns them off).
 # If the data file is missing or corrupt at start-up, the newest good backup is restored.
 # Note: on a host whose disk is wiped (Render free) the backups are wiped too; use Postgres there.
-BACKUP_DIR = os.environ.get('PULSE_BACKUP_DIR', '').strip() or (DATA_FILE + '.backups')
-BACKUP_KEEP = max(0, int(os.environ.get('PULSE_BACKUP_KEEP', '10') or 0))
-BACKUP_EVERY = max(1.0, float(os.environ.get('PULSE_BACKUP_EVERY', '600') or 600))
+BACKUP_DIR = os.environ.get('FIFTYFIVEXTWO_BACKUP_DIR', '').strip() or (DATA_FILE + '.backups')
+BACKUP_KEEP = max(0, int(os.environ.get('FIFTYFIVEXTWO_BACKUP_KEEP', '10') or 0))
+BACKUP_EVERY = max(1.0, float(os.environ.get('FIFTYFIVEXTWO_BACKUP_EVERY', '600') or 600))
 
 def _atomic_write(path, data):
     """Write to a temp file, flush + fsync it, then swap it in with os.replace."""
@@ -86,7 +86,7 @@ class FileStore:
         self.restored_from = ''
     def _backups(self):
         try:
-            names = [n for n in os.listdir(BACKUP_DIR) if n.startswith('pulse-') and n.endswith('.json.gz')]
+            names = [n for n in os.listdir(BACKUP_DIR) if n.startswith('fiftyfivextwo-') and n.endswith('.json.gz')]
         except Exception:
             return []
         return [os.path.join(BACKUP_DIR, n) for n in sorted(names, reverse=True)]
@@ -133,7 +133,7 @@ class FileStore:
         import gzip
         os.makedirs(BACKUP_DIR, exist_ok=True)
         t = time.time()
-        name = 'pulse-%s-%03d.json.gz' % (time.strftime('%Y%m%d-%H%M%S', time.gmtime(t)), int(t * 1000) % 1000)
+        name = 'fiftyfivextwo-%s-%03d.json.gz' % (time.strftime('%Y%m%d-%H%M%S', time.gmtime(t)), int(t * 1000) % 1000)
         _atomic_write(os.path.join(BACKUP_DIR, name), gzip.compress(raw, 6))
         self.last_backup = t
         for old in self._backups()[BACKUP_KEEP:]:
@@ -149,7 +149,7 @@ class PgStore:
         self.pg = psycopg2
         self.url = url
         self.conn = None
-        self._exec('CREATE TABLE IF NOT EXISTS pulse_state (id INTEGER PRIMARY KEY, doc TEXT NOT NULL)')
+        self._exec('CREATE TABLE IF NOT EXISTS fiftyfivextwo_state (id INTEGER PRIMARY KEY, doc TEXT NOT NULL)')
     def _connect(self):
         if self.conn is None:
             self.conn = self.pg.connect(self.url)
@@ -168,10 +168,10 @@ class PgStore:
                 if attempt == 2:
                     raise
     def load(self):
-        rows = self._exec('SELECT doc FROM pulse_state WHERE id = 1', fetch=True)
+        rows = self._exec('SELECT doc FROM fiftyfivextwo_state WHERE id = 1', fetch=True)
         return json.loads(rows[0][0]) if rows else None
     def save(self, text):
-        self._exec('INSERT INTO pulse_state (id, doc) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc', (text,))
+        self._exec('INSERT INTO fiftyfivextwo_state (id, doc) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc', (text,))
 
 def make_store():
     if DATABASE_URL:
@@ -246,7 +246,7 @@ def move(src, dst, amount, reason, ref=''):
     if amount <= 0:
         return
     if src not in ('mint', 'house') and _bal_get(src) < amount:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     _bal_add(src, -amount)
     _bal_add(dst, amount)
     DB['ledger'].append({'t': round(now(), 3), 'from': src, 'to': dst, 'amt': amount, 'why': reason, 'ref': ref})
@@ -354,12 +354,12 @@ def roll_counters(u):
 # ---------------------------------------------------------------------------
 TIER_NUM = {'iron': 1, 'crystal': 2, 'void': 3}
 RECIPES = {}
-for _tier, _ore, _pls, _dur in (('iron', {'iron': 12, 'coal': 8}, 40, 150),
+for _tier, _ore, _emblems, _dur in (('iron', {'iron': 12, 'coal': 8}, 40, 150),
                                 ('crystal', {'crystal': 12, 'iron': 10}, 120, 300),
                                 ('void', {'void': 10, 'crystal': 12}, 300, 600)):
     for _slot, _label in (('pickaxe', 'Pickaxe'), ('gauntlets', 'Gauntlets'), ('visor', 'Visor')):
         RECIPES['%s_%s' % (_tier, _slot)] = {'name': '%s %s' % (_tier.title(), _label), 'slot': _slot, 'tier': _tier,
-                                             'cost_ore': dict(_ore), 'cost_pls': _pls, 'durability': _dur}
+                                             'cost_ore': dict(_ore), 'cost_emblems': _emblems, 'durability': _dur}
 REPAIR_RATE = {'iron': 0.2, 'crystal': 0.4, 'void': 0.8}
 MAX_STARS = 3
 
@@ -397,7 +397,7 @@ def upgrade_cost(g):
     s = g.get('stars', 0)
     r = RECIPES['%s_%s' % (g['tier'], g['slot'])]
     ore = {'iron': 'iron', 'crystal': 'crystal', 'void': 'void'}[g['tier']]
-    return {'pls': int(r['cost_pls'] * (s + 1) * 0.6), 'ore': {ore: 4 * (s + 1)}}
+    return {'emblems': int(r['cost_emblems'] * (s + 1) * 0.6), 'ore': {ore: 4 * (s + 1)}}
 
 def wear(u, slot):
     g = u['gear'].get(slot)
@@ -410,10 +410,10 @@ def wear(u, slot):
 # The player picks the vein, so yields are deterministic - no random ore rolls.
 # ---------------------------------------------------------------------------
 TIERS = [
-    {'id': 1, 'name': 'Coal Seam', 'ore': 'coal', 'hp': 12, 'pls': 10, 'speed': 0.55, 'zone': 0.26, 'level': 1, 'pick': 0},
-    {'id': 2, 'name': 'Iron Vein', 'ore': 'iron', 'hp': 18, 'pls': 18, 'speed': 0.72, 'zone': 0.22, 'level': 3, 'pick': 0},
-    {'id': 3, 'name': 'Emblem Crystal Grotto', 'ore': 'crystal', 'hp': 26, 'pls': 30, 'speed': 0.92, 'zone': 0.18, 'level': 8, 'pick': 1},
-    {'id': 4, 'name': 'Void Rift', 'ore': 'void', 'hp': 36, 'pls': 50, 'speed': 1.15, 'zone': 0.14, 'level': 15, 'pick': 2},
+    {'id': 1, 'name': 'Coal Seam', 'ore': 'coal', 'hp': 12, 'emblems': 10, 'speed': 0.55, 'zone': 0.26, 'level': 1, 'pick': 0},
+    {'id': 2, 'name': 'Iron Vein', 'ore': 'iron', 'hp': 18, 'emblems': 18, 'speed': 0.72, 'zone': 0.22, 'level': 3, 'pick': 0},
+    {'id': 3, 'name': 'Emblem Crystal Grotto', 'ore': 'crystal', 'hp': 26, 'emblems': 30, 'speed': 0.92, 'zone': 0.18, 'level': 8, 'pick': 1},
+    {'id': 4, 'name': 'Void Rift', 'ore': 'void', 'hp': 36, 'emblems': 50, 'speed': 1.15, 'zone': 0.14, 'level': 15, 'pick': 2},
 ]
 QUALITY_DAMAGE = {'perfect': 6, 'great': 4, 'good': 2, 'miss': 0}
 QUALITY_ORE = {'perfect': 3, 'great': 2, 'good': 1, 'miss': 0}
@@ -444,11 +444,11 @@ def daily_mult(u):
 # QUESTS
 # ---------------------------------------------------------------------------
 QUEST_DEFS = [
-    {'id': 'strikes', 'title': 'Land 25 Strikes', 'desc': 'Hit good or better on any vein', 'target': 25, 'pls': 30, 'ore': 'coal', 'ore_amt': 10},
-    {'id': 'veins', 'title': 'Clear 4 Veins', 'desc': 'Break a vein down to nothing', 'target': 4, 'pls': 40, 'ore': 'iron', 'ore_amt': 6},
-    {'id': 'skill', 'title': 'Play 3 Skill Games', 'desc': 'Practice, ranked duels or tournaments', 'target': 3, 'pls': 30, 'ore': 'crystal', 'ore_amt': 3},
-    {'id': 'pvp_win', 'title': 'Win a Duel', 'desc': 'Beat another player in the Arena', 'target': 1, 'pls': 50, 'ore': 'void', 'ore_amt': 1},
-    {'id': 'smith', 'title': 'Visit the Smith', 'desc': 'Forge, upgrade or repair any gear', 'target': 1, 'pls': 25, 'ore': 'iron', 'ore_amt': 4},
+    {'id': 'strikes', 'title': 'Land 25 Strikes', 'desc': 'Hit good or better on any vein', 'target': 25, 'emblems': 30, 'ore': 'coal', 'ore_amt': 10},
+    {'id': 'veins', 'title': 'Clear 4 Veins', 'desc': 'Break a vein down to nothing', 'target': 4, 'emblems': 40, 'ore': 'iron', 'ore_amt': 6},
+    {'id': 'skill', 'title': 'Play 3 Skill Games', 'desc': 'Practice, ranked duels or tournaments', 'target': 3, 'emblems': 30, 'ore': 'crystal', 'ore_amt': 3},
+    {'id': 'pvp_win', 'title': 'Win a Duel', 'desc': 'Beat another player in the Arena', 'target': 1, 'emblems': 50, 'ore': 'void', 'ore_amt': 1},
+    {'id': 'smith', 'title': 'Visit the Smith', 'desc': 'Forge, upgrade or repair any gear', 'target': 1, 'emblems': 25, 'ore': 'iron', 'ore_amt': 4},
 ]
 
 def quests_for(u):
@@ -457,7 +457,7 @@ def quests_for(u):
         cutoff = (datetime.datetime.utcnow() - datetime.timedelta(days=2)).strftime('%Y-%m-%d')
         for k in [k for k, v in DB['quests'].items() if v.get('date', '') < cutoff]:
             del DB['quests'][k]
-        DB['quests'][key] = {'date': day_key(), 'quests': [dict(q, progress=0, claimed=False, pls=q['pls'] if MINT_POLICY == 'classic' else 0)
+        DB['quests'][key] = {'date': day_key(), 'quests': [dict(q, progress=0, claimed=False, emblems=q['emblems'] if MINT_POLICY == 'classic' else 0)
                                                            for q in QUEST_DEFS]}
     return DB['quests'][key]
 
@@ -778,7 +778,7 @@ def check_bet(u, bet):
     if bet < MIN_BET or bet > MAX_BET:
         raise ApiError('bad_bet', 'Bets are %d to %d Emblems.' % (MIN_BET, MAX_BET))
     if u['balance'] < bet:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     return bet
 
 def cavein_mult(caves, safe):
@@ -792,7 +792,7 @@ def cavein_mult(caves, safe):
 # ---------------------------------------------------------------------------
 AUTH_HITS = {}
 
-AUTH_LIMIT = int(os.environ.get('PULSE_AUTH_LIMIT', '12'))
+AUTH_LIMIT = int(os.environ.get('FIFTYFIVEXTWO_AUTH_LIMIT', '12'))
 
 def rate_limit(ip, limit=None, window=60):
     limit = limit or AUTH_LIMIT
@@ -818,8 +818,8 @@ def h_register(b, ip):
     DB['names'][name.lower()] = u['uid']
     if MINT_POLICY == 'classic':
         move('mint', U(u['uid']), 25, 'welcome_bonus')
-    elif STARTER_PLS > 0:
-        move('mint', U(u['uid']), STARTER_PLS, 'starter grant (one time)')
+    elif STARTER_EMBLEMS > 0:
+        move('mint', U(u['uid']), STARTER_EMBLEMS, 'starter grant (one time)')
     token = create_session(u['uid'])
     save()
     return {'ok': True, 'token': token, 'profile': profile_view(u)}
@@ -872,7 +872,7 @@ def h_veins(u, q):
     for t in TIERS:
         ok, why = tier_status(u, t)
         out.append({'id': t['id'], 'name': t['name'], 'ore': t['ore'], 'hp': t['hp'], 'hp_left': u['vein_hp'].get(str(t['id']), t['hp']),
-                    'pls': t['pls'] if MINT_POLICY == 'classic' else 0, 'unlocked': ok, 'locked_reason': why, 'level': t['level']})
+                    'emblems': t['emblems'] if MINT_POLICY == 'classic' else 0, 'unlocked': ok, 'locked_reason': why, 'level': t['level']})
     roll_counters(u)
     return {'ok': True, 'veins': out, 'daily_mult': daily_mult(u), 'day_blocks': u['day_blocks']}
 
@@ -929,12 +929,12 @@ def h_mine_strike(u, b):
     wear(u, 'visor')
     key = str(t['id'])
     hp = u['vein_hp'].get(key, t['hp']) - dmg
-    cleared, pls = False, 0
+    cleared, emblems = False, 0
     if hp <= 0:
         cleared = True
         if MINT_POLICY == 'classic':
-            pls = max(1, int(t['pls'] * daily_mult(u)))
-            move('mint', U(u['uid']), pls, 'vein_cleared', t['name'])
+            emblems = max(1, int(t['emblems'] * daily_mult(u)))
+            move('mint', U(u['uid']), emblems, 'vein_cleared', t['name'])
         u['day_blocks'] += 1
         u['week_blocks'] += 1
         u['lifetime_blocks'] += 1
@@ -944,7 +944,7 @@ def h_mine_strike(u, b):
     new_lvl = level_for(u['xp'])
     save()
     return {'ok': True, 'quality': q, 'marker': round(marker_pos(ch, tap), 4), 'damage': dmg, 'ore': t['ore'], 'ore_gained': ore_amt,
-            'vein_hp': hp, 'vein_max': t['hp'], 'cleared': cleared, 'pls': pls, 'balance': u['balance'], 'ore_inv': u['ore'],
+            'vein_hp': hp, 'vein_max': t['hp'], 'cleared': cleared, 'emblems': emblems, 'balance': u['balance'], 'ore_inv': u['ore'],
             'xp': u['xp'], 'level': new_lvl, 'level_up': new_lvl > old_lvl, 'title': title_for(new_lvl), 'daily_mult': daily_mult(u),
             'gear': gear_view(u)}
 
@@ -967,10 +967,10 @@ def h_forge(u, b):
     for k, v in r['cost_ore'].items():
         if u['ore'].get(k, 0) < v:
             raise ApiError('need_' + k, 'Not enough %s.' % k)
-    if u['balance'] < r['cost_pls']:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+    if u['balance'] < r['cost_emblems']:
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     pay_ore(u, r['cost_ore'])
-    move(U(u['uid']), 'burn', r['cost_pls'], 'forge', rid)
+    move(U(u['uid']), 'burn', r['cost_emblems'], 'forge', rid)
     u['gear'][r['slot']] = {'recipe': rid, 'name': r['name'], 'slot': r['slot'], 'tier': r['tier'], 'stars': 0,
                             'dur': r['durability'], 'max_dur': r['durability']}
     bump(u, 'smith')
@@ -997,10 +997,10 @@ def h_upgrade(u, b):
     if g.get('stars', 0) >= MAX_STARS:
         raise ApiError('max_stars', 'Already fully upgraded.')
     cost = upgrade_cost(g)
-    if u['balance'] < cost['pls']:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+    if u['balance'] < cost['emblems']:
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     pay_ore(u, cost['ore'])
-    move(U(u['uid']), 'burn', cost['pls'], 'upgrade', g['recipe'])
+    move(U(u['uid']), 'burn', cost['emblems'], 'upgrade', g['recipe'])
     g['stars'] = g.get('stars', 0) + 1
     g['max_dur'] += 50
     g['dur'] = g['max_dur']
@@ -1023,11 +1023,11 @@ def h_claim(u, b):
         raise ApiError('not_complete', 'Not finished yet.')
     qq['claimed'] = True
     if MINT_POLICY != 'classic':
-        qq['pls'] = 0
-    move('mint', U(u['uid']), qq['pls'], 'quest', qq['id'])
+        qq['emblems'] = 0
+    move('mint', U(u['uid']), qq['emblems'], 'quest', qq['id'])
     u['ore'][qq['ore']] += qq['ore_amt']
     save()
-    return {'ok': True, 'pls': qq['pls'], 'ore': qq['ore'], 'ore_amt': qq['ore_amt'], 'balance': u['balance']}
+    return {'ok': True, 'emblems': qq['emblems'], 'ore': qq['ore'], 'ore_amt': qq['ore_amt'], 'balance': u['balance']}
 
 # ---- practice -------------------------------------------------------------
 def h_practice_start(u, b):
@@ -1050,7 +1050,7 @@ def check_stake(u, game, stake):
     if stake not in STAKES:
         raise ApiError('bad_stake', 'Stakes are %s Emblems.' % ', '.join(str(s) for s in STAKES))
     if u['balance'] < stake:
-        raise ApiError('insufficient_pls', 'Not enough Emblems for that stake.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems for that stake.')
     return stake
 
 def h_pvp_queue(u, b):
@@ -1117,7 +1117,7 @@ def h_pvp_respond(u, b):
     if u['balance'] < inv['stake']:
         move('escrow', U(inv['from']), inv['stake'], 'invite_failed', inv['id'])
         save()
-        raise ApiError('insufficient_pls', 'Not enough Emblems for that stake.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems for that stake.')
     busy = user_busy(u['uid'])
     if busy:
         DB['invites'].append(inv)
@@ -1583,8 +1583,8 @@ def h_leaderboard(u, q):
 # ---------------------------------------------------------------------------
 # ROUTING
 # ---------------------------------------------------------------------------
-GET_PUBLIC = {'/health': lambda q: {'ok': True, 'service': 'pulse', 'version': VERSION, 'storage': STORE.name, 'players': len(DB['users']),
-                                    'mint_policy': MINT_POLICY, 'starter_pls': STARTER_PLS if MINT_POLICY != 'classic' else 25},
+GET_PUBLIC = {'/health': lambda q: {'ok': True, 'service': 'fiftyfivextwo', 'version': VERSION, 'storage': STORE.name, 'players': len(DB['users']),
+                                    'mint_policy': MINT_POLICY, 'starter_emblems': STARTER_EMBLEMS if MINT_POLICY != 'classic' else 25},
               '/economy': h_economy, '/recipes': h_recipes, '/shop': h_shop}
 GET_OPTIONAL = {'/leaderboard': h_leaderboard, '/chat/history': h_history}
 GET_AUTH = {'/me': h_me, '/ledger': h_ledger, '/mine/veins': h_veins, '/quests': h_quests, '/pvp/status': h_pvp_status,
@@ -1830,22 +1830,22 @@ def node_id_for(pem):
 #   off                    - nodes register and heartbeat but earn nothing
 # All reward numbers below are PLACEHOLDERS until tokenomics are finalised.
 # ===========================================================================
-NODE_POLICY = os.environ.get('PULSE_NODE_POLICY', 'while_mining').strip()
+NODE_POLICY = os.environ.get('FIFTYFIVEXTWO_NODE_POLICY', 'while_mining').strip()
 if NODE_POLICY not in ('while_mining', 'always', 'off'):
     NODE_POLICY = 'while_mining'
-HB_INTERVAL = int(os.environ.get('PULSE_HB_INTERVAL', '30'))   # seconds the app waits between heartbeats
-HB_MIN_GAP = int(os.environ.get('PULSE_HB_MIN_GAP', '25'))   # a heartbeat sooner than this after the last counted one is not counted
+HB_INTERVAL = int(os.environ.get('FIFTYFIVEXTWO_HB_INTERVAL', '30'))   # seconds the app waits between heartbeats
+HB_MIN_GAP = int(os.environ.get('FIFTYFIVEXTWO_HB_MIN_GAP', '25'))   # a heartbeat sooner than this after the last counted one is not counted
 HB_CLOCK_SKEW = 120              # phone clock may differ from the server by this much
 MINING_WINDOW = 90               # "actively mining" = a strike within the last 90 s
-EPOCH_SECONDS = int(os.environ.get('PULSE_EPOCH_SECONDS', '600'))    # rewards settle every 10 minutes
-UNITS_PER_PLS = int(os.environ.get('PULSE_UNITS_PER_PLS', '10'))          # PLACEHOLDER: 10 units (~5 min) = 1 Emblem
-DAILY_UNIT_CAP = int(os.environ.get('PULSE_DAILY_UNIT_CAP', '240'))       # PLACEHOLDER: max 2 h of counted node time per player per day
-EPOCH_EMISSION_CAP = int(os.environ.get('PULSE_EPOCH_CAP_PLS', '2000'))   # PLACEHOLDER: max Emblems paid to ALL nodes per HOUR (pro-rata above it);
+EPOCH_SECONDS = int(os.environ.get('FIFTYFIVEXTWO_EPOCH_SECONDS', '600'))    # rewards settle every 10 minutes
+UNITS_PER_EMBLEMS = int(os.environ.get('FIFTYFIVEXTWO_UNITS_PER_EMBLEMS', '10'))          # PLACEHOLDER: 10 units (~5 min) = 1 Emblem
+DAILY_UNIT_CAP = int(os.environ.get('FIFTYFIVEXTWO_DAILY_UNIT_CAP', '240'))       # PLACEHOLDER: max 2 h of counted node time per player per day
+EPOCH_EMISSION_CAP = int(os.environ.get('FIFTYFIVEXTWO_EPOCH_CAP_EMBLEMS', '2000'))   # PLACEHOLDER: max Emblems paid to ALL nodes per HOUR (pro-rata above it);
                                                                           # each payout period gets its share of it
 MAX_NODES_PER_USER = 3
 NODE_SESSION_TTL = 1800
 CHALLENGE_TTL = 60
-ADMIN_TOKEN = os.environ.get('PULSE_ADMIN_TOKEN', '').strip()     # set on Render; never in code
+ADMIN_TOKEN = os.environ.get('FIFTYFIVEXTWO_ADMIN_TOKEN', '').strip()     # set on Render; never in code
 
 NODE_CHALLENGES = {}             # node_id -> (nonce, expires); in memory only
 
@@ -1910,14 +1910,14 @@ def h_node_challenge(u, b):
     node = _user_node(u, b.get('node_id'))
     nonce = secrets.token_hex(16)
     NODE_CHALLENGES[node['id']] = (nonce, now() + CHALLENGE_TTL)
-    return {'ok': True, 'nonce': nonce, 'message': 'pulse-handshake:%s:%s:%s' % (node['id'], u['uid'], nonce), 'expires_in': CHALLENGE_TTL}
+    return {'ok': True, 'nonce': nonce, 'message': 'fiftyfivextwo-handshake:%s:%s:%s' % (node['id'], u['uid'], nonce), 'expires_in': CHALLENGE_TTL}
 
 def h_node_handshake(u, b):
     node = _user_node(u, b.get('node_id'))
     ch = NODE_CHALLENGES.pop(node['id'], None)
     if not ch or ch[1] < now() or ch[0] != str(b.get('nonce', '')):
         raise ApiError('challenge_expired', 'Handshake expired - try again.')
-    msg = 'pulse-handshake:%s:%s:%s' % (node['id'], u['uid'], ch[0])
+    msg = 'fiftyfivextwo-handshake:%s:%s:%s' % (node['id'], u['uid'], ch[0])
     if not _sig_ok(node, msg, str(b.get('sig', ''))):
         node['rejected'] += 1
         raise ApiError('bad_signature', 'Node signature did not check out.')
@@ -1937,7 +1937,7 @@ def h_node_heartbeat(u, b):
     node = _user_node(u, sess['node'])
     seq, ts = to_int(b.get('seq'), -1), to_int(b.get('ts'), 0)
     mining = bool(b.get('mining'))
-    msg = 'pulse-heartbeat:%s:%d:%d:%d' % (node['id'], seq, ts, 1 if mining else 0)
+    msg = 'fiftyfivextwo-heartbeat:%s:%d:%d:%d' % (node['id'], seq, ts, 1 if mining else 0)
     if not _sig_ok(node, msg, str(b.get('sig', ''))):
         node['rejected'] += 1
         raise ApiError('bad_signature', 'Heartbeat signature did not check out.')
@@ -1990,9 +1990,9 @@ def h_node_status(u, q):
               'pending_units': sum(n['units_epoch'].values()), 'last_heartbeat': int(n['last_hb']),
               'online': now() - n['last_hb'] < HB_INTERVAL * 2.5} for n in mine]
     rewards = [r for r in DB['node_rewards'] if r['uid'] == u['uid']][-20:]
-    return {'ok': True, 'policy': NODE_POLICY, 'mint_policy': MINT_POLICY, 'interval': HB_INTERVAL, 'units_per_pls': UNITS_PER_PLS, 'daily_cap': DAILY_UNIT_CAP,
+    return {'ok': True, 'policy': NODE_POLICY, 'mint_policy': MINT_POLICY, 'interval': HB_INTERVAL, 'units_per_emblems': UNITS_PER_EMBLEMS, 'daily_cap': DAILY_UNIT_CAP,
             'units_today': sum(n['day_units'] for n in mine if n['day'] == d), 'nodes': nodes,
-            'rewards': list(reversed(rewards)), 'total_earned': sum(r['pls'] for r in DB['node_rewards'] if r['uid'] == u['uid']),
+            'rewards': list(reversed(rewards)), 'total_earned': sum(r['emblems'] for r in DB['node_rewards'] if r['uid'] == u['uid']),
             'next_settlement_in': int(EPOCH_SECONDS - now() % EPOCH_SECONDS), 'payout_minutes': max(1, EPOCH_SECONDS // 60)}
 
 def settle_node_rewards(up_to_epoch=None):
@@ -2008,9 +2008,9 @@ def settle_node_rewards(up_to_epoch=None):
     for ep in sorted(by_epoch):
         rows = by_epoch[ep]
         total_units = sum(x[1] for x in rows)
-        raw_pls_milli = total_units * 1000 // UNITS_PER_PLS
+        raw_emblems_milli = total_units * 1000 // UNITS_PER_EMBLEMS
         cap_milli = EPOCH_EMISSION_CAP * 1000 * EPOCH_SECONDS // 3600      # this period's share of the hourly cap
-        num, den = (cap_milli, raw_pls_milli) if raw_pls_milli > cap_milli else (1, 1)
+        num, den = (cap_milli, raw_emblems_milli) if raw_emblems_milli > cap_milli else (1, 1)
         for n, units in rows:
             key = '%d:%s' % (ep, n['id'])
             if key in DB['node_settled']:
@@ -2018,16 +2018,16 @@ def settle_node_rewards(up_to_epoch=None):
                 continue
             u = DB['users'].get(n['uid'])
             carry = DB['node_carry'].get(n['id'], 0)
-            milli = units * 1000 * num // den // UNITS_PER_PLS + carry
-            pls, rest = divmod(milli, 1000)
+            milli = units * 1000 * num // den // UNITS_PER_EMBLEMS + carry
+            emblems, rest = divmod(milli, 1000)
             DB['node_carry'][n['id']] = rest
             DB['node_settled'][key] = now()
             n['units_epoch'].pop(str(ep), None)
-            rec = {'key': key, 'epoch': ep, 'node': n['id'], 'uid': n['uid'], 'units': units, 'pls': pls,
+            rec = {'key': key, 'epoch': ep, 'node': n['id'], 'uid': n['uid'], 'units': units, 'emblems': emblems,
                    'scaled': num != den, 't': round(now(), 3)}
-            if u is not None and pls > 0:
-                move('mint', U(u['uid']), pls, 'node reward', key)
-                paid += pls
+            if u is not None and emblems > 0:
+                move('mint', U(u['uid']), emblems, 'node reward', key)
+                paid += emblems
             DB['node_rewards'].append(rec)
     if len(DB['node_rewards']) > 50000:
         DB['node_rewards'] = DB['node_rewards'][-50000:]
@@ -2035,7 +2035,7 @@ def settle_node_rewards(up_to_epoch=None):
         save()
     return paid
 
-SETTLE_EVERY = float(os.environ.get('PULSE_SETTLE_EVERY', '30'))
+SETTLE_EVERY = float(os.environ.get('FIFTYFIVEXTWO_SETTLE_EVERY', '30'))
 
 def node_loop():
     while True:
@@ -2050,30 +2050,30 @@ def node_loop():
         except Exception:
             traceback.print_exc()
 
-# ---- admin audit (needs PULSE_ADMIN_TOKEN set on the server) -------------------
+# ---- admin audit (needs FIFTYFIVEXTWO_ADMIN_TOKEN set on the server) -------------------
 def h_admin_audit(q):
     acc = DB['accounts']
     circ = sum(x['balance'] for x in DB['users'].values())
     reasons = {}
     for e in DB['ledger']:
-        r = reasons.setdefault(e['why'], {'count': 0, 'pls': 0})
+        r = reasons.setdefault(e['why'], {'count': 0, 'emblems': 0})
         r['count'] += 1
-        r['pls'] += e['amt']
-    rec_total = sum(r['pls'] for r in DB['node_rewards'])
+        r['emblems'] += e['amt']
+    rec_total = sum(r['emblems'] for r in DB['node_rewards'])
     led_node = [e for e in DB['ledger'] if e['why'] == 'node reward']
     keys = [r['key'] for r in DB['node_rewards']]
     led_keys = [e['ref'] for e in led_node]
     nodes = list(DB['nodes'].values())
     top = sorted(({'uid': u['uid'], 'username': u['username'],
-                   'node_pls': sum(r['pls'] for r in DB['node_rewards'] if r['uid'] == u['uid'])} for u in DB['users'].values()),
-                 key=lambda x: -x['node_pls'])[:10]
+                   'node_emblems': sum(r['emblems'] for r in DB['node_rewards'] if r['uid'] == u['uid'])} for u in DB['users'].values()),
+                 key=lambda x: -x['node_emblems'])[:10]
     return {'ok': True, 'ledger_balanced': circ + sum(acc.values()) == 0, 'minted_total': -acc['mint'], 'burned_total': acc['burn'],
             'circulating': circ, 'ledger_entries_kept': len(DB['ledger']), 'by_reason_in_kept_ledger': reasons,
-            'node_policy': NODE_POLICY, 'reward_params': {'units_per_pls': UNITS_PER_PLS, 'daily_unit_cap': DAILY_UNIT_CAP,
-                                                          'epoch_cap_pls': EPOCH_EMISSION_CAP, 'epoch_seconds': EPOCH_SECONDS},
+            'node_policy': NODE_POLICY, 'reward_params': {'units_per_emblems': UNITS_PER_EMBLEMS, 'daily_unit_cap': DAILY_UNIT_CAP,
+                                                          'epoch_cap_emblems': EPOCH_EMISSION_CAP, 'epoch_seconds': EPOCH_SECONDS},
             'node_rewards_issued': rec_total, 'node_reward_records': len(keys),
             'duplicate_reward_records': len(keys) - len(set(keys)), 'duplicate_ledger_rewards': len(led_keys) - len(set(led_keys)),
-            'reward_records_match_ledger': sum(e['amt'] for e in led_node) == sum(r['pls'] for r in DB['node_rewards'] if r['key'] in set(led_keys)),
+            'reward_records_match_ledger': sum(e['amt'] for e in led_node) == sum(r['emblems'] for r in DB['node_rewards'] if r['key'] in set(led_keys)),
             'nodes_active': sum(1 for n in nodes if n['status'] == 'active'), 'nodes_removed': sum(1 for n in nodes if n['status'] != 'active'),
             'nodes_online_now': sum(1 for n in nodes if now() - n['last_hb'] < HB_INTERVAL * 2.5),
             'rejected_signatures_or_replays': sum(n.get('rejected', 0) for n in nodes),
@@ -2089,7 +2089,7 @@ GET_AUTH.update({'/node/status': h_node_status})
 # ===========================================================================
 # Emblems ON SOLANA DEVNET (test token, no cash value)
 #
-# Turned on by setting PULSE_SOL_SECRET on the server (a devnet keypair). Then:
+# Turned on by setting FIFTYFIVEXTWO_SOL_SECRET on the server (a devnet keypair). Then:
 #   - the server creates the Emblems devnet mint (Token-2022, 9 decimals) once, at an address
 #     derived from that secret, so a restart or a Render data wipe reuses the same mint;
 #   - every hourly node reward is ALSO minted on devnet to the player's linked devnet wallet
@@ -2101,8 +2101,8 @@ GET_AUTH.update({'/node/status': h_node_status})
 # ===========================================================================
 import urllib.request as _urlreq
 
-SOL_RPC = os.environ.get('PULSE_SOL_RPC', 'https://api.devnet.solana.com').strip()
-SOL_CLUSTER = os.environ.get('PULSE_SOL_CLUSTER', 'devnet').strip()
+SOL_RPC = os.environ.get('FIFTYFIVEXTWO_SOL_RPC', 'https://api.devnet.solana.com').strip()
+SOL_CLUSTER = os.environ.get('FIFTYFIVEXTWO_SOL_CLUSTER', 'devnet').strip()
 SOL_DECIMALS = 9
 SYSTEM_PROGRAM = '11111111111111111111111111111111'
 TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
@@ -2218,7 +2218,7 @@ def sol_keypair_from_secret(text):
     seed = raw[:32]
     seed, pub = ed25519_keypair(seed)
     if len(raw) == 64 and raw[32:] != pub:
-        raise ValueError('PULSE_SOL_SECRET: public half does not match')
+        raise ValueError('FIFTYFIVEXTWO_SOL_SECRET: public half does not match')
     return {'seed': seed, 'pub': pub, 'address': b58encode(pub)}
 
 def sol_is_address(s):
@@ -2320,13 +2320,13 @@ def sol_confirmed(sig):
 SOL_KEY = None
 SOL_MINT_KEY = None
 try:
-    SOL_KEY = sol_keypair_from_secret(os.environ.get('PULSE_SOL_SECRET', ''))
+    SOL_KEY = sol_keypair_from_secret(os.environ.get('FIFTYFIVEXTWO_SOL_SECRET', ''))
     if SOL_KEY:
         s, p = ed25519_keypair(hashlib.sha256(SOL_KEY['seed'] + b'pulse-devnet-mint-v1').digest())
         SOL_MINT_KEY = {'seed': s, 'pub': p, 'address': b58encode(p)}
         SOL_STATE['enabled'] = True
 except Exception as e:
-    SOL_STATE['error'] = 'PULSE_SOL_SECRET is not a valid Solana secret key: %s' % e
+    SOL_STATE['error'] = 'FIFTYFIVEXTWO_SOL_SECRET is not a valid Solana secret key: %s' % e
 
 DB.setdefault('sol_outbox', {})
 
@@ -2369,12 +2369,12 @@ def sol_queue_rewards():
     """Adds every node reward that has not been minted on devnet yet (and whose player linked a wallet)."""
     box = DB['sol_outbox']
     for r in DB['node_rewards']:
-        if r['pls'] <= 0 or r['key'] in box:
+        if r['emblems'] <= 0 or r['key'] in box:
             continue
         u = DB['users'].get(r['uid'])
         if not u or not u.get('sol_wallet'):
             continue
-        box[r['key']] = {'uid': r['uid'], 'wallet': u['sol_wallet'], 'pls': r['pls'], 'status': 'queued', 'sig': '', 'tries': 0, 't': now()}
+        box[r['key']] = {'uid': r['uid'], 'wallet': u['sol_wallet'], 'emblems': r['emblems'], 'status': 'queued', 'sig': '', 'tries': 0, 't': now()}
 
 def sol_worker_step():
     if not SOL_STATE['enabled']:
@@ -2401,7 +2401,7 @@ def sol_worker_step():
         ata = ata_address(v['wallet'], mint)
         try:
             sig = sol_send([ix_create_ata_idempotent(auth, ata, v['wallet'], mint),
-                            ix_mint_to_checked(mint, ata, auth, v['pls'] * 10 ** SOL_DECIMALS, SOL_DECIMALS)],
+                            ix_mint_to_checked(mint, ata, auth, v['emblems'] * 10 ** SOL_DECIMALS, SOL_DECIMALS)],
                            auth, {auth: SOL_KEY['seed']})
             with DB_LOCK:
                 v.update(status='sent', sig=sig, t=now())
@@ -2413,7 +2413,7 @@ def sol_worker_step():
                 v['error'] = str(e)[:200]
                 save()
 
-SOL_EVERY = float(os.environ.get('PULSE_SOL_EVERY', '20'))
+SOL_EVERY = float(os.environ.get('FIFTYFIVEXTWO_SOL_EVERY', '20'))
 
 def sol_loop():
     while True:
@@ -2430,7 +2430,7 @@ def h_sol_status(q):
         box = DB['sol_outbox'].values()
         out.update({'mint': SOL_MINT_KEY['address'], 'mint_ready': SOL_STATE['mint_ready'], 'server_wallet': SOL_KEY['address'],
                     'mint_explorer': sol_explorer('address', SOL_MINT_KEY['address']), 'token_program': 'Token-2022',
-                    'decimals': SOL_DECIMALS, 'minted_pulse': sum(v['pls'] for v in box if v['status'] == 'confirmed'),
+                    'decimals': SOL_DECIMALS, 'minted_emblems': sum(v['emblems'] for v in box if v['status'] == 'confirmed'),
                     'pending': sum(1 for v in box if v['status'] in ('queued', 'sent'))})
     return out
 
@@ -2447,12 +2447,12 @@ def h_sol_wallet(u, b):
     return {'ok': True, 'sol_wallet': addr}
 
 def h_sol_mine(u, q):
-    box = [dict(key=k, **{x: v[x] for x in ('pls', 'status', 'sig')}) for k, v in DB['sol_outbox'].items() if v['uid'] == u['uid']]
-    waiting = sum(r['pls'] for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['pls'] > 0 and r['key'] not in DB['sol_outbox'])
+    box = [dict(key=k, **{x: v[x] for x in ('emblems', 'status', 'sig')}) for k, v in DB['sol_outbox'].items() if v['uid'] == u['uid']]
+    waiting = sum(r['emblems'] for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['emblems'] > 0 and r['key'] not in DB['sol_outbox'])
     return {'ok': True, 'enabled': SOL_STATE['enabled'], 'cluster': SOL_CLUSTER, 'sol_wallet': u.get('sol_wallet'),
             'mint': SOL_MINT_KEY['address'] if SOL_STATE['enabled'] else None,
-            'confirmed_pulse': sum(r['pls'] for r in box if r['status'] == 'confirmed'),
-            'pending_pulse': sum(r['pls'] for r in box if r['status'] in ('queued', 'sent')) + waiting,
+            'confirmed_emblems': sum(r['emblems'] for r in box if r['status'] == 'confirmed'),
+            'pending_emblems': sum(r['emblems'] for r in box if r['status'] in ('queued', 'sent')) + waiting,
             'recent': sorted(box, key=lambda r: r['key'])[-8:][::-1],
             'wallet_explorer': sol_explorer('address', u['sol_wallet']) if u.get('sol_wallet') else None}
 
@@ -2469,7 +2469,7 @@ POST_AUTH.update({'/solana/wallet': h_sol_wallet})
 # ===========================================================================
 VERSION = 5.0
 V5 = {'last_tick': 0.0}
-FOUNDING_UNTIL = float(os.environ.get('PULSE_FOUNDING_UNTIL', '1798761600'))   # 2027-01-01 UTC
+FOUNDING_UNTIL = float(os.environ.get('FIFTYFIVEXTWO_FOUNDING_UNTIL', '1798761600'))   # 2027-01-01 UTC
 MARKET_FEE = 0.05          # burned on every auction-house sale and rental
 KOTH_ENTRY = 10
 KOTH_KEEP = 0.80           # dethroned king keeps 80% of the pot, 20% burned
@@ -2532,7 +2532,7 @@ def _node_hours(u):
     return sum(n.get('units_total', 0) for n in DB['nodes'].values() if n['uid'] == u['uid']) * HB_INTERVAL / 3600.0
 
 def _node_days(u):
-    return len({time.strftime('%Y-%m-%d', time.gmtime(r['t'])) for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['pls'] > 0})
+    return len({time.strftime('%Y-%m-%d', time.gmtime(r['t'])) for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['emblems'] > 0})
 
 BADGES = [
     ('founding', 'Founding Miner', 'Joined fiftyfiveXtwo during testing', lambda u: u['created'] < FOUNDING_UNTIL),
@@ -3124,7 +3124,7 @@ def h_series_respond(u, b):
         save()
         return {'ok': True, 'state': 'declined'}
     if u['balance'] < s['stake']:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     ac_block(u, s['stake'])
     move(U(u['uid']), 'escrow', s['stake'], 'series_stake', s['game'])
     s['state'] = 'active'
@@ -3491,7 +3491,7 @@ def h_market_buy(u, b):
     if x['seller'] == u['uid']:
         raise ApiError('own_listing', 'That is your own listing.')
     if u['balance'] < x['price']:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     fee = max(1, int(x['price'] * MARKET_FEE)) if x['price'] >= 2 else 0
     move(U(u['uid']), U(x['seller']), x['price'] - fee, 'market_sale', x['id'])
     if fee:
@@ -3571,7 +3571,7 @@ def h_rent_take(u, b):
     if u['gear'].get(slot, {}).get('rental'):
         raise ApiError('already_renting', 'You are already renting gear for that slot.')
     if u['balance'] < r['price']:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     fee = max(1, int(r['price'] * MARKET_FEE))
     move(U(u['uid']), U(r['owner']), r['price'] - fee, 'rent_fee', r['id'])
     move(U(u['uid']), 'burn', fee, 'rent_burn', r['id'])
@@ -3622,13 +3622,13 @@ def network_stats():
             bands[k] = bands.get(k, 0) + 1
     t0 = _today_start()
     burned_today = sum(e['amt'] for e in DB['ledger'] if e['to'] == 'burn' and e['t'] >= t0)
-    paid_day = sum(r['pls'] for r in DB['node_rewards'] if r['t'] > now() - 86400)
+    paid_day = sum(r['emblems'] for r in DB['node_rewards'] if r['t'] > now() - 86400)
     held = sum(x['balance'] for x in DB['users'].values())
     locked = DB['accounts'].get('escrow', 0) + DB['accounts'].get('pots', 0)
     paydays = {}
     for r in DB['node_rewards'][-3000:]:
-        p = paydays.setdefault(r['epoch'], {'epoch': r['epoch'], 'pls': 0, 'nodes': 0})
-        p['pls'] += r['pls']
+        p = paydays.setdefault(r['epoch'], {'epoch': r['epoch'], 'emblems': 0, 'nodes': 0})
+        p['emblems'] += r['emblems']
         p['nodes'] += 1
     last = sorted(paydays.values(), key=lambda p: -p['epoch'])[:12]
     for p in last:
@@ -3828,8 +3828,8 @@ def v5_tick(force=False):
         traceback.print_exc()
 
 def h_health(q):
-    return {'ok': True, 'service': 'pulse', 'version': VERSION, 'storage': STORE.name, 'players': len(DB['users']),
-            'mint_policy': MINT_POLICY, 'starter_pls': STARTER_PLS if MINT_POLICY != 'classic' else 25}
+    return {'ok': True, 'service': 'fiftyfivextwo', 'version': VERSION, 'storage': STORE.name, 'players': len(DB['users']),
+            'mint_policy': MINT_POLICY, 'starter_emblems': STARTER_EMBLEMS if MINT_POLICY != 'classic' else 25}
 
 # ---------------------------------------------------------------------------
 # ROUTES
@@ -3908,20 +3908,20 @@ VERSION = 5.1
 REQ = threading.local()
 SEC = {'buckets': {}, 'reg': {}, 'login_fail': {}, 'earn_ips': {}, 'cache': {}, 'link_fail': {}, 'last_purge': 0.0}
 
-PROXY_HOPS = int(os.environ.get('PULSE_PROXY_HOPS', '1'))            # Render puts one proxy in front of us
-RATE_PER_SEC = float(os.environ.get('PULSE_RATE_PER_SEC', '10'))      # sustained requests per IP
-RATE_BURST = float(os.environ.get('PULSE_RATE_BURST', '40'))
-MAX_CONNECTIONS = int(os.environ.get('PULSE_MAX_CONNECTIONS', '96'))
-REG_PER_IP_DAY = int(os.environ.get('PULSE_REG_PER_IP_DAY', '4'))
-STARTER_PER_IP_DAY = int(os.environ.get('PULSE_STARTER_PER_IP_DAY', '2'))
-EARNERS_PER_IP = int(os.environ.get('PULSE_EARNERS_PER_IP', '6'))     # accounts earning node pay from one network per period
-NEW_ACCOUNT_HOURS = float(os.environ.get('PULSE_NEW_ACCOUNT_HOURS', '24'))
-MIN_PRACTICE_TO_STAKE = int(os.environ.get('PULSE_MIN_PRACTICE', '5'))
-LINK_DAYS = float(os.environ.get('PULSE_LINK_DAYS', '14'))   # accounts seen on the same network within this many days are "linked"
+PROXY_HOPS = int(os.environ.get('FIFTYFIVEXTWO_PROXY_HOPS', '1'))            # Render puts one proxy in front of us
+RATE_PER_SEC = float(os.environ.get('FIFTYFIVEXTWO_RATE_PER_SEC', '10'))      # sustained requests per IP
+RATE_BURST = float(os.environ.get('FIFTYFIVEXTWO_RATE_BURST', '40'))
+MAX_CONNECTIONS = int(os.environ.get('FIFTYFIVEXTWO_MAX_CONNECTIONS', '96'))
+REG_PER_IP_DAY = int(os.environ.get('FIFTYFIVEXTWO_REG_PER_IP_DAY', '4'))
+STARTER_PER_IP_DAY = int(os.environ.get('FIFTYFIVEXTWO_STARTER_PER_IP_DAY', '2'))
+EARNERS_PER_IP = int(os.environ.get('FIFTYFIVEXTWO_EARNERS_PER_IP', '6'))     # accounts earning node pay from one network per period
+NEW_ACCOUNT_HOURS = float(os.environ.get('FIFTYFIVEXTWO_NEW_ACCOUNT_HOURS', '24'))
+MIN_PRACTICE_TO_STAKE = int(os.environ.get('FIFTYFIVEXTWO_MIN_PRACTICE', '5'))
+LINK_DAYS = float(os.environ.get('FIFTYFIVEXTWO_LINK_DAYS', '14'))   # accounts seen on the same network within this many days are "linked"
 FISH_PER_DAY = 80
 EXPEDITIONS_PER_DAY = 12
 RESERVED_NAMES = ('pulse', 'fiftyfivextwo', 'emblem', 'emblems', 'admin', 'system', 'garrick', 'moderator', 'mod', 'staff', 'support', 'server')
-IP_SALT = os.environ.get('PULSE_IP_SALT', 'pulse-ip-v1')
+IP_SALT = os.environ.get('FIFTYFIVEXTWO_IP_SALT', 'fiftyfivextwo-ip-v1')
 MAX_CHALLENGES_PER_USER = 6
 MAX_SESSIONS_PER_USER = 10
 
@@ -3992,7 +3992,7 @@ def cached(key, seconds, fn):
 # ---------------------------------------------------------------------------
 # CONNECTION CAP: past MAX_CONNECTIONS open sockets, new ones are closed at once
 # ---------------------------------------------------------------------------
-class PulseServer(ThreadingHTTPServer):
+class GameServer(ThreadingHTTPServer):
     """A new connection only gets a worker thread once it has actually sent data.
     Silent or half-open sockets wait in one shared watcher and are closed after
     PENDING_TTL seconds, so a pile of idle connections cannot use up the workers."""
@@ -4249,7 +4249,7 @@ def h_mine_strike(u, b):
 
 # Node pay needs real mining: a good-or-better strike recently, a hit rate a random
 # clicker cannot reach, no bot flag, and a limit on accounts earning from one network.
-NODE_HIT_RATE = float(os.environ.get('PULSE_NODE_HIT_RATE', '0.45'))
+NODE_HIT_RATE = float(os.environ.get('FIFTYFIVEXTWO_NODE_HIT_RATE', '0.45'))
 
 _v5_node_eligibility = node_eligibility
 def node_eligibility(u, node, mining_flag):
@@ -4821,8 +4821,8 @@ def h_leaderboard(u, q):
     return _v5_h_leaderboard(u, q)
 
 def h_health(q):
-    return {'ok': True, 'service': 'pulse', 'version': VERSION, 'storage': STORE.name, 'players': len(DB['users']),
-            'mint_policy': MINT_POLICY, 'starter_pls': STARTER_PLS if MINT_POLICY != 'classic' else 25}
+    return {'ok': True, 'service': 'fiftyfivextwo', 'version': VERSION, 'storage': STORE.name, 'players': len(DB['users']),
+            'mint_policy': MINT_POLICY, 'starter_emblems': STARTER_EMBLEMS if MINT_POLICY != 'classic' else 25}
 
 # Admin: see and clear every kind of flag (bot, reaction profile).
 def h_admin_ac(q):
@@ -4906,16 +4906,16 @@ Handler.do_POST = _v51_do_POST
 #   - upgrades need real amounts of ore;
 #   - the weekly cup costs 20 Emblems.
 V52_BALANCE = MINT_POLICY != 'classic'
-GEAR_PLS = {'iron': 10, 'crystal': 35, 'void': 90}
+GEAR_EMBLEMS = {'iron': 10, 'crystal': 35, 'void': 90}
 GEAR_DUR = {'iron': 600, 'crystal': 1200, 'void': 2400}
-REPAIR_PLS_RATE = {'iron': 0.0, 'crystal': 0.005, 'void': 0.01}
+REPAIR_EMBLEMS_RATE = {'iron': 0.0, 'crystal': 0.005, 'void': 0.01}
 REPAIR_ORE = {'iron': ('iron', 4), 'crystal': ('crystal', 8), 'void': ('void', 16)}   # 1 ore per N durability
 UPGRADE_ORE_STEP = 25
 T_ENTRY_NODES = 20
 
 if V52_BALANCE:
     for _rid, _r in RECIPES.items():
-        _r['cost_pls'] = GEAR_PLS[_r['tier']]
+        _r['cost_emblems'] = GEAR_EMBLEMS[_r['tier']]
         _r['durability'] = GEAR_DUR[_r['tier']]
     T_ENTRY = T_ENTRY_NODES
 
@@ -4935,9 +4935,9 @@ def _rescale_gear(u):
 def repair_quote(g):
     missing = max(0, g['max_dur'] - g['dur'])
     if not V52_BALANCE:
-        return {'pls': int(math.ceil(missing * REPAIR_RATE[g['tier']])), 'ore': {}}
+        return {'emblems': int(math.ceil(missing * REPAIR_RATE[g['tier']])), 'ore': {}}
     ore, per = REPAIR_ORE[g['tier']]
-    return {'pls': int(math.ceil(missing * REPAIR_PLS_RATE[g['tier']])), 'ore': {ore: int(math.ceil(missing / float(per)))} if missing else {}}
+    return {'emblems': int(math.ceil(missing * REPAIR_EMBLEMS_RATE[g['tier']])), 'ore': {ore: int(math.ceil(missing / float(per)))} if missing else {}}
 
 
 ORE_LADDER = ['coal', 'iron', 'crystal', 'void']
@@ -4974,9 +4974,9 @@ def gear_view(u):
     out = _v51_gear_view(u)
     for slot, g in u['gear'].items():
         q = repair_quote(g)
-        out[slot]['repair_cost'] = q['pls']
+        out[slot]['repair_cost'] = q['emblems']
         out[slot]['repair_ore'] = q['ore']
-        out[slot]['can_repair'] = repair_ore_plan(u, q['ore']) is not None and u['balance'] >= q['pls']
+        out[slot]['can_repair'] = repair_ore_plan(u, q['ore']) is not None and u['balance'] >= q['emblems']
         out[slot]['needs_repair'] = g['dur'] < g['max_dur']
     return out
 
@@ -4999,15 +4999,15 @@ def h_repair(u, b):
     if plan is None:
         k, n = next(iter(q['ore'].items()))
         raise ApiError('not_enough_ore', 'Repairing needs %d %s ore (or better ore).' % (n, k))
-    if u['balance'] < q['pls']:
-        raise ApiError('insufficient_pls', 'Not enough Emblems.')
+    if u['balance'] < q['emblems']:
+        raise ApiError('insufficient_emblems', 'Not enough Emblems.')
     pay_ore(u, plan)
-    if q['pls'] > 0:
-        move(U(u['uid']), 'burn', q['pls'], 'repair', g['recipe'])
+    if q['emblems'] > 0:
+        move(U(u['uid']), 'burn', q['emblems'], 'repair', g['recipe'])
     g['dur'] = g['max_dur']
     bump(u, 'smith')
     save()
-    return {'ok': True, 'cost': q['pls'], 'ore': q['ore'], 'profile': profile_view(u)}
+    return {'ok': True, 'cost': q['emblems'], 'ore': q['ore'], 'profile': profile_view(u)}
 
 
 POST_AUTH.update({'/repair': h_repair})
@@ -5038,7 +5038,7 @@ LUCKY_CHANCE = 0.025
 DYE_CHANCE = 0.004
 GIFT_DAY_SEND = 10
 GIFT_DAY_RECEIVE = 30
-EXTRA_BONUSES = os.environ.get('PULSE_EXTRA_BONUSES', '1') != '0'   # tests of the base rules switch these off
+EXTRA_BONUSES = os.environ.get('FIFTYFIVEXTWO_EXTRA_BONUSES', '1') != '0'   # tests of the base rules switch these off
 
 
 def X(u):
@@ -5293,7 +5293,7 @@ def h_me(u, q):
     away = None
     if gap > 3 * 3600:
         since = x['last_me']
-        node_pls = sum(r['pls'] for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['t'] > since)
+        node_emblems = sum(r['emblems'] for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['t'] > since)
         won = lost = 0
         for m in DB['matches'].values():
             if u['uid'] in m['players'] and m['state'] == 'settled' and m.get('settled_t', 0) > since:
@@ -5302,7 +5302,7 @@ def h_me(u, q):
                     won += 1
                 elif w:
                     lost += 1
-        away = {'hours': int(gap // 3600), 'node_pls': node_pls, 'duels_won': won, 'duels_lost': lost}
+        away = {'hours': int(gap // 3600), 'node_emblems': node_emblems, 'duels_won': won, 'duels_lost': lost}
         if gap > 3 * 86400:
             x['comeback_until'] = now() + 1800
             away['comeback'] = True
@@ -6022,7 +6022,7 @@ LUCK_ORE_MAX = 500
 
 def stake_of(u, b):
     """What the player is betting: Emblems (default) or ore. Checks limits and balance."""
-    if str(b.get('currency', 'pls')) == 'ore':
+    if str(b.get('currency', 'emblems')) == 'ore':
         kind = str(b.get('ore', 'coal'))
         if kind not in ORES:
             raise ApiError('bad_ore')
@@ -6032,7 +6032,7 @@ def stake_of(u, b):
         if u['ore'][kind] < bet:
             raise ApiError('not_enough', 'You do not have that much %s.' % kind)
         return {'cur': 'ore', 'kind': kind, 'bet': bet}
-    return {'cur': 'pls', 'bet': check_bet(u, b.get('bet'))}
+    return {'cur': 'emblems', 'bet': check_bet(u, b.get('bet'))}
 
 
 def stake_take(u, s, tag):
@@ -6122,7 +6122,7 @@ def h_cave_start2(u, b):
 
 def cave_cashout(u):
     g = u['cavein']
-    s = g.get('stake') or {'cur': 'pls', 'bet': g['bet']}
+    s = g.get('stake') or {'cur': 'emblems', 'bet': g['bet']}
     payout = stake_pay(u, s, g['bet'] * cavein_mult(g['caves'], len(g['opened'])), 'cavein', 'cavein')
     u['cavein'] = None
     return payout
@@ -6132,7 +6132,7 @@ def h_cave_reveal2(u, b):
     g = u.get('cavein')
     if not g:
         raise ApiError('no_cavein', 'Start a Cave-In run first.')
-    s = g.get('stake') or {'cur': 'pls', 'bet': g['bet']}
+    s = g.get('stake') or {'cur': 'emblems', 'bet': g['bet']}
     cell = to_int(b.get('cell'), -1)
     if cell < 0 or cell > 24 or cell in g['opened']:
         raise ApiError('bad_cell')
@@ -6158,7 +6158,7 @@ def h_cave_cashout2(u, b):
         raise ApiError('no_cavein')
     if not g['opened']:
         raise ApiError('open_one_first', 'Open at least one tile first.')
-    s = g.get('stake') or {'cur': 'pls', 'bet': g['bet']}
+    s = g.get('stake') or {'cur': 'emblems', 'bet': g['bet']}
     view = cavein_view(g, reveal=True)
     payout = cave_cashout(u)
     save()
@@ -6424,16 +6424,16 @@ POST_AUTH.update({'/luck/flip': h_flip2, '/luck/dice': h_dice2, '/luck/cavein/st
 # ===========================================================================
 # v5.5 WORLD BOSSES - shared monster events in the town square
 # ===========================================================================
-# Every PULSE_BOSS_EVERY minutes (default 90) a monster comes to town. Three minutes
+# Every FIFTYFIVEXTWO_BOSS_EVERY minutes (default 90) a monster comes to town. Three minutes
 # before, a countdown starts for everyone. Then every player can fight it with the
 # strike bar; its health is shared, so everyone's hits count toward the same kill.
 # Each of the 5 monsters has its own trick. Rewards are ore, xp, gems and badges -
 # never Emblems. Bots are caught by the same timing checks as mining and deal no damage.
 VERSION = 5.5
 
-BOSS_EVERY = float(os.environ.get('PULSE_BOSS_EVERY', '90')) * 60
-BOSS_LEAD = float(os.environ.get('PULSE_BOSS_LEAD', '180'))
-BOSS_FIGHT = float(os.environ.get('PULSE_BOSS_FIGHT', '600'))
+BOSS_EVERY = float(os.environ.get('FIFTYFIVEXTWO_BOSS_EVERY', '90')) * 60
+BOSS_LEAD = float(os.environ.get('FIFTYFIVEXTWO_BOSS_LEAD', '180'))
+BOSS_FIGHT = float(os.environ.get('FIFTYFIVEXTWO_BOSS_FIGHT', '600'))
 BOSS_BASE_HP = 900
 BOSS_HP_PER_FIGHTER = 600
 BOSS_GAP = 0.6                  # seconds between a player's strikes
@@ -6767,7 +6767,7 @@ MIN_AGE = 18
 TERMS_VERSION = '2026-11-21'      # must match docs/terms.html
 
 def h_health(q):
-    return {'ok': True, 'service': 'pulse', 'version': VERSION, 'uptime': int(now() - STARTED_AT), 'storage': STORE.name}
+    return {'ok': True, 'service': 'fiftyfivextwo', 'version': VERSION, 'uptime': int(now() - STARTED_AT), 'storage': STORE.name}
 
 # ---------------------------------------------------------------- accounts: new fields
 _v55_user_fix = user_fix
@@ -6813,7 +6813,7 @@ def audit_verify(log=None):
 DOB_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 def age_terms_required():
-    return os.environ.get('PULSE_REQUIRE_AGE_TERMS', '1').strip() != '0'
+    return os.environ.get('FIFTYFIVEXTWO_REQUIRE_AGE_TERMS', '1').strip() != '0'
 
 def parse_dob(v):
     if v is None or (isinstance(v, str) and not v.strip()):
@@ -6866,11 +6866,11 @@ def _truthy(v):
     return str(v).strip().lower() in ('1', 'true', 'yes', 'on')
 
 def cashout_flag(name):
-    """Read at request time: DB setting first, then env (CASHOUT_X or PULSE_CASHOUT_X), else False."""
+    """Read at request time: DB setting first, then env (CASHOUT_X or FIFTYFIVEXTWO_CASHOUT_X), else False."""
     s = DB.get('settings', {})
     if name in s:
         return bool(s[name])
-    env = os.environ.get(name, os.environ.get('PULSE_' + name, ''))
+    env = os.environ.get(name, os.environ.get('FIFTYFIVEXTWO_' + name, ''))
     return _truthy(env) if env else False
 
 def license_status():
@@ -6902,7 +6902,7 @@ def _need_reason(b):
 
 def h_admin_cashout_status(q):
     ok, bad = audit_verify()
-    return {'ok': True, 'pls_cash_value': False, 'payout_rail': None,
+    return {'ok': True, 'emblems_cash_value': False, 'payout_rail': None,
             'flags': {f: cashout_flag(f) for f in CASHOUT_FLAGS}, 'payouts_effective': payouts_effective(),
             'license': license_status(), 'jurisdictions': DB.get('jurisdictions', {}), 'jurisdiction_default': 'blocked',
             'audit': {'entries': len(DB.get('audit_log', [])), 'chain_ok': ok, 'first_bad': bad}}
@@ -7022,6 +7022,6 @@ if __name__ == '__main__':
     signal.signal(signal.SIGTERM, shutdown)
     print('fiftyfiveXtwo v%s listening on %d (storage: %s, node policy: %s, mint policy: %s, devnet Emblems: %s)' % (VERSION, port, STORE.name, NODE_POLICY, MINT_POLICY, 'on' if SOL_STATE['enabled'] else 'off'), flush=True)
     try:
-        PulseServer(('0.0.0.0', port), Handler).serve_forever()
+        GameServer(('0.0.0.0', port), Handler).serve_forever()
     except KeyboardInterrupt:
         shutdown()

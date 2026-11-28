@@ -14,8 +14,8 @@ def check(name, fn):
         traceback.print_exc()
         RESULTS.append(('FAIL', name, repr(e)))
 
-os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
-os.environ['PULSE_AUTH_LIMIT'] = '100000'
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_AUTH_LIMIT'] = '100000'
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
@@ -61,7 +61,7 @@ def strike(u, tier=1, perfect=True):
     u['last_strike'] = 0
     return S.h_mine_strike(u, {'id': st['id'], 'tap_ms': tap})
 
-def no_pls_minted_except(allowed):
+def no_emblems_minted_except(allowed):
     bad = [e for e in S.DB['ledger'] if e['from'] == 'mint' and e['why'] not in allowed]
     assert not bad, bad[:3]
 
@@ -99,7 +99,7 @@ def t_streak_gems():
     r = strike(u, perfect=False)
     assert r['quality'] == 'miss' and u['streak'] == 0
     assert 'streak_10' in u['badges'] and 'streak_25' in u['badges']
-    no_pls_minted_except(ALLOWED_MINT)
+    no_emblems_minted_except(ALLOWED_MINT)
     return 'combo x1 -> x1.25 at 5 perfects -> x2 cap; miss resets; streak badges; %d gems in 30 perfects; no Emblems minted' % gems
 
 def t_hidden_vein():
@@ -141,7 +141,7 @@ def t_invite_mentor():
     c['xp'] = 25 * 10 * 10
     S.check_badges(c)
     assert 'mentor' in m['badges'] and m['gems']['sapphire'] == 2
-    no_pls_minted_except(ALLOWED_MINT)
+    no_emblems_minted_except(ALLOWED_MINT)
     return 'both get Lantern Trim at level 5; mentor badge + 2 sapphires at level 10; no Emblems'
 
 def t_strikeoff():
@@ -175,11 +175,11 @@ def t_bounty():
     S.CHALLENGES[p['id']]['issued'] -= 60
     S.h_practice_submit(a, {'id': p['id'], 'result': {'reactions': [300] * 5}})
     S.h_bounty_post(a, {'game': 'quickdraw', 'amount': 100})
-    assert a['balance'] == S.STARTER_PLS + 100
+    assert a['balance'] == S.STARTER_EMBLEMS + 100
     p = S.h_practice_start(b, {'game': 'quickdraw'})
     S.CHALLENGES[p['id']]['issued'] -= 60
     r = S.h_practice_submit(b, {'id': p['id'], 'result': {'reactions': [220, 230, 240, 225, 235]}})
-    assert r['bounties_claimed'] and b['balance'] == S.STARTER_PLS + 95, (b['balance'], r)
+    assert r['bounties_claimed'] and b['balance'] == S.STARTER_EMBLEMS + 95, (b['balance'], r)
     a2 = reg()
     give(a2, 50)
     S.h_practice_start(a2, {'game': 'sniper'})
@@ -187,7 +187,7 @@ def t_bounty():
     S.h_bounty_post(a2, {'game': 'sniper', 'amount': 50})
     S.DB['bounties'][-1]['until'] = S.now() - 1
     S.tick_bounties()
-    assert a2['balance'] == S.STARTER_PLS + 50
+    assert a2['balance'] == S.STARTER_EMBLEMS + 50
     ledger_ok()
     return 'claimer gets 95 of 100 (5 burned); expired bounty refunded; ledger balanced'
 
@@ -229,7 +229,7 @@ def t_series():
     play_round(240, 320)
     s = S.DB['series'][sid]
     assert s['state'] == 'settled' and s['winner'] == a['username'], s
-    assert a['balance'] == S.STARTER_PLS + 100 + 45 and b['balance'] == S.STARTER_PLS + 50, (a['balance'], b['balance'])
+    assert a['balance'] == S.STARTER_EMBLEMS + 100 + 45 and b['balance'] == S.STARTER_EMBLEMS + 50, (a['balance'], b['balance'])
     ledger_ok()
     return 'best-of-3 goes to game 3, winner takes 95 of the 100 pot (5 burned)'
 
@@ -288,7 +288,7 @@ def t_expedition():
     u['expedition']['issued'] -= 5
     r = S.h_exp_strike(u, {'tap_ms': perfect_tap(f)})
     assert r['collapsed'] and u['expedition'] is None
-    no_pls_minted_except(ALLOWED_MINT)
+    no_emblems_minted_except(ALLOWED_MINT)
     return 'climbed out of floor 4 with %s; running out of oil collapses and keeps half' % got['ore']
 
 def t_fishing():
@@ -326,7 +326,7 @@ def t_market():
     assert a['gems']['sapphire'] == 1
     lid = S.DB['market'][-1]['id']
     S.h_market_buy(b, {'id': lid})
-    assert b['gems']['sapphire'] == 2 and a['balance'] == S.STARTER_PLS + 57 and b['balance'] == S.STARTER_PLS + 40
+    assert b['gems']['sapphire'] == 2 and a['balance'] == S.STARTER_EMBLEMS + 57 and b['balance'] == S.STARTER_EMBLEMS + 40
     S.h_market_sell(a, {'kind': 'gem', 'item': 'sapphire', 'qty': 1, 'price': 5})
     S.h_market_cancel(a, {'id': S.DB['market'][-1]['id']})
     assert a['gems']['sapphire'] == 1
@@ -397,7 +397,7 @@ def t_seasons():
 
 def t_wallet_link():
     u = reg()
-    out = S.h_wallet_link_start(u, {'_base': 'https://pulse.example'})
+    out = S.h_wallet_link_start(u, {'_base': 'https://fiftyfivextwo.example'})
     assert out['phantom'].startswith('https://phantom.app/ul/browse/') and out['solflare'].startswith('https://solflare.com/ul/v1/browse/')
     seed, pub = S.ed25519_keypair()
     msg = S.link_message(out['code']).encode()
@@ -447,7 +447,7 @@ def t_presence():
 
 def t_ledger_final():
     ledger_ok()
-    no_pls_minted_except(ALLOWED_MINT)
+    no_emblems_minted_except(ALLOWED_MINT)
     return 'every Emblems accounted for; only starter grants and node rewards create Emblems'
 
 for name, fn in [('version', t_version), ('v4 save migration', t_migration), ('streaks + gems', t_streak_gems),
@@ -468,7 +468,7 @@ def http_pass():
     s.bind(('127.0.0.1', 0))
     port = s.getsockname()[1]
     s.close()
-    env = dict(os.environ, PORT=str(port), PULSE_DATA_FILE=tempfile.mktemp(suffix='.json'))
+    env = dict(os.environ, PORT=str(port), FIFTYFIVEXTWO_DATA_FILE=tempfile.mktemp(suffix='.json'))
     p = subprocess.Popen([sys.executable, os.path.join(HERE, 'server.py')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     base = 'http://127.0.0.1:%d' % port
     try:
