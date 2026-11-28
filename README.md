@@ -2,7 +2,7 @@
 
 A free retro 3D mining, forging and duel game for Android. Your phone acts as a network node while you mine, and that node time earns **Emblems**, the in-game currency.
 
-**Download:** [fiftyfiveXtwo_v1.0.0.apk](https://shotgunsmiley.github.io/fiftyfivextwo/download/fiftyfiveXtwo_v1.0.0.apk) · **Website:** https://shotgunsmiley.github.io/fiftyfivextwo/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
+**Download:** [fiftyfiveXtwo_v1.1.0.apk](https://shotgunsmiley.github.io/fiftyfivextwo/download/fiftyfiveXtwo_v1.1.0.apk) · **Website:** https://shotgunsmiley.github.io/fiftyfivextwo/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
 
 > **Emblems have no cash value.** It can't be bought, sold, sent to other players or cashed out. Players must be 18 or older. The cash-out code in `server.py` is a safety layer only: every switch is off and nothing in it can move money. Nothing cash-related gets switched on without the owner's lawyer clearing it in writing.
 
@@ -108,7 +108,7 @@ Last full run (2026-11-28, 1.1.0): every suite passes. `test_games.py` checks pa
 
 1.0.0 was built with Godot 4.4.1 and its export templates, using the Android preset in `app/export_presets.cfg` (package `org.fiftyfivextwo.game`, arm64-v8a, Internet and Vibrate permissions).
 
-- **Every update must be signed with the same key** (`fiftyfivextwo-release.jks`, alias `fiftyfivextwo`), or it won't install over the last version. The owner keeps the key and its password. **Never commit the keystore**: this repo is public.
+- **Every update must be signed with the same key** (`fiftyfivextwo-release.jks`, alias `fiftyfivextwo`), or it won't install over the last version. 1.1.0 uses a new key (cert SHA-256 `a6fa2b8a…661e507a`) because the 1.0.0 key wasn't kept, so uninstall 1.0.0 before installing 1.1.0. `tools/build_apk.sh` builds and signs without a full Android SDK. The owner keeps the key and its password. **Never commit the keystore**: this repo is public.
 - Before each build, raise `version/code` (1.0.0 is code 10, 1.1.0 is code 11) and `version/name` in `app/export_presets.cfg`, and `config/version` in `app/project.godot`.
 - Put the signed APK at `docs/download/fiftyfiveXtwo_vX.Y.Z.apk` and update the download links in `docs/index.html`.
 
@@ -124,7 +124,7 @@ Last full run (2026-11-28, 1.1.0): every suite passes. `test_games.py` checks pa
 
 ## Version history
 
-- **1.1.0**: Bigger town. Sand Duel replaces the Arena, the new Ultimate Exchange has Hot/Cold and Flower Poker, brighter classic look (tiled fields, fences, cottages, sand and sandstone textures), healer, sparring duellists and a flower host. Solana devnet token and wallet linking removed.
+- **1.1.0**: Bigger town. Sand Duel replaces the Arena, the new Ultimate Exchange has Hot/Cold and Flower Poker, brighter classic look (tiled fields, fences, cottages, sand and sandstone textures), healer, sparring duellists and a flower host. Solana devnet token and wallet linking removed. New signing key: uninstall 1.0.0 first.
 - **1.0.0**: First full release. Age and Terms sign-up, feedback button, UI fixes, safer saves, Terms and Privacy pages, cash-out safety layer (off), new signing key.
 - **5.5 / 5.5.1**: Monsters in the town square, 8 new games, moonlit nights and a brightness setting.
 - **5.0**: New look and sound, expeditions, fishing, cabin, pets, thrones, ghosts, market, one-tap wallet link.
