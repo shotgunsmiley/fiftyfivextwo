@@ -70,9 +70,9 @@ ALLOWED_MINT = ('starter grant (one time)', 'node reward', 'test_grant')
 # ---------------------------------------------------------------------------
 def t_version():
     h = S.h_health({})
-    assert h['version'] == '1.0.0'
+    assert h['version'] == '1.1.0'
     assert 'strikeoff' in S.GAMES and 20 in S.STAKES
-    return 'v1.0.0, 4 skill games, %d stake sizes' % len(S.STAKES)
+    return 'v1.1.0, 4 skill games, %d stake sizes' % len(S.STAKES)
 
 def t_migration():
     old = S.new_user('legacy')
@@ -469,7 +469,7 @@ def http_pass():
                 raw = e.read().decode()
                 return e.code, (json.loads(raw) if raw.startswith('{') else raw)
         st, h = call('/health')
-        assert h['version'] == '1.0.0'
+        assert h['version'] == '1.1.0'
         st, r = call('/auth/register', {'username': 'webby', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'})
         tok = r['token']
         st, n = call('/network/stats')

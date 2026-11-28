@@ -340,6 +340,89 @@ def build(g):
     sign.box(0, 1.75, 0, 4.6, 0.1, 0.22, 'gold')
     M['name_board'] = sign
 
+    # ================================================================== OLD TOWN BUILDINGS, DRESSED UP (v1.1)
+    # Extra detail added onto the v1.0 models: steps, timber frames, flower boxes, barrels,
+    # lanterns, a water trough and coal heap at the forge, banners and steps at the Hall.
+    def flower_box(m, x, y, z, w=0.8, face=2):
+        if face == 2:          # wall facing +z in model space
+            m.box(x, y, z, w, 0.18, 0.22, 'wood_d')
+            for i in range(4):
+                m.ellipsoid(x - w / 2 + 0.12 + i * (w - 0.24) / 3, y + 0.14, z, 0.08, 0.06, 0.08,
+                            ('fl_red', 'fl_yellow', 'fl_pastel', 'fl_white')[i % 4], seg=5, rings=3)
+    def steps(m, x, z, w, n=2, face=1):
+        for i in range(n):
+            m.box(x, 0.08 + i * 0.15, z + (n - i) * 0.3 * face, w, 0.16 + i * 0.15 * 0, 0.32, 'stone_l' if i % 2 else 'stone')
+    def barrel(m, x, z):
+        m.loft([(0, 0.3, 0.3, 'wood'), (0.12, 0.32, 0.32, 'iron_d'), (0.2, 0.34, 0.34, 'wood'), (0.6, 0.34, 0.34, 'wood'),
+                (0.68, 0.32, 0.32, 'iron_d'), (0.8, 0.3, 0.3, 'wood_d')], sides=8, cx=x, cz=z)
+    def lantern(m, x, y, z):
+        m.box(x, y + 0.35, z, 0.05, 0.3, 0.05, 'iron_d')
+        m.box(x, y, z, 0.24, 0.32, 0.24, 'lamp')
+        m.cone(x, y + 0.16, z, 0.2, 0.18, 'iron_d', 4)
+
+    tv = Mesh()                  # tavern: timber X-frames, a jettied upper floor front, flower boxes, barrels
+    for x in (-2.0, 0.0, 2.0):
+        tv.box(x - 0.5, 2.25, 2.14, 0.1, 1.4, 0.06, 'wood_d', rot=0.0)
+    for (x0, x1) in ((-2.6, -1.4), (1.4, 2.6)):
+        tv.quad((x0, 2.0, 2.16), (x0 + 0.12, 2.0, 2.16), (x1, 2.9, 2.16), (x1 - 0.12, 2.9, 2.16), 'wood_d')
+        tv.quad((x1, 2.0, 2.16), (x1 - 0.12, 2.0, 2.16), (x0, 2.9, 2.16), (x0 + 0.12, 2.9, 2.16), 'wood_d')
+    flower_box(tv, -1.8, 1.2, 2.25)
+    flower_box(tv, 1.8, 1.2, 2.25)
+    barrel(tv, -2.4, 2.8); barrel(tv, -1.8, 3.0)
+    lantern(tv, -0.85, 2.1, 2.35); lantern(tv, 0.85, 2.1, 2.35)
+    steps(tv, 0, 2.1, 1.6)
+    tv.box(1.2, 0.45, 2.9, 1.2, 0.08, 0.4, 'wood_l'); tv.box(0.75, 0.22, 2.9, 0.08, 0.44, 0.35, 'wood_d'); tv.box(1.65, 0.22, 2.9, 0.08, 0.44, 0.35, 'wood_d')
+    M['tavern'].add(tv)
+
+    fg = Mesh()                  # forge: water trough, coal heap, weapon rack, a hanging sign
+    fg.box(-2.9, 0.35, 0.8, 0.6, 0.7, 1.6, 'wood_d')
+    fg.box(-2.9, 0.62, 0.8, 0.45, 0.06, 1.45, 'water')
+    for i in range(6):
+        fg.rock(2.2 + (i % 3) * 0.35, 0.0, -1.9 + (i // 3) * 0.35, 0.28, 'coal', 'stone_d', 400 + i, squash=0.7)
+    fg.box(-1.0, 1.0, 2.25, 1.6, 0.1, 0.12, 'wood_d')
+    for i in range(4):
+        fg.box(-1.55 + i * 0.36, 0.75, 2.3, 0.05, 0.8, 0.04, 'steel')
+    fg.box(2.6, 2.3, 2.4, 0.08, 0.08, 0.8, 'iron_d')
+    fg.box(2.6, 1.95, 2.8, 0.7, 0.55, 0.06, 'wood')
+    fg.box(2.6, 1.95, 2.84, 0.4, 0.25, 0.02, 'iron')
+    steps(fg, 0, 2.1, 1.5)
+    M['forge'].add(fg)
+
+    gh2 = Mesh()                 # Hall of Chance: wide steps, two banners and braziers
+    for i in range(3):
+        gh2.box(0, 0.1 + i * 0.18, 3.6 - i * 0.32, 4.0 - i * 0.3, 0.2, 0.4, 'stone_l' if i % 2 else 'stone')
+    for x in (-2.6, 2.6):
+        gh2.box(x, 1.9, 2.75, 1.0, 2.6, 0.05, 'void' if x < 0 else 'teal_d')
+        gh2.box(x, 3.25, 2.75, 1.1, 0.12, 0.1, 'gold')
+        gh2.cylinder(x, 0, 3.6, 0.3, 0.9, 'iron_d', 6, 'iron')
+        gh2.cone(x, 0.9, 3.6, 0.22, 0.45, 'fire', 5)
+    M['gambit_hall'].add(gh2)
+
+    me2 = Mesh()                 # mine entrance: a loaded cart on the rails and two lanterns
+    me2.box(0, 0.55, 3.0, 1.1, 0.55, 0.75, 'iron_d')
+    for x in (-0.38, 0.38):
+        for z in (2.72, 3.28):
+            me2.cylinder(x, 0.08, z, 0.12, 0.1, 'iron', 6)
+    me2.rock(-0.15, 0.7, 3.0, 0.25, 'coal', 'stone_d', 501)
+    me2.rock(0.2, 0.72, 3.05, 0.22, 'rust', 'stone_d', 502)
+    lantern(me2, -1.25, 2.4, 0.3)
+    me2.box(-1.6, 0.4, 1.0, 0.7, 0.8, 0.7, 'wood', top='wood_l')
+    M['mine_entrance'].add(me2)
+
+    nb = Mesh()                  # notice board: a little roofed stand of pinned notices
+    nb.box(0, 0.12, 0.35, 2.2, 0.06, 0.4, 'wood_l')
+    for i, col in enumerate(('banner', 'gold', 'teal_d')):
+        nb.box(-0.8 + i * 0.8, 1.95, 0.085, 0.05, 0.05, 0.02, col)
+    M['notice_board'].add(nb)
+
+    mon2 = Mesh()                # the crystal monument gets a stepped ring and four short posts
+    mon2.cylinder(0, 0, 0, 2.3, 0.12, 'stone_d', 12, 'stone_l')
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        mon2.box(2.0 * math.cos(a), 0.45, 2.0 * math.sin(a), 0.3, 0.9, 0.3, 'stone', top='stone_l')
+        mon2.ellipsoid(2.0 * math.cos(a), 0.95, 2.0 * math.sin(a), 0.16, 0.14, 0.16, 'teal', seg=6, rings=4)
+    M['monument'].add(mon2)
+
     # ================================================================== GROUND
     def ground_height(x, z):
         d = walk_dist(x, z)
@@ -552,6 +635,11 @@ def build(g):
         'planter': [('c', 0, 0, 1.0)],
         'name_board': [('b', 0, 0, 2.4, 0.3)],
         'flower_green': [],
+        'monument': [('c', 0, 0, 2.45)],
+        'tavern': [('b', 0, 0, 2.9, 2.25), ('c', -2.1, 2.9, 0.6), ('b', 1.2, 2.9, 0.7, 0.3)],
+        'forge': [('b', 0, 0, 2.65, 2.15), ('c', 2.9, 1.2, 0.75), ('b', -2.9, 0.8, 0.35, 0.85), ('c', 2.55, -1.7, 0.6)],
+        'gambit_hall': [('b', 0, 0, 3.15, 2.65), ('c', -2.6, 3.6, 0.35), ('c', 2.6, 3.6, 0.35)],
+        'mine_entrance': [('b', 0, -1.6, 4.2, 1.9), ('c', -1.25, 0.05, 0.25), ('c', 1.25, 0.05, 0.25), ('b', 0, 3.0, 0.6, 0.45), ('c', -1.6, 1.0, 0.5)],
         'fence': [('b', 0, 0, 1.55, 0.12)], 'cottage': [('b', 0, 0, 2.35, 1.95)], 'bush': [('c', 0, 0, 0.7)], 'hay': [('c', 0, 0, 0.45)],
     }
     return T, lights, spots, wander, footprints

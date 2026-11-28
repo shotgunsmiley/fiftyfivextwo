@@ -6259,7 +6259,7 @@ GET_ADMIN.update({'/admin/boss': h_admin_boss})
 #     Emblems have NO cash value. There is no payout rail, no KYC vendor and no
 #     Emblems-to-money conversion in this code: nothing here can move money.
 # ===========================================================================
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 STARTED_AT = now()
 MIN_AGE = 18
 TERMS_VERSION = '2026-11-21'      # must match docs/terms.html
