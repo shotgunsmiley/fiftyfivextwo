@@ -390,8 +390,67 @@ def build(g):
         col = mix(col, hexrgb('#3c5c20') if x > -24 else hexrgb('#b49a70'), 0.5 * smoothstep(3, 12, d))
         return [c * n2 for c in col]
 
-    M['town_ground'] = g.heightfield(-66, 66, -32, 32, 1.5, ground_height, ground_colour)
+    # Ground in square tiles: every 1.5 m tile gets its own small tint (the classic patchwork
+    # field look), while heights stay shared so the surface has no cracks.
+    def tiled_field(x0, x1, z0, z1, cell):
+        m = Mesh(smooth=True, wobble=False)
+        nx, nz = int(round((x1 - x0) / cell)), int(round((z1 - z0) / cell))
+        for i in range(nx):
+            for k in range(nz):
+                xa, xb, za, zb = x0 + i * cell, x0 + (i + 1) * cell, z0 + k * cell, z0 + (k + 1) * cell
+                p = [(xa, ground_height(xa, za), za), (xb, ground_height(xb, za), za), (xb, ground_height(xb, zb), zb), (xa, ground_height(xa, zb), zb)]
+                h = math.sin(i * 12.9898 + k * 78.233) * 43758.5453
+                tint = 0.93 + 0.12 * (h - math.floor(h))
+                c = [[v * tint for v in ground_colour(q[0], q[2])] for q in p]
+                m.tri(p[0], p[3], p[2], 'grass', vc=[c[0], c[3], c[2]])
+                m.tri(p[0], p[2], p[1], 'grass', vc=[c[0], c[2], c[1]])
+        return m
+    M['town_ground'] = tiled_field(-66, 66, -32, 32, 1.5)
     g.town_height = ground_height
+
+    # ================================================================== TOWN DRESSING (v1.1 overhaul)
+    fence = Mesh()               # 3 m of split-rail fence
+    for x in (-1.5, 0.0, 1.5):
+        fence.box(x, 0.55, 0, 0.14, 1.1, 0.14, 'wood_d')
+        fence.cone(x, 1.1, 0, 0.1, 0.12, 'wood_d', 4)
+    for y in (0.45, 0.85):
+        fence.box(0, y, 0, 3.1, 0.09, 0.07, 'wood')
+    M['fence'] = fence
+
+    bush = Mesh(smooth=True)
+    for (x, y, z, r, sd) in ((0, 0.45, 0, 0.6, 61), (0.45, 0.35, 0.2, 0.45, 62), (-0.4, 0.35, -0.1, 0.48, 63)):
+        bush.ellipsoid(x, y, z, r, r * 0.8, r, 'leaf', seg=7, rings=5, noise=0.18, seed=sd, col2='leaf_d')
+    for i, col in enumerate(('fl_red', 'fl_yellow', 'fl_white')):
+        a = i * 2.1
+        bush.ellipsoid(0.45 * math.cos(a), 0.75, 0.45 * math.sin(a), 0.07, 0.05, 0.07, col, seg=5, rings=3)
+    M['bush'] = bush
+
+    patch = Mesh()               # a patch of wild flowers in the grass
+    rr2 = random.Random(9)
+    for i in range(14):
+        x, z = rr2.uniform(-0.9, 0.9), rr2.uniform(-0.9, 0.9)
+        col = ('fl_red', 'fl_yellow', 'fl_white', 'fl_blue', 'fl_purple')[i % 5]
+        patch.tube((x, 0, z), (x, 0.22, z), 0.012, 0.01, 'stem', sides=4)
+        patch.ellipsoid(x, 0.24, z, 0.05, 0.035, 0.05, col, seg=5, rings=3)
+    M['flower_patch'] = patch
+
+    hay = Mesh(smooth=True)
+    hay.loft([(0, 0.42, 0.42, 'thatch_d'), (0.05, 0.45, 0.45, 'thatch'), (0.75, 0.45, 0.45, 'thatch'), (0.8, 0.42, 0.42, 'thatch_d')], sides=10)
+    M['hay'] = hay
+
+    cot = Mesh()                 # a timber-framed cottage with a thatched roof and a chimney
+    g.house_base(cot, 4.4, 3.6, 2.6, 'plaster', 'thatch', 'thatch_d')
+    for x in (-1.45, 1.45):                       # timber frame on the front
+        cot.box(x, 1.3, 1.84, 0.16, 2.6, 0.08, 'wood_d')
+    cot.box(0, 1.35, 1.84, 4.4, 0.14, 0.08, 'wood_d')
+    cot.box(0, 2.55, 1.84, 4.4, 0.14, 0.08, 'wood_d')
+    for sx in (-1, 1):
+        cot.box(sx * 1.85, 1.95, 1.85, 0.12, 1.25, 0.06, 'wood_d', rot=0.0)
+        g.window(cot, sx * 1.45 - sx * 0.62, 1.75, 1.8, 1, w=0.6, h=0.55)
+    cot.box(-1.3, 3.4, -0.6, 0.6, 1.6, 0.6, 'stone_d', top='stone')
+    cot.box(-1.3, 4.25, -0.6, 0.7, 0.12, 0.7, 'stone')
+    cot.box(1.1, 0.25, 2.3, 0.8, 0.5, 0.5, 'wood', top='wood_l')       # a crate by the door
+    M['cottage'] = cot
 
     # ================================================================== LAYOUT
     T = []
@@ -422,7 +481,7 @@ def build(g):
     # Ultimate Exchange: pavilion north of centre, name board and planting greens to the south
     ex, ez = EXCH_C
     put('exchange_hall', ex, ez - 3.0)
-    put('name_board', ex, ez + 8.2)
+    put('name_board', ex - 15.0, ez + 5.5, -90)      # greets you as you come in off the east road
     put('flower_green', ex - 5.0, ez + 12.0)
     put('flower_green', ex + 5.0, ez + 12.0)
     for x in (-13.0, 13.0):
@@ -436,6 +495,33 @@ def build(g):
     put('lamp_post', ex + 2.6, ez + 8.6)
     put('lamp_post', dx + 12.5, dz + 3.4)
     put('lamp_post', dx + 12.5, dz - 3.4)
+    # town dressing: fences along both roads, cottages behind them, bushes, hay and flowers
+    for side in (-1, 1):
+        for x in range(17, 30, 3):
+            for zz in (-3.7, 3.7):
+                if abs(x - 23) < 2 and zz > 0:
+                    continue             # gaps in the south fences
+                put('fence', side * (x + 0.5), zz)
+    for (x, z, r) in ((-20.5, -8.5, 0), (-26.5, 8.5, 180), (20.5, -8.5, 0), (26.0, 8.8, 180), (-12.0, 18.0, 160), (12.5, -18.5, 20)):
+        T.append({'m': 'cottage', 'p': [x, round(ground_height(x, z) - 0.1, 2), z], 'r': r})
+    rb = random.Random(77)
+    for i in range(40):
+        ang = rb.uniform(0, 2 * math.pi)
+        rad = rb.uniform(16.0, 19.5)
+        x, z = rad * math.cos(ang), rad * math.sin(ang)
+        if abs(z) < 5.0:
+            continue
+        T.append({'m': 'bush' if i % 3 else 'flower_patch', 'p': [round(x, 2), round(ground_height(x, z) - 0.05, 2), round(z, 2)],
+                  'r': round(rb.uniform(0, 360), 1)})
+    for x in range(-28, 30, 4):
+        if abs(x) < 15:
+            continue
+        for zz in (-5.2, 5.4):
+            z = zz + rb.uniform(-0.6, 0.6)
+            T.append({'m': 'flower_patch' if (x // 4) % 2 else 'bush', 'p': [x + rb.uniform(-1, 1), round(ground_height(x, z) - 0.05, 2), round(z, 2)],
+                      'r': round(rb.uniform(0, 360), 1)})
+    for (x, z) in ((-23.0, -6.2), (-22.0, -6.8), (21.5, 6.4)):
+        T.append({'m': 'hay', 'p': [x, round(ground_height(x, z) - 0.05, 2), z], 'r': round(rb.uniform(0, 360), 1)})
     lights = [{'p': [dx, 2.6, dz - 5.4], 'c': '#ffd9a0', 'r': 7, 'e': 1.0},
               {'p': [ex, 3.0, ez - 3.0], 'c': '#5fe0cf', 'r': 8, 'e': 1.2},
               {'p': [ex - 2.6, 2.6, ez + 8.6], 'c': '#ffb35c', 'r': 6, 'e': 1.0},
@@ -466,5 +552,6 @@ def build(g):
         'planter': [('c', 0, 0, 1.0)],
         'name_board': [('b', 0, 0, 2.4, 0.3)],
         'flower_green': [],
+        'fence': [('b', 0, 0, 1.55, 0.12)], 'cottage': [('b', 0, 0, 2.35, 1.95)], 'bush': [('c', 0, 0, 0.7)], 'hay': [('c', 0, 0, 0.45)],
     }
     return T, lights, spots, wander, footprints

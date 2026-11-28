@@ -49,7 +49,7 @@ func init(m) -> void:
 	shell = VBoxContainer.new()
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(shell)
-	UI.add_title(shell, "THE ARENA", "Pure skill. Same challenge for both players. No gear bonuses.")
+	UI.add_title(shell, "SAND DUEL", "Pure skill. Same challenge for both players. No gear bonuses.")
 	tabs = UI.add_tabs(shell, ["practice", "duels", "tournaments", "more"], ["PRACTICE", "DUELS", "CUPS", "MORE"], _set_tab)
 	body = UI.add_scroll(shell)
 	UI.set_tab(tabs, tab)
