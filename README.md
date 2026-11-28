@@ -63,7 +63,7 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 ## Server (Render)
 
 - Start command: `python3 server.py`. Render redeploys on every push to `main`.
-- Live server: https://pulse-nadr.onrender.com/health
+- Live server: https://fiftyfivextwo.onrender.com/health
 
 **Settings (Render > Environment):**
 

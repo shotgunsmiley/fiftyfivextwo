@@ -4,7 +4,7 @@ extends Node
 
 signal session_expired
 
-const DEFAULT_SERVER := "https://pulse-nadr.onrender.com"
+const DEFAULT_SERVER := "https://fiftyfivextwo.onrender.com"
 var base_url := DEFAULT_SERVER
 var token := ""
 
