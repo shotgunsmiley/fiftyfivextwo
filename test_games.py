@@ -1,6 +1,6 @@
-"""Pulse v5.4 games: 4 new skill games, 4 new luck games, ore play, Game of the Day, stats.
+"""fiftyfiveXtwo v5.4 games: 4 new skill games, 4 new luck games, ore play, Game of the Day, stats.
 Runs the real server code with a fake clock. Luck games are checked over tens of thousands
-of bets: every one must return about 97% (3% house edge), in PLS and in ore.
+of bets: every one must return about 97% (3% house edge), in Emblems and in ore.
 Run:  python test_games.py
 """
 import os, sys, tempfile, importlib, random, time, statistics
@@ -230,7 +230,7 @@ def t_duel_cup_throne():
     k = S.h_koth(a, {})
     assert {x['game'] for x in k['thrones']} >= set(S.NEW_SKILL)
     ledger_ok()
-    return 'Cart Run duel for 25 PLS settled (%s); new games have weekly cups and thrones' % m['result']['winner']
+    return 'Cart Run duel for 25 Emblems settled (%s); new games have weekly cups and thrones' % m['result']['winner']
 
 
 def t_gotd_stats():
@@ -347,7 +347,7 @@ def t_ore_mode():
     P['/luck/cavein/cashout'](u, {})
     raises('not_enough', lambda: P['/luck/wheel'](u, {'bet': 500, 'currency': 'ore', 'ore': 'void'}))
     assert u['balance'] == pls0 and S.DB['accounts'] == ledger_before
-    return 'ore play: %d ore bets moved only ore (%d iron left), never PLS; ledger untouched' % (n, u['ore']['iron'])
+    return 'ore play: %d ore bets moved only ore (%d iron left), never Emblems; ledger untouched' % (n, u['ore']['iron'])
 
 
 def t_free_spin_and_fairness():

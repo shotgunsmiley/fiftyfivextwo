@@ -1,6 +1,6 @@
 extends VBoxContainer
 # THE MARKET - trade with other players.
-#  AUCTION HOUSE  sell ore, gems and fish for PLS. 5% of each sale is burned.
+#  AUCTION HOUSE  sell ore, gems and fish for Emblems. 5% of each sale is burned.
 #  GEAR RENTAL    lend your gear for a day, or rent someone else's. 5% of the fee is burned.
 
 const UI = preload("res://scripts/ui.gd")
@@ -87,7 +87,7 @@ func _render_buy(listings: Array) -> void:
 		var c := UI.add_card(body, "dark")
 		var row := UI.add_row(c, 6)
 		UI.add_label(row, "%s x %s" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"])], 20, UI.TEAL_L)
-		UI.add_label(row, "%s PLS" % UI.n(x["price"]), 20, UI.GOLD)
+		UI.add_label(row, "%s Emblems" % UI.n(x["price"]), 20, UI.GOLD)
 		UI.add_label(c, "Seller: %s" % x["seller"], 16, UI.MUTED)
 		var id: String = x["id"]
 		var b := UI.add_button(c, "BUY", "amber", 50, 20)
@@ -137,7 +137,7 @@ func _render_sell(listings: Array) -> void:
 	if sell_kind == "fish" and items.is_empty():
 		UI.add_label(c, "You have no fish. Try the Underground Lake.", 17, UI.MUTED)
 	var qty := UI.add_input(c, "How many")
-	var price := UI.add_input(c, "Total price in PLS")
+	var price := UI.add_input(c, "Total price in Emblems")
 	var go_b := UI.add_button(c, "LIST FOR SALE", "amber", 54, 20)
 	go_b.pressed.connect(func():
 		var rr: Dictionary = await M.api.post("/market/sell", {"kind": sell_kind, "item": sell_item, "qty": int(qty.text), "price": int(price.text)})
@@ -153,7 +153,7 @@ func _render_sell(listings: Array) -> void:
 		UI.add_label(body, "YOUR LISTINGS", 20, UI.AMBER)
 	for x in mine:
 		var row := UI.add_row(body, 6)
-		UI.add_label(row, "%s x %s for %s PLS" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"]), UI.n(x["price"])], 18)
+		UI.add_label(row, "%s x %s for %s Emblems" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"]), UI.n(x["price"])], 18)
 		var id: String = x["id"]
 		var cb := UI.add_button(row, "CANCEL", "red", 44, 16)
 		cb.custom_minimum_size = Vector2(130, 44)
@@ -185,7 +185,7 @@ func _render_rent() -> void:
 	if not gear.is_empty():
 		var oc := UI.add_card(body, "stone")
 		UI.add_label(oc, "RENT OUT YOUR GEAR", 20, UI.AMBER)
-		var price := UI.add_input(oc, "Price per day in PLS (5 - 5000)")
+		var price := UI.add_input(oc, "Price per day in Emblems (5 - 5000)")
 		for slot in gear.keys():
 			var g: Dictionary = gear[slot]
 			if g.get("rental") != null:
@@ -203,7 +203,7 @@ func _render_rent() -> void:
 	for x in r["rentals"]:
 		var c := UI.add_card(body, "dark")
 		UI.add_label(c, "%s %s  (%s stars, %s durability)" % [x["gear"], "" if x["state"] == "offered" else "- RENTED", UI.n(x["stars"]), UI.n(x["dur"])], 19, UI.TEAL_L)
-		UI.add_label(c, "%s PLS / day  -  owner %s" % [UI.n(x["price"]), x["owner"]], 17, UI.GOLD)
+		UI.add_label(c, "%s Emblems / day  -  owner %s" % [UI.n(x["price"]), x["owner"]], 17, UI.GOLD)
 		var id: String = x["id"]
 		if x["mine"] and x["state"] == "offered":
 			var cb := UI.add_button(c, "TAKE IT BACK", "red", 46, 16)

@@ -1,4 +1,4 @@
-// Pulse v5 world shader: 2007-era chunky pixel textures without UV maps.
+// fiftyfiveXtwo v5 world shader: 2007-era chunky pixel textures without UV maps.
 // Each vertex colour's alpha holds a material id (see gen/models.py MAT_OF); the shader
 // projects that tile of the texture atlas onto the model from three sides (triplanar)
 // and multiplies it with the colour. Leaves sway in the wind and winter adds snow on top.

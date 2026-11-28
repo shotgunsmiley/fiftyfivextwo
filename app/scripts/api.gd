@@ -1,5 +1,5 @@
 extends Node
-# Talks to the Pulse server. Every call returns a Dictionary; failures come back
+# Talks to the fiftyfiveXtwo server. Every call returns a Dictionary; failures come back
 # as {"ok": false, "error": ..., "message": ...} so screens never crash on them.
 
 signal session_expired
@@ -51,7 +51,7 @@ func post(path: String, body: Dictionary = {}) -> Dictionary:
 # Free servers sleep when idle. Keep knocking for up to ~2 minutes.
 func wake(status_cb: Callable) -> bool:
 	for attempt in range(8):
-		status_cb.call("Connecting to Pulse..." if attempt == 0 else "Waking the Pulse server... (try %d)" % (attempt + 1))
+		status_cb.call("Connecting to fiftyfiveXtwo..." if attempt == 0 else "Waking the fiftyfiveXtwo server... (try %d)" % (attempt + 1))
 		var r := await request("GET", "/health", null, 20.0)
 		if r.get("ok", false):
 			return true

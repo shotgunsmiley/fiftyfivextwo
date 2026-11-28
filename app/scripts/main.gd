@@ -1,8 +1,8 @@
 extends Node
-# Pulse Network v5 - app controller.
+# fiftyfiveXtwo v5 - app controller.
 # Owns the server connection, the 3D world, the HUD (top bar + travel bar),
 # and opens the location panels (Mine, Forge, Arena, Gambit Hall, Tavern, Board, Profile).
-# PLS is an in-game balance that can only be mined in game. It cannot be bought or cashed out.
+# Emblems are an in-game balance that can only be mined in game. It cannot be bought or cashed out.
 
 const UI = preload("res://scripts/ui.gd")
 const ApiScript = preload("res://scripts/api.gd")
@@ -155,8 +155,8 @@ func _compute_safe_area() -> void:
 func _start() -> void:
 	var cover := _show_overlay()
 	var box := UI.add_card(cover, "deep")
-	UI.add_title(box, "PULSE NETWORK", "Mine. Forge. Compete.")
-	var status := UI.add_label(box, "Connecting to Pulse...", 22, UI.MUTED, true)
+	UI.add_title(box, "FIFTYFIVEXTWO", "Mine. Forge. Compete.")
+	var status := UI.add_label(box, "Connecting to fiftyfiveXtwo...", 22, UI.MUTED, true)
 	UI.add_label(box, TIPS[randi() % TIPS.size()], 18, UI.TEAL_L, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not settings.get("intro_seen", false):
 		_close_overlay()
@@ -165,11 +165,11 @@ func _start() -> void:
 		save_settings()
 		cover = _show_overlay()
 		box = UI.add_card(cover, "deep")
-		UI.add_title(box, "PULSE NETWORK", "Swing the pick. Power the network.")
-		status = UI.add_label(box, "Connecting to Pulse...", 22, UI.MUTED, true)
+		UI.add_title(box, "FIFTYFIVEXTWO", "Swing the pick. Power the network.")
+		status = UI.add_label(box, "Connecting to fiftyfiveXtwo...", 22, UI.MUTED, true)
 	var ok: bool = await api.wake(func(t): status.text = t)
 	if not ok:
-		status.text = "The Pulse server did not answer. Check your connection."
+		status.text = "The fiftyfiveXtwo server did not answer. Check your connection."
 		var retry := UI.add_button(box, "TRY AGAIN", "teal")
 		retry.pressed.connect(func(): _close_overlay(); _start())
 		return
@@ -293,7 +293,7 @@ func _build_hud() -> void:
 	top_bar.add_child(tv)
 	var r1 := UI.add_row(tv, 8)
 	UI.add_icon(r1, "coin", 40)
-	hud["pls"] = UI.add_label(r1, "0 PLS", 30, UI.GOLD)
+	hud["pls"] = UI.add_label(r1, "0 Emblems", 30, UI.GOLD)
 	hud["level"] = UI.add_label(r1, "", 18, UI.TEAL_L)
 	hud["level"].horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var me := UI.add_button(r1, "ME", "teal", 52, 20)
@@ -366,7 +366,7 @@ func _mark_nav(active: String) -> void:
 func update_hud() -> void:
 	if hud.is_empty():
 		return
-	hud["pls"].text = "%s PLS" % UI.n(profile.get("balance", 0))
+	hud["pls"].text = "%s Emblems" % UI.n(profile.get("balance", 0))
 	var ore: Dictionary = profile.get("ore", {})
 	for k in ["coal", "iron", "crystal", "void"]:
 		hud["ore_" + k].text = UI.n(ore.get(k, 0))
@@ -659,7 +659,7 @@ func _handle_me(r: Dictionary) -> void:
 	if away != null and typeof(away) == TYPE_DICTIONARY:
 		var parts := ["Welcome back! You were away %d hours." % int(away["hours"])]
 		if int(away.get("node_pls", 0)) > 0:
-			parts.append("Your phone node earned %d PLS." % int(away["node_pls"]))
+			parts.append("Your phone node earned %d Emblems." % int(away["node_pls"]))
 		if int(away.get("duels_won", 0)) + int(away.get("duels_lost", 0)) > 0:
 			parts.append("Duels settled: %d won, %d lost." % [int(away["duels_won"]), int(away["duels_lost"])])
 		if away.get("comeback", false):
@@ -829,8 +829,8 @@ func _check_payday() -> void:
 	_handle_me(r)
 	var gained := int(profile.get("balance", 0)) - before
 	if gained > 0 and node.ready_state == "ready":
-		toast("PAYDAY!  +%d PLS from the network" % gained, UI.GOLD)
-		log_msg("Payday: the network paid you %d PLS." % gained, UI.GOLD)
+		toast("PAYDAY!  +%d Emblems from the network" % gained, UI.GOLD)
+		log_msg("Payday: the network paid you %d Emblems." % gained, UI.GOLD)
 		play("payday")
 		vibrate(150)
 		world.coin_shower()

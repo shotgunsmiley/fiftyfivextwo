@@ -1,9 +1,9 @@
-# Pulse Network Server v5.0 - Python standard library only (psycopg2 optional for Postgres)
-# Game API for the Pulse v4 Godot client.
-# PLS is an in-game, non-redeemable game balance: it can only be mined in game.
+# fiftyfiveXtwo Server v5.0 - Python standard library only (psycopg2 optional for Postgres)
+# Game API for the fiftyfiveXtwo v4 Godot client.
+# Emblems are an in-game, non-redeemable game balance: they can only be mined in game.
 # v4.1: phones register as nodes (signed handshake + heartbeats); node contribution is rewarded
-# through the internal PULSE ledger. A future Solana SPL token is planned separately.
-# There is no purchase of PLS, no cash-out and no transfer of PLS to other players.
+# through the internal Emblem ledger. A future Solana SPL token is planned separately.
+# There is no purchase of Emblems, no cash-out and no transfer of Emblems to other players.
 import os, json, hashlib, hmac, time, random, uuid, datetime, threading, secrets, re, traceback, math, signal, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -12,10 +12,10 @@ VERSION = 5.0
 DATA_FILE = os.environ.get('PULSE_DATA_FILE', 'pulse_v4_data.json')
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 SESSION_DAYS = 30
-# Where new PLS may come from.
-#   nodes_only (default): only the hourly phone-node rewards create PLS, plus a one-time starter grant
-#                         for each new account. Veins and quests give ore and XP, not PLS.
-#   classic:              the original v4 rules (veins, quests and a 25 PLS welcome bonus also create PLS).
+# Where new Emblems may come from.
+#   nodes_only (default): only the hourly phone-node rewards create Emblems, plus a one-time starter grant
+#                         for each new account. Veins and quests give ore and XP, not Emblems.
+#   classic:              the original v4 rules (veins, quests and a 25 Emblems welcome bonus also create Emblems).
 MINT_POLICY = os.environ.get('PULSE_MINT_POLICY', 'nodes_only').strip()
 if MINT_POLICY not in ('nodes_only', 'classic'):
     MINT_POLICY = 'nodes_only'
@@ -118,7 +118,7 @@ class FileStore:
                         pass
                 _atomic_write(DATA_FILE, json.dumps(doc, separators=(',', ':')).encode('utf-8'))
                 self.restored_from = os.path.basename(path)
-                print('Pulse: data file %s - restored from backup %s' % ('corrupt' if exists else 'missing', path), flush=True)
+                print('fiftyfiveXtwo: data file %s - restored from backup %s' % ('corrupt' if exists else 'missing', path), flush=True)
                 return doc
         return None
     def save(self, text):
@@ -222,9 +222,9 @@ def next_id(prefix):
     return '%s%d%s' % (prefix, DB['seq'], secrets.token_hex(2))
 
 # ---------------------------------------------------------------------------
-# LEDGER: double-entry. Every PLS movement goes from one account to another, so
+# LEDGER: double-entry. Every Emblem movement goes from one account to another, so
 # the sum of every user balance and system account is always exactly zero.
-# System accounts: mint (new PLS), burn (destroyed PLS), house (luck games),
+# System accounts: mint (new Emblems), burn (destroyed Emblems), house (luck games),
 # escrow (PvP stakes), pots (tournament pots).
 # ---------------------------------------------------------------------------
 SYSTEM_ACCOUNTS = ('mint', 'burn', 'house', 'escrow', 'pots')
@@ -246,7 +246,7 @@ def move(src, dst, amount, reason, ref=''):
     if amount <= 0:
         return
     if src not in ('mint', 'house') and _bal_get(src) < amount:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     _bal_add(src, -amount)
     _bal_add(dst, amount)
     DB['ledger'].append({'t': round(now(), 3), 'from': src, 'to': dst, 'amt': amount, 'why': reason, 'ref': ref})
@@ -412,7 +412,7 @@ def wear(u, slot):
 TIERS = [
     {'id': 1, 'name': 'Coal Seam', 'ore': 'coal', 'hp': 12, 'pls': 10, 'speed': 0.55, 'zone': 0.26, 'level': 1, 'pick': 0},
     {'id': 2, 'name': 'Iron Vein', 'ore': 'iron', 'hp': 18, 'pls': 18, 'speed': 0.72, 'zone': 0.22, 'level': 3, 'pick': 0},
-    {'id': 3, 'name': 'Pulse Crystal Grotto', 'ore': 'crystal', 'hp': 26, 'pls': 30, 'speed': 0.92, 'zone': 0.18, 'level': 8, 'pick': 1},
+    {'id': 3, 'name': 'Emblem Crystal Grotto', 'ore': 'crystal', 'hp': 26, 'pls': 30, 'speed': 0.92, 'zone': 0.18, 'level': 8, 'pick': 1},
     {'id': 4, 'name': 'Void Rift', 'ore': 'void', 'hp': 36, 'pls': 50, 'speed': 1.15, 'zone': 0.14, 'level': 15, 'pick': 2},
 ]
 QUALITY_DAMAGE = {'perfect': 6, 'great': 4, 'good': 2, 'miss': 0}
@@ -467,7 +467,7 @@ def bump(u, qid, n=1):
             q['progress'] = min(q['target'], q['progress'] + n)
 
 # ---------------------------------------------------------------------------
-# APPEARANCE + COSMETIC SHOP (a PLS sink)
+# APPEARANCE + COSMETIC SHOP (an Emblem sink)
 # ---------------------------------------------------------------------------
 APPEARANCE_RANGES = {'skin': 5, 'hair_style': 4, 'hair_color': 6, 'shirt': 6, 'pants': 4, 'accent': 4}
 FREE_OPTIONS = {'skin': {0, 1, 2, 3, 4}, 'hair_style': {0, 1}, 'hair_color': {0, 1, 2}, 'shirt': {0, 1}, 'pants': {0, 1}, 'accent': {0}}
@@ -476,7 +476,7 @@ SHOP = [
     {'id': 'hair_style_3', 'slot': 'hair_style', 'value': 3, 'name': 'Miner Mohawk', 'price': 120},
     {'id': 'hair_color_3', 'slot': 'hair_color', 'value': 3, 'name': 'Ember Red Hair', 'price': 60},
     {'id': 'hair_color_4', 'slot': 'hair_color', 'value': 4, 'name': 'Frost White Hair', 'price': 90},
-    {'id': 'hair_color_5', 'slot': 'hair_color', 'value': 5, 'name': 'Pulse Teal Hair', 'price': 150},
+    {'id': 'hair_color_5', 'slot': 'hair_color', 'value': 5, 'name': 'Emblem Teal Hair', 'price': 150},
     {'id': 'shirt_2', 'slot': 'shirt', 'value': 2, 'name': 'Forest Tunic', 'price': 70},
     {'id': 'shirt_3', 'slot': 'shirt', 'value': 3, 'name': 'Royal Blue Tunic', 'price': 90},
     {'id': 'shirt_4', 'slot': 'shirt', 'value': 4, 'name': 'Crimson Tunic', 'price': 110},
@@ -776,9 +776,9 @@ def verify_float(server_seed, client_seed, nonce, index=0):
 def check_bet(u, bet):
     bet = to_int(bet, 0)
     if bet < MIN_BET or bet > MAX_BET:
-        raise ApiError('bad_bet', 'Bets are %d to %d PLS.' % (MIN_BET, MAX_BET))
+        raise ApiError('bad_bet', 'Bets are %d to %d Emblems.' % (MIN_BET, MAX_BET))
     if u['balance'] < bet:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     return bet
 
 def cavein_mult(caves, safe):
@@ -968,7 +968,7 @@ def h_forge(u, b):
         if u['ore'].get(k, 0) < v:
             raise ApiError('need_' + k, 'Not enough %s.' % k)
     if u['balance'] < r['cost_pls']:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     pay_ore(u, r['cost_ore'])
     move(U(u['uid']), 'burn', r['cost_pls'], 'forge', rid)
     u['gear'][r['slot']] = {'recipe': rid, 'name': r['name'], 'slot': r['slot'], 'tier': r['tier'], 'stars': 0,
@@ -998,7 +998,7 @@ def h_upgrade(u, b):
         raise ApiError('max_stars', 'Already fully upgraded.')
     cost = upgrade_cost(g)
     if u['balance'] < cost['pls']:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     pay_ore(u, cost['ore'])
     move(U(u['uid']), 'burn', cost['pls'], 'upgrade', g['recipe'])
     g['stars'] = g.get('stars', 0) + 1
@@ -1048,9 +1048,9 @@ def check_stake(u, game, stake):
         raise ApiError('bad_game')
     stake = to_int(stake, -1)
     if stake not in STAKES:
-        raise ApiError('bad_stake', 'Stakes are %s PLS.' % ', '.join(str(s) for s in STAKES))
+        raise ApiError('bad_stake', 'Stakes are %s Emblems.' % ', '.join(str(s) for s in STAKES))
     if u['balance'] < stake:
-        raise ApiError('insufficient_pls', 'Not enough PLS for that stake.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems for that stake.')
     return stake
 
 def h_pvp_queue(u, b):
@@ -1117,7 +1117,7 @@ def h_pvp_respond(u, b):
     if u['balance'] < inv['stake']:
         move('escrow', U(inv['from']), inv['stake'], 'invite_failed', inv['id'])
         save()
-        raise ApiError('insufficient_pls', 'Not enough PLS for that stake.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems for that stake.')
     busy = user_busy(u['uid'])
     if busy:
         DB['invites'].append(inv)
@@ -1241,7 +1241,7 @@ def h_t_submit(u, b):
 
 # ---- luck -----------------------------------------------------------------
 def payout_of(u, exact):
-    """Whole PLS now; the leftover fraction is carried to the next win so rounding never adds to the house edge."""
+    """Whole Emblems now; the leftover fraction is carried to the next win so rounding never adds to the house edge."""
     if exact <= 0:
         return 0
     total = exact + u['luck'].get('dust', 0.0)
@@ -1813,7 +1813,7 @@ def node_id_for(pem):
 
 # ===========================================================================
 # PHONE NODES - registration, signed handshake, heartbeats, contribution
-# accounting and reward settlement into the internal PULSE ledger.
+# accounting and reward settlement into the internal Emblem ledger.
 #
 # Each phone makes its own RSA-2048 node key; only the PUBLIC key is sent here.
 #   register   -> the server records the public key; node id = base58(sha256(key))
@@ -1821,7 +1821,7 @@ def node_id_for(pem):
 #   handshake  -> the phone signs the nonce; a valid signature proves it holds the key
 #   heartbeat  -> every ~30 s the phone signs (node, seq, time, mining); each accepted,
 #                 eligible heartbeat is one CONTRIBUTION UNIT
-#   settlement -> every 10 minutes (an "epoch") units become PLS rewards in the ledger,
+#   settlement -> every 10 minutes (an "epoch") units become Emblem rewards in the ledger,
 #                 exactly once per (epoch, node), with a full issuance record
 #
 # NODE_POLICY decides when a phone counts as an active node:
@@ -1838,9 +1838,9 @@ HB_MIN_GAP = int(os.environ.get('PULSE_HB_MIN_GAP', '25'))   # a heartbeat soone
 HB_CLOCK_SKEW = 120              # phone clock may differ from the server by this much
 MINING_WINDOW = 90               # "actively mining" = a strike within the last 90 s
 EPOCH_SECONDS = int(os.environ.get('PULSE_EPOCH_SECONDS', '600'))    # rewards settle every 10 minutes
-UNITS_PER_PLS = int(os.environ.get('PULSE_UNITS_PER_PLS', '10'))          # PLACEHOLDER: 10 units (~5 min) = 1 PLS
+UNITS_PER_PLS = int(os.environ.get('PULSE_UNITS_PER_PLS', '10'))          # PLACEHOLDER: 10 units (~5 min) = 1 Emblem
 DAILY_UNIT_CAP = int(os.environ.get('PULSE_DAILY_UNIT_CAP', '240'))       # PLACEHOLDER: max 2 h of counted node time per player per day
-EPOCH_EMISSION_CAP = int(os.environ.get('PULSE_EPOCH_CAP_PLS', '2000'))   # PLACEHOLDER: max PLS paid to ALL nodes per HOUR (pro-rata above it);
+EPOCH_EMISSION_CAP = int(os.environ.get('PULSE_EPOCH_CAP_PLS', '2000'))   # PLACEHOLDER: max Emblems paid to ALL nodes per HOUR (pro-rata above it);
                                                                           # each payout period gets its share of it
 MAX_NODES_PER_USER = 3
 NODE_SESSION_TTL = 1800
@@ -1996,7 +1996,7 @@ def h_node_status(u, q):
             'next_settlement_in': int(EPOCH_SECONDS - now() % EPOCH_SECONDS), 'payout_minutes': max(1, EPOCH_SECONDS // 60)}
 
 def settle_node_rewards(up_to_epoch=None):
-    """Turns contribution units from finished epochs into PLS. Safe to run any number of times:
+    """Turns contribution units from finished epochs into Emblems. Safe to run any number of times:
     each (epoch, node) is paid at most once, and every payment has an issuance record."""
     cur = epoch_of(now()) if up_to_epoch is None else up_to_epoch
     by_epoch = {}
@@ -2087,16 +2087,16 @@ POST_AUTH.update({'/node/register': h_node_register, '/node/challenge': h_node_c
 GET_AUTH.update({'/node/status': h_node_status})
 
 # ===========================================================================
-# PULSE ON SOLANA DEVNET (test token, no cash value)
+# Emblems ON SOLANA DEVNET (test token, no cash value)
 #
 # Turned on by setting PULSE_SOL_SECRET on the server (a devnet keypair). Then:
-#   - the server creates the PULSE devnet mint (Token-2022, 9 decimals) once, at an address
+#   - the server creates the Emblems devnet mint (Token-2022, 9 decimals) once, at an address
 #     derived from that secret, so a restart or a Render data wipe reuses the same mint;
 #   - every hourly node reward is ALSO minted on devnet to the player's linked devnet wallet
 #     (a public, checkable record of node issuance). Rewards earned before a wallet is linked
 #     wait and are sent once it is.
-#   - devnet PULSE is minted ONLY by node rewards: nothing else in the game mints it.
-# The in-game PLS balance stays separate (as the Solana plan requires); nothing converts
+#   - devnet Emblems are minted ONLY by node rewards: nothing else in the game mints it.
+# The in-game Emblem balance stays separate (as the Solana plan requires); nothing converts
 # between them. Uses Solana's public JSON-RPC (api.devnet.solana.com by default).
 # ===========================================================================
 import urllib.request as _urlreq
@@ -2334,7 +2334,7 @@ def sol_explorer(kind, value):
     return 'https://explorer.solana.com/%s/%s?cluster=%s' % (kind, value, SOL_CLUSTER)
 
 def sol_ensure_mint():
-    """Creates the PULSE devnet mint once (its address comes from the server's secret)."""
+    """Creates the Emblems devnet mint once (its address comes from the server's secret)."""
     if SOL_STATE['mint_ready']:
         return True
     mint, auth = SOL_MINT_KEY['address'], SOL_KEY['address']
@@ -2343,7 +2343,7 @@ def sol_ensure_mint():
         lam = sol_rpc('getMinimumBalanceForRentExemption', [MINT_SIZE])
         bal = sol_rpc('getBalance', [auth])['value']
         if bal < lam + 20000:
-            SOL_STATE['error'] = 'Server wallet %s needs devnet SOL (faucet.solana.com) to create the PULSE mint.' % auth
+            SOL_STATE['error'] = 'Server wallet %s needs devnet SOL (faucet.solana.com) to create the Emblems mint.' % auth
             return False
         sig = sol_send([ix_create_account(auth, mint, lam, MINT_SIZE, TOKEN_2022), ix_initialize_mint2(mint, SOL_DECIMALS, auth)],
                        auth, {auth: SOL_KEY['seed'], mint: SOL_MINT_KEY['seed']})
@@ -2425,7 +2425,7 @@ def sol_loop():
 
 def h_sol_status(q):
     out = {'ok': True, 'enabled': SOL_STATE['enabled'], 'cluster': SOL_CLUSTER, 'error': SOL_STATE['error'],
-           'note': 'PULSE on Solana devnet is a test token with no cash value. Only node rewards mint it.'}
+           'note': 'Emblems on Solana devnet is a test token with no cash value. Only node rewards mint it.'}
     if SOL_STATE['enabled']:
         box = DB['sol_outbox'].values()
         out.update({'mint': SOL_MINT_KEY['address'], 'mint_ready': SOL_STATE['mint_ready'], 'server_wallet': SOL_KEY['address'],
@@ -2461,10 +2461,10 @@ GET_AUTH.update({'/solana/mine': h_sol_mine})
 POST_AUTH.update({'/solana/wallet': h_sol_wallet})
 
 # ===========================================================================
-# PULSE v5 - new systems, hooked onto the v4 server.
-#   Rule kept from v4.2: new PLS is only created by phone-node time. Nothing in
-#   this file mints PLS. Streaks, gems, events, expeditions and fishing pay in
-#   ore, gems, fish, XP, badges and pets. PLS only moves between players, into
+# fiftyfiveXtwo v5 - new systems, hooked onto the v4 server.
+#   Rule kept from v4.2: new Emblems are only created by phone-node time. Nothing in
+#   this file mints Emblems. Streaks, gems, events, expeditions and fishing pay in
+#   ore, gems, fish, XP, badges and pets. Emblems only move between players, into
 #   escrow/pots, or into the burn account.
 # ===========================================================================
 VERSION = 5.0
@@ -2521,7 +2521,7 @@ def is_weekend():
     return datetime.datetime.utcnow().weekday() >= 5
 
 def sys_msg(text):
-    DB['messages'].append({'id': next_id('x'), 'channel': 'lobby', 'from': 'Pulse', 'level': 0, 'crew': '', 'text': text,
+    DB['messages'].append({'id': next_id('x'), 'channel': 'lobby', 'from': 'fiftyfiveXtwo', 'level': 0, 'crew': '', 'text': text,
                            't': now(), 'system': True})
     DB['messages'] = DB['messages'][-3000:]
 
@@ -2535,7 +2535,7 @@ def _node_days(u):
     return len({time.strftime('%Y-%m-%d', time.gmtime(r['t'])) for r in DB['node_rewards'] if r['uid'] == u['uid'] and r['pls'] > 0})
 
 BADGES = [
-    ('founding', 'Founding Miner', 'Joined Pulse during testing', lambda u: u['created'] < FOUNDING_UNTIL),
+    ('founding', 'Founding Miner', 'Joined fiftyfiveXtwo during testing', lambda u: u['created'] < FOUNDING_UNTIL),
     ('first_vein', 'First Crack', 'Cleared your first vein', lambda u: u['lifetime_blocks'] >= 1),
     ('veins_100', 'Seasoned Miner', 'Cleared 100 veins', lambda u: u['lifetime_blocks'] >= 100),
     ('veins_1000', 'Mountain Mover', 'Cleared 1,000 veins', lambda u: u['lifetime_blocks'] >= 1000),
@@ -3001,7 +3001,7 @@ def h_bounty_post(u, b):
         raise ApiError('bad_game')
     amt = to_int(b.get('amount'), 0)
     if amt < 10 or amt > 1000:
-        raise ApiError('bad_amount', 'Bounties are 10 to 1000 PLS.')
+        raise ApiError('bad_amount', 'Bounties are 10 to 1000 Emblems.')
     best = u['best'].get(game)
     if best is None:
         raise ApiError('no_score', 'Set a score in practice first. Your best score becomes the target.')
@@ -3010,7 +3010,7 @@ def h_bounty_post(u, b):
     move(U(u['uid']), 'escrow', amt, 'bounty_post', game)
     x = {'id': next_id('b'), 'by': u['uid'], 'game': game, 'target': best, 'amount': amt, 'until': now() + BOUNTY_DAYS * 86400, 'state': 'open'}
     DB['bounties'].append(x)
-    sys_msg('%s put a %d PLS bounty on their %s score (%d). Beat it in practice to claim it!' % (u['username'], amt, game, best))
+    sys_msg('%s put a %d Emblem bounty on their %s score (%d). Beat it in practice to claim it!' % (u['username'], amt, game, best))
     save()
     return {'ok': True, 'bounty': x['id']}
 
@@ -3124,7 +3124,7 @@ def h_series_respond(u, b):
         save()
         return {'ok': True, 'state': 'declined'}
     if u['balance'] < s['stake']:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     ac_block(u, s['stake'])
     move(U(u['uid']), 'escrow', s['stake'], 'series_stake', s['game'])
     s['state'] = 'active'
@@ -3491,7 +3491,7 @@ def h_market_buy(u, b):
     if x['seller'] == u['uid']:
         raise ApiError('own_listing', 'That is your own listing.')
     if u['balance'] < x['price']:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     fee = max(1, int(x['price'] * MARKET_FEE)) if x['price'] >= 2 else 0
     move(U(u['uid']), U(x['seller']), x['price'] - fee, 'market_sale', x['id'])
     if fee:
@@ -3554,7 +3554,7 @@ def h_rent_offer(u, b):
     if g.get('dur', 0) <= 0:
         raise ApiError('broken', 'Repair it before renting it out.')
     if price < 5 or price > 5000:
-        raise ApiError('bad_price', 'Rent is 5 to 5000 PLS per day.')
+        raise ApiError('bad_price', 'Rent is 5 to 5000 Emblems per day.')
     del u['gear'][slot]
     r = {'id': next_id('r'), 'owner': u['uid'], 'gear': g, 'price': price, 'state': 'offered', 't': now(), 'until': 0}
     DB['rentals'].append(r)
@@ -3571,7 +3571,7 @@ def h_rent_take(u, b):
     if u['gear'].get(slot, {}).get('rental'):
         raise ApiError('already_renting', 'You are already renting gear for that slot.')
     if u['balance'] < r['price']:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     fee = max(1, int(r['price'] * MARKET_FEE))
     move(U(u['uid']), U(r['owner']), r['price'] - fee, 'rent_fee', r['id'])
     move(U(u['uid']), 'burn', fee, 'rent_burn', r['id'])
@@ -3693,7 +3693,7 @@ def ed25519_verify(pub, msg, sig):
     return _ed_eq(_ed_mul(S, ED_G), _ed_add(R, _ed_mul(k, A)))
 
 def link_message(code):
-    return 'Link this wallet to my Pulse account. Code: %s' % code
+    return 'Link this wallet to my fiftyfiveXtwo account. Code: %s' % code
 
 def base_url(handler):
     host = handler.headers.get('X-Forwarded-Host') or handler.headers.get('Host') or 'localhost'
@@ -3739,11 +3739,11 @@ def h_wallet_link_check(u, q):
     return {'ok': True, 'sol_wallet': u.get('sol_wallet')}
 
 WALLET_PAGE = '''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Link your wallet - Pulse</title><style>body{margin:0;background:#0e0c0a;color:#f1e6cf;font:18px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
+<title>Link your wallet - fiftyfiveXtwo</title><style>body{margin:0;background:#0e0c0a;color:#f1e6cf;font:18px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
 main{max-width:420px;padding:28px;text-align:center}h1{font-size:28px;margin:0 0 8px}p{color:#b4a58a}
 button{font:inherit;font-weight:700;background:#e8a33a;color:#1b1206;border:2px solid #000;border-radius:8px;padding:14px 22px;margin-top:18px;cursor:pointer}
 code{color:#3fd0bd}#s{margin-top:18px;min-height:28px}.ok{color:#3fd0bd}.bad{color:#ff8a6a}</style></head><body><main>
-<h1>Link your wallet</h1><p>Pulse will send your node rewards as PULSE to this wallet. Signing proves the wallet is yours. It costs nothing and moves no funds.</p>
+<h1>Link your wallet</h1><p>fiftyfiveXtwo will send your node rewards as Emblems to this wallet. Signing proves the wallet is yours. It costs nothing and moves no funds.</p>
 <p>Code <code id="c"></code></p><button id="go">Connect and sign</button><div id="s"></div></main>
 <script>
 const code=new URLSearchParams(location.search).get('code')||'';document.getElementById('c').textContent=code;
@@ -3753,11 +3753,11 @@ function b58(b){let n=0n;for(const x of b)n=n*256n+BigInt(x);let s='';while(n>0n
 document.getElementById('go').onclick=async()=>{try{
 const p=(window.phantom&&window.phantom.solana)||window.solflare||window.solana;
 if(!p){say('Open this page inside the Phantom or Solflare app.','bad');return}
-await p.connect();const msg=new TextEncoder().encode('Link this wallet to my Pulse account. Code: '+code);
+await p.connect();const msg=new TextEncoder().encode('Link this wallet to my fiftyfiveXtwo account. Code: '+code);
 const r=await p.signMessage(msg,'utf8');const sig=r.signature||r;const pk=(r.publicKey||p.publicKey).toBytes?(r.publicKey||p.publicKey).toBytes():null;
 const pub=pk?b58(pk):(p.publicKey.toString());
 const res=await fetch('/wallet/link/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,pubkey:pub,sig:b58(new Uint8Array(sig))})});
-const j=await res.json();if(j.ok)say('Linked to '+j.username+'! You can go back to Pulse now.','ok');else say(j.message||'That did not work.','bad');
+const j=await res.json();if(j.ok)say('Linked to '+j.username+'! You can go back to fiftyfiveXtwo now.','ok');else say(j.message||'That did not work.','bad');
 }catch(e){say('Cancelled or failed: '+(e.message||e),'bad')}};
 </script></body></html>'''
 
@@ -3770,7 +3770,7 @@ def h_share_create(u, b):
     if kind == 'profile':
         lines = ['Level %d %s' % (lvl, title_for(lvl)), '%d veins cleared' % u['lifetime_blocks'],
                  'Best streak: %d perfect strikes' % u['best_streak'], '%d badges' % len(u['badges'])]
-        title = '%s on Pulse' % u['username']
+        title = '%s on fiftyfiveXtwo' % u['username']
     elif kind == 'duel':
         m = DB['matches'].get(b.get('match_id'))
         if not m or u['uid'] not in m['players'] or m['state'] != 'settled' or (m.get('result') or {}).get('winner') != u['username']:
@@ -3778,7 +3778,7 @@ def h_share_create(u, b):
         opp = DB['users'][[p for p in m['players'] if p != u['uid']][0]]['username']
         title = '%s won a %s duel' % (u['username'], m['game'])
         lines = ['Beat %s' % opp, 'Score %d vs %d' % (m['subs'][u['uid']]['score'], (m['subs'].get([p for p in m['players'] if p != u['uid']][0]) or {}).get('score', 0)),
-                 'Pot: %d PLS' % (m['stake'] * 2)]
+                 'Pot: %d Emblems' % (m['stake'] * 2)]
     elif kind == 'expedition':
         title = '%s reached floor %d' % (u['username'], u['deepest'])
         lines = ['Deepest expedition: floor %d' % u['deepest'], 'Level %d %s' % (lvl, title_for(lvl))]
@@ -3805,8 +3805,8 @@ def share_page(sid):
             '.card{width:min(420px,90vw);border:2px solid #000;border-radius:16px;padding:28px;background:linear-gradient(160deg,#1f2b28,#14100c);box-shadow:0 0 40px rgba(63,208,189,.25)}'
             'h1{font-size:26px;margin:0 0 14px}ul{margin:0;padding-left:20px;color:#b4a58a}.gem{display:inline-block;width:16px;height:20px;margin-right:8px;'
             'background:linear-gradient(160deg,#9ff3e6,#3fd0bd 45%%,#157a6f);clip-path:polygon(50%% 0,100%% 35%%,80%% 100%%,20%% 100%%,0 35%%)}'
-            'a{color:#e8a33a}p{margin-top:18px;font-size:15px}</style></head><body><div class="card"><div><span class="gem"></span><b>PULSE</b></div>'
-            '<h1>%s</h1><ul>%s</ul><p>Swing the pick. Power the network. <a href="https://shotgunsmiley.github.io/pulse/">Learn about Pulse</a></p></div></body></html>'
+            'a{color:#e8a33a}p{margin-top:18px;font-size:15px}</style></head><body><div class="card"><div><span class="gem"></span><b>Emblems</b></div>'
+            '<h1>%s</h1><ul>%s</ul><p>Swing the pick. Power the network. <a href="https://shotgunsmiley.github.io/pulse/">Learn about fiftyfiveXtwo</a></p></div></body></html>'
             % (t, t, _h.escape(' / '.join(s['lines'])), t, rows))
 
 # ---------------------------------------------------------------------------
@@ -3892,13 +3892,13 @@ def _v5_do_POST(self):
 Handler.do_POST = _v5_do_POST
 
 # ===========================================================================
-# PULSE v5.1 SECURITY LAYER - fixes from an attacker's-eye audit.
+# fiftyfiveXtwo v5.1 SECURITY LAYER - fixes from an attacker's-eye audit.
 #   Network:  real client IP (no X-Forwarded-For spoofing), per-IP rate limits,
 #             connection cap, socket timeouts, cached public pages, bounded memory.
 #   Bots:     auto-clicker and aim-bot detection on mining, node pay only for real
 #             mining, fishing/expedition limits, Rune Sequence revealed round by round,
 #             stricter "humanly possible" checks, result size limits.
-#   Economy:  multi-account limits, no PLS passing between accounts on the same
+#   Economy:  multi-account limits, no Emblems passing between accounts on the same
 #             network, new-account cool-down for trading and staking, fixes for
 #             open listings / rentals / bounties / series / duels being pruned,
 #             rented gear lost to the forge, login brute force, wallet-link guessing.
@@ -3920,7 +3920,7 @@ MIN_PRACTICE_TO_STAKE = int(os.environ.get('PULSE_MIN_PRACTICE', '5'))
 LINK_DAYS = float(os.environ.get('PULSE_LINK_DAYS', '14'))   # accounts seen on the same network within this many days are "linked"
 FISH_PER_DAY = 80
 EXPEDITIONS_PER_DAY = 12
-RESERVED_NAMES = ('pulse', 'admin', 'system', 'garrick', 'moderator', 'mod', 'staff', 'support', 'server')
+RESERVED_NAMES = ('pulse', 'fiftyfivextwo', 'emblem', 'emblems', 'admin', 'system', 'garrick', 'moderator', 'mod', 'staff', 'support', 'server')
 IP_SALT = os.environ.get('PULSE_IP_SALT', 'pulse-ip-v1')
 MAX_CHALLENGES_PER_USER = 6
 MAX_SESSIONS_PER_USER = 10
@@ -4103,7 +4103,7 @@ def require_seasoned(u, what):
 
 def require_practiced(u):
     if u.get('practice_n', 0) < MIN_PRACTICE_TO_STAKE:
-        raise ApiError('practice_first', 'Play %d practice games before staking PLS (you have played %d).' % (MIN_PRACTICE_TO_STAKE, u.get('practice_n', 0)), 403)
+        raise ApiError('practice_first', 'Play %d practice games before staking Emblems (you have played %d).' % (MIN_PRACTICE_TO_STAKE, u.get('practice_n', 0)), 403)
 
 _v5_session_user = session_user
 def session_user(token):
@@ -4126,7 +4126,7 @@ def create_session(uid):
 _v5_h_register = h_register
 def h_register(b, ip):
     name = str(b.get('username', '')).strip().lower()
-    if name in RESERVED_NAMES or name.startswith('pulse_') or name.startswith('admin'):
+    if name in RESERVED_NAMES or name.startswith('pulse_') or name.startswith('fiftyfivextwo') or name.startswith('admin'):
         raise ApiError('name_reserved', 'That name is reserved. Pick another.')
     key = (day_key(), ip_tag(ip))
     n = SEC['reg'].get(key, 0)
@@ -4373,7 +4373,7 @@ def score_result(ch, result, elapsed_ms):
                 raise ApiError('impossible_reaction', 'That reaction time is not humanly possible.')
     if game == 'sequence':
         if 'seq_n' not in ch:
-            raise ApiError('update_required', 'Please update Pulse to play Rune Sequence.')
+            raise ApiError('update_required', 'Please update fiftyfiveXtwo to play Rune Sequence.')
         result = {'reached': int(ch.get('seq_reached', 0))}
         elapsed_ms = max(elapsed_ms, 10 ** 9)
     return _v5_score_result(ch, result, elapsed_ms)
@@ -4516,14 +4516,14 @@ def ac_strict(u):
 # ---------------------------------------------------------------------------
 # STAKES, TRADES and TRANSFERS between accounts
 #   - new accounts wait NEW_ACCOUNT_HOURS before staking or trading
-#   - accounts sharing a network cannot pass PLS to each other through duels,
+#   - accounts sharing a network cannot pass Emblems to each other through duels,
 #     the market, rentals, bounties or thrones
 # ---------------------------------------------------------------------------
 _v5_check_stake = check_stake
 def check_stake(u, game, stake):
     s = _v5_check_stake(u, game, stake)
     if s > 0:
-        require_seasoned(u, 'stake PLS')
+        require_seasoned(u, 'stake Emblems')
         require_practiced(u)
     return s
 
@@ -4545,7 +4545,7 @@ _v5_h_pvp_challenge = h_pvp_challenge
 def h_pvp_challenge(u, b):
     to = DB['users'].get(DB['names'].get(str(b.get('username', '')).strip().lower(), ''))
     if to_int(b.get('stake'), 0) > 0:
-        block_linked(u, to, 'stake PLS against')
+        block_linked(u, to, 'stake Emblems against')
     if sum(1 for i in DB['invites'] if i['from'] == u['uid']) >= 5:
         raise ApiError('too_many_invites', 'You have 5 challenges waiting already.')
     return _v5_h_pvp_challenge(u, b)
@@ -4554,17 +4554,17 @@ _v5_h_pvp_respond = h_pvp_respond
 def h_pvp_respond(u, b):
     inv = next((i for i in DB['invites'] if i['id'] == b.get('invite_id') and i['to'] == u['uid']), None)
     if inv and b.get('accept') and inv['stake'] > 0:
-        require_seasoned(u, 'stake PLS')
+        require_seasoned(u, 'stake Emblems')
         require_practiced(u)
         ac_block(u, inv['stake'])
-        block_linked(u, DB['users'].get(inv['from']), 'stake PLS against')
+        block_linked(u, DB['users'].get(inv['from']), 'stake Emblems against')
     return _v5_h_pvp_respond(u, b)
 
 _v5_h_series_challenge = h_series_challenge
 def h_series_challenge(u, b):
     to = DB['users'].get(DB['names'].get(str(b.get('username', '')).strip().lower(), ''))
     if to_int(b.get('stake'), 0) > 0:
-        block_linked(u, to, 'stake PLS against')
+        block_linked(u, to, 'stake Emblems against')
     if sum(1 for s in DB['series'].values() if s['state'] == 'invited' and s['players'][0] == u['uid']) >= 5:
         raise ApiError('too_many_invites', 'You have 5 challenges waiting already.')
     return _v5_h_series_challenge(u, b)
@@ -4573,9 +4573,9 @@ _v5_h_series_respond = h_series_respond
 def h_series_respond(u, b):
     s = DB['series'].get(b.get('id'))
     if s and b.get('accept') and s['stake'] > 0:
-        require_seasoned(u, 'stake PLS')
+        require_seasoned(u, 'stake Emblems')
         require_practiced(u)
-        block_linked(u, DB['users'].get(s['players'][0]), 'stake PLS against')
+        block_linked(u, DB['users'].get(s['players'][0]), 'stake Emblems against')
     return _v5_h_series_respond(u, b)
 
 _v5_h_market_sell = h_market_sell
@@ -4646,7 +4646,7 @@ def h_t_enter(u, b):
 
 _v5_h_rematch = h_rematch
 def h_rematch(u, b):
-    require_seasoned(u, 'stake PLS')
+    require_seasoned(u, 'stake Emblems')
     return _v5_h_rematch(u, b)
 
 # Forging a new item into a slot that holds rented gear would have destroyed it.
@@ -4658,7 +4658,7 @@ def h_forge(u, b):
     return _v5_h_forge(u, b)
 
 # ---------------------------------------------------------------------------
-# HOUSEKEEPING that never drops anything still holding PLS or items
+# HOUSEKEEPING that never drops anything still holding Emblems or items
 # ---------------------------------------------------------------------------
 def tick_market():
     for x in DB['market']:
@@ -4892,19 +4892,19 @@ Handler.do_POST = _v51_do_POST
 # ===========================================================================
 # v5.2 BALANCE - found by a simulated week of real play (out/sim_week.py)
 # ===========================================================================
-# With PLS coming only from node time (about 10-20 PLS a day for a normal player),
+# With Emblems coming only from node time (about 10-20 Emblems a day for a normal player),
 # the old prices were made for the classic economy and walled players off:
-#   - an Iron Pickaxe cost 40 PLS, so casual players never forged one all week,
+#   - an Iron Pickaxe cost 40 Emblems, so casual players never forged one all week,
 #     stayed locked out of the Crystal Grotto, and piled up thousands of useless iron;
 #   - gear lost 1 durability per strike, so it broke within a session, and a full
-#     iron repair cost 30 PLS (10 days of a casual player's earnings);
-#   - the weekly cup cost 50 PLS to enter.
-# New rules (only when PLS comes from nodes; the classic economy is unchanged):
-#   - gear costs about a quarter of the PLS and lasts four times longer;
+#     iron repair cost 30 Emblems (10 days of a casual player's earnings);
+#   - the weekly cup cost 50 Emblems to enter.
+# New rules (only when Emblems comes from nodes; the classic economy is unchanged):
+#   - gear costs about a quarter of the Emblems and lasts four times longer;
 #   - repairs are paid mostly in ore (iron gear: ore only), which also soaks up the ore pile.
 #     Ore of the gear's tier OR BETTER counts (once you mine crystal you stop getting iron);
 #   - upgrades need real amounts of ore;
-#   - the weekly cup costs 20 PLS.
+#   - the weekly cup costs 20 Emblems.
 V52_BALANCE = MINT_POLICY != 'classic'
 GEAR_PLS = {'iron': 10, 'crystal': 35, 'void': 90}
 GEAR_DUR = {'iron': 600, 'crystal': 1200, 'void': 2400}
@@ -5000,7 +5000,7 @@ def h_repair(u, b):
         k, n = next(iter(q['ore'].items()))
         raise ApiError('not_enough_ore', 'Repairing needs %d %s ore (or better ore).' % (n, k))
     if u['balance'] < q['pls']:
-        raise ApiError('insufficient_pls', 'Not enough PLS.')
+        raise ApiError('insufficient_pls', 'Not enough Emblems.')
     pay_ore(u, plan)
     if q['pls'] > 0:
         move(U(u['uid']), 'burn', q['pls'], 'repair', g['recipe'])
@@ -5017,7 +5017,7 @@ VERSION = 5.2
 # v5.3 EXTRAS - 50 small features that make the game more fun without new menus
 # ===========================================================================
 # Everything lives in u['x'] (one dict per player) so old saves load untouched.
-# No feature here mints PLS: rewards are ore, xp, gems and cosmetics only.
+# No feature here mints Emblems: rewards are ore, xp, gems and cosmetics only.
 VERSION = 5.3
 
 DYE_BASE = APPEARANCE_RANGES['shirt']            # base shirt colours; dyes unlock the next 6
@@ -6016,12 +6016,12 @@ def h_games(u, q):
             'skill': out, 'luck': luck}
 
 
-# ---------------------------------------------------------------- luck: PLS or ore
+# ---------------------------------------------------------------- luck: Emblems or ore
 LUCK_ORE_MAX = 500
 
 
 def stake_of(u, b):
-    """What the player is betting: PLS (default) or ore. Checks limits and balance."""
+    """What the player is betting: Emblems (default) or ore. Checks limits and balance."""
     if str(b.get('currency', 'pls')) == 'ore':
         kind = str(b.get('ore', 'coal'))
         if kind not in ORES:
@@ -6428,7 +6428,7 @@ POST_AUTH.update({'/luck/flip': h_flip2, '/luck/dice': h_dice2, '/luck/cavein/st
 # before, a countdown starts for everyone. Then every player can fight it with the
 # strike bar; its health is shared, so everyone's hits count toward the same kill.
 # Each of the 5 monsters has its own trick. Rewards are ore, xp, gems and badges -
-# never PLS. Bots are caught by the same timing checks as mining and deal no damage.
+# never Emblems. Bots are caught by the same timing checks as mining and deal no damage.
 VERSION = 5.5
 
 BOSS_EVERY = float(os.environ.get('PULSE_BOSS_EVERY', '90')) * 60
@@ -6753,13 +6753,13 @@ GET_ADMIN.update({'/admin/boss': h_admin_boss})
 
 
 # ===========================================================================
-# PULSE v1.0.0 - release layer
+# fiftyfiveXtwo v1.0.0 - release layer
 #   - /health shows only ok, service, version, uptime, storage
 #   - sign-up asks for date of birth (18+) and terms acceptance
 #   - cash-out SAFETY LAYER ONLY (spec A2): flags default OFF, kill switch,
 #     jurisdictions blocked by default, licence record, hash-chained audit log.
-#     PLS has NO cash value. There is no payout rail, no KYC vendor and no
-#     PLS-to-money conversion in this code: nothing here can move money.
+#     Emblems have NO cash value. There is no payout rail, no KYC vendor and no
+#     Emblems-to-money conversion in this code: nothing here can move money.
 # ===========================================================================
 VERSION = '1.0.0'
 STARTED_AT = now()
@@ -6844,7 +6844,7 @@ def h_register(b, ip):
             raise ApiError('terms_required', 'Please read and accept the Terms of Use to sign up.')
         dob = parse_dob(b.get('dob'))
         if age_on(dob) < MIN_AGE:
-            raise ApiError('underage', 'You must be %d or older to play Pulse.' % MIN_AGE, 403)
+            raise ApiError('underage', 'You must be %d or older to play fiftyfiveXtwo.' % MIN_AGE, 403)
     out = _v55_h_register(b, ip)
     u = user_fix(DB['users'][DB['names'][str(b.get('username', '')).strip().lower()]])
     u['age_verified'] = False          # self-declared only; real checks would come from a KYC vendor later
@@ -6975,7 +6975,7 @@ def h_admin_cashout_license(b, ip):
     return {'ok': True, 'license': license_status()}
 
 def h_cashout_status(u, q):
-    """Player view. In v1.0 cash-out is never available: PLS has no cash value."""
+    """Player view. In v1.0 cash-out is never available: Emblems have no cash value."""
     if not cashout_flag('CASHOUT_ENABLED') or not cashout_flag('CASHOUT_REQUESTS_ENABLED'):
         reason = 'cashout_off'
     elif not payouts_effective():
@@ -6987,7 +6987,7 @@ def h_cashout_status(u, q):
     else:
         reason = 'not_offered'          # no payout rail exists in this build
     return {'ok': True, 'available': False, 'reason': reason,
-            'message': 'PLS is an in-game balance with no cash value. Cash-out is not available.'}
+            'message': 'Emblems are an in-game balance with no cash value. Cash-out is not available.'}
 
 GET_PUBLIC['/health'] = h_health
 GET_AUTH['/cashout/status'] = h_cashout_status
@@ -7020,7 +7020,7 @@ if __name__ == '__main__':
     threading.Thread(target=node_loop, daemon=True).start()
     threading.Thread(target=sol_loop, daemon=True).start()
     signal.signal(signal.SIGTERM, shutdown)
-    print('Pulse Network v%s listening on %d (storage: %s, node policy: %s, mint policy: %s, devnet PULSE: %s)' % (VERSION, port, STORE.name, NODE_POLICY, MINT_POLICY, 'on' if SOL_STATE['enabled'] else 'off'), flush=True)
+    print('fiftyfiveXtwo v%s listening on %d (storage: %s, node policy: %s, mint policy: %s, devnet Emblems: %s)' % (VERSION, port, STORE.name, NODE_POLICY, MINT_POLICY, 'on' if SOL_STATE['enabled'] else 'off'), flush=True)
     try:
         PulseServer(('0.0.0.0', port), Handler).serve_forever()
     except KeyboardInterrupt:

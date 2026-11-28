@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Mint-policy tests (default nodes_only): PLS is created ONLY by hourly phone-node rewards,
-plus a one-time starter grant per new account. Veins and quests give ore and XP, not PLS."""
+"""Mint-policy tests (default nodes_only): Emblems are created ONLY by hourly phone-node rewards,
+plus a one-time starter grant per new account. Veins and quests give ore and XP, not Emblems."""
 import os, sys, tempfile, importlib.util, traceback
 
 os.environ['PULSE_DATA_FILE'] = tempfile.mktemp(suffix='.json')
@@ -39,7 +39,7 @@ def t_starter():
     STATE['u'] = u
     assert u['balance'] == S.STARTER_PLS == 10, u['balance']
     assert reasons() == {'starter grant (one time)': 10}
-    return 'new account gets a one-time %d PLS starter grant' % S.STARTER_PLS
+    return 'new account gets a one-time %d Emblems starter grant' % S.STARTER_PLS
 
 def perfect_strike(u):
     st = S.h_mine_start(u, {'tier': 1})
@@ -62,7 +62,7 @@ def t_vein():
     assert cleared['pls'] == 0 and u['balance'] == before and cleared['ore_gained'] > 0
     assert u['day_blocks'] == 1
     assert all(v['pls'] == 0 for v in S.h_veins(u, {})['veins'])
-    return 'vein cleared: +%d coal and XP, 0 PLS (balance still %d)' % (cleared['ore_gained'], u['balance'])
+    return 'vein cleared: +%d coal and XP, 0 Emblems (balance still %d)' % (cleared['ore_gained'], u['balance'])
 
 def t_quest():
     u = STATE['u']
@@ -73,19 +73,19 @@ def t_quest():
     before, ore = u['balance'], u['ore'][q['ore']]
     r = S.h_claim(u, {'quest_id': 'veins'})
     assert r['pls'] == 0 and u['balance'] == before and u['ore'][q['ore']] == ore + q['ore_amt']
-    return 'quest reward: ore only, 0 PLS'
+    return 'quest reward: ore only, 0 Emblems'
 
 def t_node_mints():
     u = STATE['u']
     S.DB['nodes']['n1'] = {'id': 'n1', 'uid': u['uid'], 'units_epoch': {'1': 9}, 'status': 'active'}
     before = u['balance']
     paid = S.settle_node_rewards(up_to_epoch=2)
-    assert paid == 4 and u['balance'] == before + 4          # 9 units / 2 per PLS = 4, 1 unit carried
+    assert paid == 4 and u['balance'] == before + 4          # 9 units / 2 per Emblems = 4, 1 unit carried
     assert set(reasons()) == {'starter grant (one time)', 'node reward'}
     acc = S.DB['accounts']
     circ = sum(x['balance'] for x in S.DB['users'].values())
     assert circ + sum(acc.values()) == 0
-    return 'only two sources of new PLS in the ledger: starter grant + node rewards; ledger balanced'
+    return 'only two sources of new Emblems in the ledger: starter grant + node rewards; ledger balanced'
 
 def t_classic_switch():
     S.MINT_POLICY = 'classic'
@@ -95,9 +95,9 @@ def t_classic_switch():
     return 'PULSE_MINT_POLICY=classic brings back the old rules'
 
 check('one-time starter grant', t_starter)
-check('veins give ore, not PLS', t_vein)
-check('quests give ore, not PLS', t_quest)
-check('node rewards are the only ongoing source of PLS', t_node_mints)
+check('veins give ore, not Emblems', t_vein)
+check('quests give ore, not Emblems', t_quest)
+check('node rewards are the only ongoing source of Emblems', t_node_mints)
 check('switch back to classic', t_classic_switch)
 ok = sum(RESULTS)
 print('\nTOTAL %d PASS / %d FAIL' % (ok, len(RESULTS) - ok))

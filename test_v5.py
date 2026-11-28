@@ -1,4 +1,4 @@
-"""Pulse v5 server tests: every new system, in-process, plus a real HTTP pass.
+"""fiftyfiveXtwo v5 server tests: every new system, in-process, plus a real HTTP pass.
 Run:  python test_v5.py
 """
 import os, sys, json, time, tempfile, importlib, subprocess, socket, urllib.request, urllib.error, random, datetime
@@ -100,7 +100,7 @@ def t_streak_gems():
     assert r['quality'] == 'miss' and u['streak'] == 0
     assert 'streak_10' in u['badges'] and 'streak_25' in u['badges']
     no_pls_minted_except(ALLOWED_MINT)
-    return 'combo x1 -> x1.25 at 5 perfects -> x2 cap; miss resets; streak badges; %d gems in 30 perfects; no PLS minted' % gems
+    return 'combo x1 -> x1.25 at 5 perfects -> x2 cap; miss resets; streak badges; %d gems in 30 perfects; no Emblems minted' % gems
 
 def t_hidden_vein():
     u = reg()
@@ -142,7 +142,7 @@ def t_invite_mentor():
     S.check_badges(c)
     assert 'mentor' in m['badges'] and m['gems']['sapphire'] == 2
     no_pls_minted_except(ALLOWED_MINT)
-    return 'both get Lantern Trim at level 5; mentor badge + 2 sapphires at level 10; no PLS'
+    return 'both get Lantern Trim at level 5; mentor badge + 2 sapphires at level 10; no Emblems'
 
 def t_strikeoff():
     u = reg()
@@ -254,7 +254,7 @@ def t_rematch():
     S.h_duel_react(b, {'id': m['id'], 'emote': 'gg'})
     live = S.h_duels_live(a, {})
     assert any(d['id'] == m['id'] for d in live['duels'])
-    return 'loser offers a 50 PLS double-or-nothing; replays + reactions visible to spectators'
+    return 'loser offers a 50 Emblems double-or-nothing; replays + reactions visible to spectators'
 
 def t_expedition():
     u = reg()
@@ -448,7 +448,7 @@ def t_presence():
 def t_ledger_final():
     ledger_ok()
     no_pls_minted_except(ALLOWED_MINT)
-    return 'every PLS accounted for; only starter grants and node rewards create PLS'
+    return 'every Emblems accounted for; only starter grants and node rewards create Emblems'
 
 for name, fn in [('version', t_version), ('v4 save migration', t_migration), ('streaks + gems', t_streak_gems),
                  ('hidden veins', t_hidden_vein), ('badges + pets', t_badges_pets), ('invites + mentors', t_invite_mentor),

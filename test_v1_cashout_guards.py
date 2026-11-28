@@ -1,4 +1,4 @@
-"""Pulse v1.0 cash-out guard tests. Cash-out is a safety layer only: default OFF, no money can move.
+"""fiftyfiveXtwo v1.0 cash-out guard tests. Cash-out is a safety layer only: default OFF, no money can move.
 Run:  python3 test_v1_cashout_guards.py     (works with or without relaxed.env loaded)
 """
 import os, sys, json, time, tempfile, importlib, subprocess, socket, urllib.request, urllib.error, datetime, copy

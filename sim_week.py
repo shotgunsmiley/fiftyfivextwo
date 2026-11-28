@@ -1,4 +1,4 @@
-"""Pulse - one simulated week of real play.
+"""fiftyfiveXtwo - one simulated week of real play.
 
 Runs the real server code (real security settings, nothing relaxed) with a fake clock.
 A handful of human-like players go through the same calls the app makes: mining strikes
@@ -421,7 +421,7 @@ assert held + sum(S.DB['accounts'].values()) == 0, 'ledger out of balance'
 
 report = {'players': {}, 'newbies': {}}
 print('=' * 72)
-print('PULSE - ONE SIMULATED WEEK (%d days, real security settings)' % DAYS)
+print('fiftyfiveXtwo - ONE SIMULATED WEEK (%d days, real security settings)' % DAYS)
 print('=' * 72)
 for p in players + newbies:
     d = p.days[-1] if p.days else {}
@@ -434,9 +434,9 @@ for p in players + newbies:
     if p.kind == 'newbie' and p.joined_day < DAYS - 2:
         continue
     print('\n%s (%s, skill %.2f)' % (p.name, p.kind, p.skill))
-    print('  level %s  xp %s  balance %s PLS  gear %s  flagged %s' % (d.get('level'), d.get('xp'), d.get('balance'), d.get('gear'), d.get('flagged')))
+    print('  level %s  xp %s  balance %s Emblems  gear %s  flagged %s' % (d.get('level'), d.get('xp'), d.get('balance'), d.get('gear'), d.get('flagged')))
     print('  strikes %d  hit rate %.0f%%  ore %s' % (strikes, 100 * hits / max(1, strikes), d.get('ore')))
-    print('  PLS by day: %s' % [x['balance'] for x in p.days])
+    print('  Emblems by day: %s' % [x['balance'] for x in p.days])
     if p.errors:
         print('  errors hit: %s' % dict(p.errors.most_common(8)))
     if p.node_denied:

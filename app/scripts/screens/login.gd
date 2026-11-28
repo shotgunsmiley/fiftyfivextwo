@@ -13,7 +13,7 @@ const TERMS_VERSION := "2026-11-21"
 const MIN_AGE := 18
 const HINT := "New here? Pick a name and password, add your date of birth, tick the box, then tap CREATE."
 const SERVER_ERRORS := {
-	"underage": "You must be 18 or older to play Pulse.",
+	"underage": "You must be 18 or older to play fiftyfiveXtwo.",
 	"terms_required": "Please accept the Terms to continue.",
 }
 
@@ -33,7 +33,7 @@ func init(m) -> void:
 	M = m
 	add_theme_constant_override("separation", 14)
 	var card := UI.add_card(self, "deep")
-	UI.add_title(card, "PULSE NETWORK", "Mine Pulse ore. Forge your gear. Prove your skill.")
+	UI.add_title(card, "FIFTYFIVEXTWO", "Mine Emblem ore. Forge your gear. Prove your skill.")
 	UI.add_space(card, 8)
 	user_in = UI.add_input(card, "Username (3-16 letters, numbers, _)")
 	pass_in = UI.add_input(card, "Password (6+ characters)", true)
@@ -58,7 +58,7 @@ func init(m) -> void:
 	create_btn = UI.add_button(row, "CREATE", "teal")
 	create_btn.pressed.connect(func(): _go("/auth/register"))
 	status = UI.add_label(card, HINT, 20, UI.MUTED, true)
-	UI.add_label(card, "PLS is a test balance with no cash value. New PLS is only created by your phone acting as a network node while you mine.", 16, UI.MUTED, true)
+	UI.add_label(card, "Emblems are a test balance with no cash value. New Emblems are only created by your phone acting as a network node while you mine.", 16, UI.MUTED, true)
 	var adv := UI.add_button(card, "SERVER SETTINGS", "dark", 48, 18)
 	adv.pressed.connect(_server_box)
 	_refresh_create()

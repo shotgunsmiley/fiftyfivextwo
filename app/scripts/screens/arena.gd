@@ -2,9 +2,9 @@ extends VBoxContainer
 # THE ARENA - skill wagering. Three pure-skill games (no gear bonuses):
 # Quickdraw (reaction), Rune Sequence (memory), Vein Sniper (precision).
 #  PRACTICE     free, sets your personal best
-#  DUELS        stake PLS 1v1. Both players get the same challenge; higher score
+#  DUELS        stake Emblems 1v1. Both players get the same challenge; higher score
 #               takes the pot. 5% of every pot is burned. Rated by ELO.
-#  TOURNAMENTS  weekly. 50 PLS entry for 5 attempts; best score counts;
+#  TOURNAMENTS  weekly. 50 Emblems entry for 5 attempts; best score counts;
 #               the pot pays the top 3 (50/30/20) when the week ends.
 
 const UI = preload("res://scripts/ui.gd")
@@ -185,7 +185,7 @@ func _render_duels() -> void:
 	var invites: Array = status.get("invites", [])
 	for inv in invites:
 		var ic := UI.add_card(body, "gold")
-		UI.add_label(ic, "%s challenges you: %s for %s PLS" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])], 22, UI.GOLD)
+		UI.add_label(ic, "%s challenges you: %s for %s Emblems" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])], 22, UI.GOLD)
 		var row := UI.add_row(ic)
 		var acc := UI.add_button(row, "ACCEPT", "green", 56, 22)
 		var dec := UI.add_button(row, "DECLINE", "red", 56, 22)
@@ -195,7 +195,7 @@ func _render_duels() -> void:
 	var q = status.get("queue")
 	var card := UI.add_card(body, "stone")
 	if q != null:
-		UI.add_label(card, "Searching for a %s opponent at %s PLS... (%ss)" % [UI.game_name(q["game"]), UI.n(q["stake"]), UI.n(q["waiting"])], 22, UI.TEAL_L)
+		UI.add_label(card, "Searching for a %s opponent at %s Emblems... (%ss)" % [UI.game_name(q["game"]), UI.n(q["stake"]), UI.n(q["waiting"])], 22, UI.TEAL_L)
 		var cancel := UI.add_button(card, "CANCEL SEARCH", "red", 56, 22)
 		cancel.pressed.connect(func(): _post("/pvp/cancel", {}, "Search cancelled. Stake returned."))
 	else:
@@ -203,7 +203,7 @@ func _render_duels() -> void:
 		_game_grid(card, duel_game, func(g: String):
 			duel_game = g
 			_render_duels())
-		UI.add_label(card, "Stake (PLS):", 18, UI.MUTED)
+		UI.add_label(card, "Stake (Emblems):", 18, UI.MUTED)
 		var sr := UI.add_row(card, 4)
 		for s in status.get("stakes", [0, 10, 25, 50, 100, 250]):
 			var sv := int(s)
@@ -219,20 +219,20 @@ func _render_duels() -> void:
 		UI.add_label(cc, "CHALLENGE A PLAYER", 20, UI.AMBER)
 		var name_in := UI.add_input(cc, "Their username")
 		name_in.text = challenge_name
-		var send := UI.add_button(cc, "SEND CHALLENGE (%s, %d PLS)" % [UI.game_name(duel_game), duel_stake], "teal", 56, 20)
+		var send := UI.add_button(cc, "SEND CHALLENGE (%s, %d EMBLEMS)" % [UI.game_name(duel_game), duel_stake], "teal", 56, 20)
 		send.pressed.connect(func():
 			challenge_name = name_in.text.strip_edges()
 			_post("/pvp/challenge", {"username": challenge_name, "game": duel_game, "stake": duel_stake}, "Challenge sent!")
 		)
 	var sent: Array = status.get("sent", [])
 	for s in sent:
-		UI.add_label(body, "Waiting for %s to accept your %s challenge (%s PLS)." % [s["to"], UI.game_name(s["game"]), UI.n(s["stake"])], 18, UI.MUTED)
+		UI.add_label(body, "Waiting for %s to accept your %s challenge (%s Emblems)." % [s["to"], UI.game_name(s["game"]), UI.n(s["stake"])], 18, UI.MUTED)
 	var matches: Array = status.get("matches", [])
 	if not matches.is_empty():
 		UI.add_label(body, "YOUR DUELS", 22, UI.AMBER)
 	for m in matches:
 		var mc := UI.add_card(body, "dark")
-		UI.add_label(mc, "vs %s (%s)  -  %s  -  %s PLS" % [m["opponent"], UI.n(m["opponent_elo"]), UI.game_name(m["game"]), UI.n(m["stake"])], 20)
+		UI.add_label(mc, "vs %s (%s)  -  %s  -  %s Emblems" % [m["opponent"], UI.n(m["opponent_elo"]), UI.game_name(m["game"]), UI.n(m["stake"])], 20)
 		if m["state"] == "active":
 			if m["my_score"] == null:
 				var mid: String = m["id"]
@@ -250,7 +250,7 @@ func _render_duels() -> void:
 				if res.get("winner") == null:
 					txt = "Draw - stakes refunded." if str(res.get("reason", "")) == "draw" else "Nobody played - refunded."
 				elif str(res["winner"]) == str(M.profile.get("username", "")):
-					txt = "WON +%s PLS  (%s vs %s)" % [UI.n(res.get("payout", 0)), UI.n(m["my_score"]), UI.n(m["their_score"])]
+					txt = "WON +%s Emblems  (%s vs %s)" % [UI.n(res.get("payout", 0)), UI.n(m["my_score"]), UI.n(m["their_score"])]
 					col = UI.GREEN
 				else:
 					txt = "LOST  (%s vs %s)" % [UI.n(m["my_score"]), UI.n(m["their_score"])]
@@ -301,12 +301,12 @@ func _post(path: String, body_data: Dictionary, ok_text: String) -> void:
 # ------------------------------------------------------------------ tournaments
 func _render_tournaments(r: Dictionary) -> void:
 	UI.clear(body)
-	UI.add_label(body, "Week %s. Entry 50 PLS = 5 attempts. 10%% of entries is burned; the rest is the prize pot." % str(r["week"]), 18, UI.MUTED)
+	UI.add_label(body, "Week %s. Entry 50 Emblems = 5 attempts. 10%% of entries is burned; the rest is the prize pot." % str(r["week"]), 18, UI.MUTED)
 	for t in r["active"]:
 		var card := UI.add_card(body, "dark")
 		var g: String = t["game"]
 		UI.add_label(card, "%s CUP" % UI.game_name(g).to_upper(), 24, UI.TEAL_L)
-		UI.add_label(card, "Pot: %s PLS   Players: %s" % [UI.n(t["pot"]), UI.n(t["players"])], 20, UI.GOLD)
+		UI.add_label(card, "Pot: %s Emblems   Players: %s" % [UI.n(t["pot"]), UI.n(t["players"])], 20, UI.GOLD)
 		var top: Array = t["top"]
 		for row in top.slice(0, 5):
 			UI.add_label(card, "#%s  %s  -  %s" % [UI.n(row["place"]), row["username"], UI.n(row["score"])], 18)
@@ -317,14 +317,14 @@ func _render_tournaments(r: Dictionary) -> void:
 			var pb := UI.add_button(card, "PLAY ATTEMPT (%d left)" % left, "amber", 58, 22)
 			pb.pressed.connect(func(): _play("tournament", g, ""))
 		else:
-			var eb := UI.add_button(card, "ENTER - 50 PLS", "teal", 58, 22)
+			var eb := UI.add_button(card, "ENTER - 50 EMBLEMS", "teal", 58, 22)
 			eb.pressed.connect(func(): _enter(g))
 	var recent: Array = r.get("recent", [])
 	if not recent.is_empty():
 		UI.add_label(body, "LAST RESULTS", 20, UI.AMBER)
 		for t in recent:
 			for p in t["payouts"]:
-				UI.add_label(body, "%s %s: #%s %s won %s PLS" % [t["week"], UI.game_name(t["game"]), UI.n(p["place"]), p["username"], UI.n(p["prize"])], 16, UI.MUTED)
+				UI.add_label(body, "%s %s: #%s %s won %s Emblems" % [t["week"], UI.game_name(t["game"]), UI.n(p["place"]), p["username"], UI.n(p["prize"])], 16, UI.MUTED)
 
 
 func _enter(g: String) -> void:
@@ -420,7 +420,7 @@ func _play(mode: String, game: String, match_id: String) -> void:
 			elif not kn.get("done", false) and int(kn.get("avg", 9999)) < 9999:
 				M.log_msg("The Training Knight was faster today: %d ms vs your %d ms." % [int(kn["target"]), int(kn["avg"])], UI.AMBER)
 		for bc in s.get("bounties_claimed", []):
-			M.toast("BOUNTY CLAIMED! +%s PLS from %s" % [UI.n(bc["amount"]), str(bc["by"])], UI.GOLD)
+			M.toast("BOUNTY CLAIMED! +%s Emblems from %s" % [UI.n(bc["amount"]), str(bc["by"])], UI.GOLD)
 			M.play("win")
 	elif mode == "tournament":
 		msg += "   (cup best improved)" if s.get("improved", false) else ""
@@ -504,7 +504,7 @@ func _sword_fight(rep: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(box)
-	UI.add_label(box, "QUICKDRAW DUEL - %s PLS" % UI.n(rep.get("stake", 0)), 24, UI.GOLD)
+	UI.add_label(box, "QUICKDRAW DUEL - %s Emblems" % UI.n(rep.get("stake", 0)), 24, UI.GOLD)
 	var dv = DuelView.new()
 	box.add_child(dv)
 	var mlook: Dictionary = mine.get("look", {})
@@ -554,7 +554,7 @@ func _render_more() -> void:
 			var r: Dictionary = await M.api.get_json("/koth")
 			if not r.get("ok", false) or tab != "more":
 				return
-			UI.add_label(body, "Beat the king's score to take the throne. Challengers pay 10 PLS into the pot; when the king falls they keep 80%% of it and 20%% is burned.", 17, UI.MUTED)
+			UI.add_label(body, "Beat the king's score to take the throne. Challengers pay 10 Emblems into the pot; when the king falls they keep 80%% of it and 20%% is burned.", 17, UI.MUTED)
 			for t in r["thrones"]:
 				var c := UI.add_card(body, "gold" if t["king"] == M.profile.get("username") else "dark")
 				var g: String = t["game"]
@@ -562,9 +562,9 @@ func _render_more() -> void:
 				if t["king"] == null:
 					UI.add_label(c, "Empty! The first score claims it for free.", 18, UI.GOLD)
 				else:
-					UI.add_label(c, "King: %s  -  score %s  -  pot %s PLS  -  %s defenses" % [t["king"], UI.n(t["score"]), UI.n(t["pot"]), UI.n(t.get("defenses", 0))], 18, UI.GOLD)
+					UI.add_label(c, "King: %s  -  score %s  -  pot %s Emblems  -  %s defenses" % [t["king"], UI.n(t["score"]), UI.n(t["pot"]), UI.n(t.get("defenses", 0))], 18, UI.GOLD)
 				if t["king"] != M.profile.get("username"):
-					var b := UI.add_button(c, "CHALLENGE (%s PLS)" % (UI.n(t["entry"]) if t["king"] != null else "free"), "amber", 54, 20)
+					var b := UI.add_button(c, "CHALLENGE (%s Emblems)" % (UI.n(t["entry"]) if t["king"] != null else "free"), "amber", 54, 20)
 					b.pressed.connect(func(): _play("koth", g, ""))
 				else:
 					UI.add_label(c, "You hold this throne. Every failed challenge grows your pot.", 17, UI.GREEN)
@@ -588,17 +588,17 @@ func _render_more() -> void:
 			var r3: Dictionary = await M.api.get_json("/bounties")
 			if not r3.get("ok", false) or tab != "more":
 				return
-			UI.add_label(body, "Put PLS on your best practice score. Anyone who beats it in practice takes the bounty (5% is burned). Unclaimed bounties come back after 7 days.", 17, UI.MUTED)
+			UI.add_label(body, "Put Emblems on your best practice score. Anyone who beats it in practice takes the bounty (5% is burned). Unclaimed bounties come back after 7 days.", 17, UI.MUTED)
 			var pc := UI.add_card(body, "stone")
 			_game_grid(pc, bounty_game, func(g: String):
 				bounty_game = g
 				_refresh())
-			var amt := UI.add_input(pc, "Bounty in PLS (10 - 1000)")
+			var amt := UI.add_input(pc, "Bounty in Emblems (10 - 1000)")
 			var post := UI.add_button(pc, "POST BOUNTY ON MY %s SCORE" % UI.game_name(bounty_game).to_upper(), "amber", 54, 18)
 			post.pressed.connect(func(): _post("/bounty/post", {"game": bounty_game, "amount": int(amt.text)}, "Bounty posted!"))
 			for b in r3["bounties"]:
 				var c3 := UI.add_card(body, "gold" if not b["mine"] else "dark")
-				UI.add_label(c3, "%s PLS - beat %s's %s score of %s" % [UI.n(b["amount"]), b["by"], UI.game_name(b["game"]), UI.n(b["target"])], 19, UI.GOLD)
+				UI.add_label(c3, "%s Emblems - beat %s's %s score of %s" % [UI.n(b["amount"]), b["by"], UI.game_name(b["game"]), UI.n(b["target"])], 19, UI.GOLD)
 				UI.add_label(c3, "%s days left" % UI.n(float(b["ends_in"]) / 86400.0), 16, UI.MUTED)
 				if not b["mine"]:
 					var g3: String = b["game"]
@@ -611,7 +611,7 @@ func _render_more() -> void:
 			UI.add_label(body, "First to two wins takes the pot (5% burned). Challenge a friend; each game shows up in DUELS.", 17, UI.MUTED)
 			for inv in r4["invites"]:
 				var ic := UI.add_card(body, "gold")
-				UI.add_label(ic, "%s wants a best-of-3 %s for %s PLS" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])], 20, UI.GOLD)
+				UI.add_label(ic, "%s wants a best-of-3 %s for %s Emblems" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])], 20, UI.GOLD)
 				var row := UI.add_row(ic)
 				var sid: String = inv["id"]
 				var a := UI.add_button(row, "ACCEPT", "green", 50, 18)
@@ -619,7 +619,7 @@ func _render_more() -> void:
 				var d := UI.add_button(row, "DECLINE", "red", 50, 18)
 				d.pressed.connect(func(): _post("/series/respond", {"id": sid, "accept": false}, "Declined."))
 			var sc := UI.add_card(body, "stone")
-			UI.add_label(sc, "CHALLENGE TO A BEST OF 3  (%s, %d PLS)" % [UI.game_name(duel_game), duel_stake], 19, UI.AMBER)
+			UI.add_label(sc, "CHALLENGE TO A BEST OF 3  (%s, %d Emblems)" % [UI.game_name(duel_game), duel_stake], 19, UI.AMBER)
 			UI.add_label(sc, "Pick the game and stake in DUELS first.", 15, UI.MUTED)
 			var nm := UI.add_input(sc, "Their username")
 			var go_b := UI.add_button(sc, "SEND", "amber", 50, 18)
@@ -627,7 +627,7 @@ func _render_more() -> void:
 			for se in r4["series"]:
 				var c4 := UI.add_card(body, "dark")
 				var w: Dictionary = se["wins"]
-				var line := "vs %s  -  %s  -  %s PLS  -  " % [se["opponent"], UI.game_name(se["game"]), UI.n(se["stake"])]
+				var line := "vs %s  -  %s  -  %s Emblems  -  " % [se["opponent"], UI.game_name(se["game"]), UI.n(se["stake"])]
 				for k in w.keys():
 					line += "%s %s  " % [k, UI.n(w[k])]
 				UI.add_label(c4, line, 18)
@@ -642,7 +642,7 @@ func _render_more() -> void:
 			for d in r5["duels"].slice(0, 25):
 				var c5 := UI.add_card(body, "dark")
 				var state := "LIVE (%d/2 played)" % int(d["played"]) if d["state"] == "active" else ("Winner: %s" % str(d["winner"]) if d["winner"] != null else "Draw")
-				UI.add_label(c5, "%s vs %s  -  %s  -  %s PLS" % [d["a"], d["b"], UI.game_name(d["game"]), UI.n(d["stake"])], 19)
+				UI.add_label(c5, "%s vs %s  -  %s  -  %s Emblems" % [d["a"], d["b"], UI.game_name(d["game"]), UI.n(d["stake"])], 19)
 				UI.add_label(c5, state + ("   %s reactions" % UI.n(d["reactions"]) if int(d["reactions"]) > 0 else ""), 16, UI.TEAL_L if d["state"] == "active" else UI.MUTED)
 				var mid: String = d["id"]
 				var vrow := UI.add_row(c5, 6)
@@ -667,7 +667,7 @@ func _show_replay(mid: String) -> void:
 	UI.clear(body)
 	var back := UI.add_button(body, "BACK", "stone", 50, 18)
 	back.pressed.connect(func(): _refresh())
-	UI.add_label(body, "%s DUEL - %s PLS" % [UI.game_name(r["game"]).to_upper(), UI.n(r["stake"])], 24, UI.GOLD)
+	UI.add_label(body, "%s DUEL - %s Emblems" % [UI.game_name(r["game"]).to_upper(), UI.n(r["stake"])], 24, UI.GOLD)
 	for side in r["sides"]:
 		var c := UI.add_card(body, "dark")
 		UI.add_label(c, "%s  -  %s" % [side["username"], UI.n(side["score"]) if side["score"] != null else "not played yet"], 21, UI.TEAL_L)

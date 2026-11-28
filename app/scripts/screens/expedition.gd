@@ -2,7 +2,7 @@ extends VBoxContainer
 # CAVE EXPEDITION - dig down floor by floor. Each floor has one vein; clear it, then
 # go deeper or climb out with your haul. Every swing burns lamp oil. If the oil runs
 # out the cave collapses and you escape with only half. Deeper floors pay better.
-# Costs 6 coal (lamp oil). Pays ore, gems and XP - never PLS.
+# Costs 6 coal (lamp oil). Pays ore, gems and XP - never Emblems.
 
 const UI = preload("res://scripts/ui.gd")
 const MinePanel = preload("res://scripts/screens/mine_panel.gd")

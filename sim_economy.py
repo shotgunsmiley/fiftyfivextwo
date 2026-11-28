@@ -1,6 +1,6 @@
-"""Pulse v5 economy simulation.
+"""fiftyfiveXtwo v5 economy simulation.
 Runs the real server code with a fake clock: hundreds of bot players mine (which earns node time),
-then spend PLS the ways real players can (forge, repair, shop, duels, Strike-Off, King of the Hill,
+then spend Emblems the ways real players can (forge, repair, shop, duels, Strike-Off, King of the Hill,
 bounties, auction house, gear rental, dice). Checks the rules hold every simulated day.
 
 Run:  python sim_economy.py [days] [players]
@@ -109,7 +109,7 @@ for day in range(DAYS):
     for b in bots:
         u, sk = b['u'], b['skill']
         r = random.random()
-        u['ore'] = {o: v + random.randint(5, 40) for o, v in u['ore'].items()}       # ore from mining (not PLS)
+        u['ore'] = {o: v + random.randint(5, 40) for o, v in u['ore'].items()}       # ore from mining (not Emblems)
         if r < 0.10 and 'pickaxe' not in u['gear']:
             try_(S.h_forge, u, {'recipe': 'iron_pickaxe'})
         elif r < 0.18 and u['gear']:
@@ -160,7 +160,7 @@ for day in range(DAYS):
     S.v5_tick(force=True)
     held = ledger_ok()
     bad = [e for e in S.DB['ledger'] if e['from'] == 'mint' and e['why'] not in ('starter grant (one time)', 'node reward')]
-    assert not bad, 'PLS created by something other than node time: %s' % bad[:2]
+    assert not bad, 'Emblems created by something other than node time: %s' % bad[:2]
     bals = sorted(x['balance'] for x in S.DB['users'].values())
     top = sum(bals[-max(1, len(bals) // 10):]) / max(1, sum(bals))
     daily.append({'day': day + 1, 'minted': -S.DB['accounts']['mint'] - mint_before, 'burned': S.DB['accounts']['burn'] - burn_before,
@@ -175,15 +175,15 @@ for b in bots:
     by_kind.setdefault(b['kind'], []).append(b['u']['balance'])
 tot_minted = sum(d['minted'] for d in daily)
 tot_burned = sum(d['burned'] for d in daily)
-print('Pulse v5 economy simulation: %d players, %d days\n' % (PLAYERS, DAYS))
+print('fiftyfiveXtwo v5 economy simulation: %d players, %d days\n' % (PLAYERS, DAYS))
 print('day  minted  burned   held   house  locked  median  top10%')
 for d in daily:
     if d['day'] in (1, 2, 3, 7, 14, 21, 28, 30) or d['day'] == DAYS:
         print('%3d  %6d  %6d  %6d  %6d  %6d  %6d   %4.0f%%' % (d['day'], d['minted'], d['burned'], d['supply_held'], d['house'], d['locked'],
                                                       d['median_balance'], d['top10_share'] * 100))
-print('\nTotal minted by node time: %d PLS   burned: %d PLS (%.0f%% of minted)' % (tot_minted, tot_burned, 100.0 * tot_burned / max(1, tot_minted)))
-print('Average earned per player-day: %.1f PLS (cap %d)   max: %d' % (statistics.mean(minted_per_player_day), cap_day, max(minted_per_player_day)))
+print('\nTotal minted by node time: %d Emblems   burned: %d Emblems (%.0f%% of minted)' % (tot_minted, tot_burned, 100.0 * tot_burned / max(1, tot_minted)))
+print('Average earned per player-day: %.1f Emblems (cap %d)   max: %d' % (statistics.mean(minted_per_player_day), cap_day, max(minted_per_player_day)))
 for k, v in by_kind.items():
     print('  %-8s %3d players  median balance %d' % (k, len(v), statistics.median(v)))
-print('\nCHECKS: ledger balanced every day, no negative balances, PLS only from starter grant + node time, nobody over the daily cap -> ALL OK')
+print('\nCHECKS: ledger balanced every day, no negative balances, Emblems only from starter grant + node time, nobody over the daily cap -> ALL OK')
 json.dump(daily, open(os.path.join(HERE, 'sim_economy_result.json'), 'w'), indent=1)

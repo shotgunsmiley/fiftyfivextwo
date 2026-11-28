@@ -1,4 +1,4 @@
-"""Pulse v5.3 extras: the 50 small features. Runs the real server code with a fake clock.
+"""fiftyfiveXtwo v5.3 extras: the 50 small features. Runs the real server code with a fake clock.
 Run:  python test_extras.py
 """
 import os, sys, tempfile, importlib, random, time
@@ -92,7 +92,7 @@ def t_mining_extras():
     assert u['cabin'][0] == 'badge:first_vein'
     held = sum(y['balance'] for y in S.DB['users'].values())
     assert held + sum(S.DB['accounts'].values()) == 0
-    return '%d strikes: %d lucky, rhythm glow, %d clears, traits seen %s, first-vein trophy shelved, no PLS minted' % (
+    return '%d strikes: %d lucky, rhythm glow, %d clears, traits seen %s, first-vein trophy shelved, no Emblems minted' % (
         240, lucky, x['clears']['1'], sorted(t or 'plain' for t in cleared_traits))
 
 

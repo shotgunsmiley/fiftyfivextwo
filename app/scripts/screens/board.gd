@@ -1,5 +1,5 @@
 extends VBoxContainer
-# THE NOTICE BOARD - daily quests, leaderboards, and the PLS economy + your ledger.
+# THE NOTICE BOARD - daily quests, leaderboards, and the Emblem economy + your ledger.
 
 const UI = preload("res://scripts/ui.gd")
 const BOARDS := [["miners", "MINERS"], ["level", "LEVEL"], ["elo_quickdraw", "QUICKDRAW"], ["elo_sequence", "SEQUENCE"], ["elo_sniper", "SNIPER"]]
@@ -83,7 +83,7 @@ func _quests() -> void:
 		UI.add_bar(card, float(q["progress"]) / maxf(1.0, float(q["target"])), UI.AMBER, 12)
 		var rw := "%s %s" % [UI.n(q["ore_amt"]), UI.ore_name(str(q["ore"]))]
 		if int(q["pls"]) > 0:
-			rw = "%s PLS + %s" % [UI.n(q["pls"]), rw]
+			rw = "%s Emblems + %s" % [UI.n(q["pls"]), rw]
 		UI.add_label(card, "Reward: " + rw, 18, Color("#5a4a30"))
 		if done and not q["claimed"]:
 			var qid: String = q["id"]
@@ -101,7 +101,7 @@ func _claim(qid: String) -> void:
 		M.vibrate(80)
 		var got := "+%s %s" % [UI.n(r["ore_amt"]), UI.ore_name(str(r["ore"]))]
 		if int(r["pls"]) > 0:
-			got = "+%s PLS  %s" % [UI.n(r["pls"]), got]
+			got = "+%s Emblems  %s" % [UI.n(r["pls"]), got]
 		M.toast("Quest complete! " + got, UI.GOLD)
 		M.refresh_profile()
 	else:
@@ -146,8 +146,8 @@ func _economy() -> void:
 	UI.clear(body)
 	if e.get("ok", false):
 		var c := UI.add_card(body, "deep")
-		UI.add_label(c, "PLS ECONOMY", 24, UI.GOLD)
-		UI.add_label(c, "New PLS is only created by phones acting as network nodes while their players mine (plus a one-time starter grant per player). It leaves through the Forge, repairs, upgrades, the shop, crews, duel and tournament fees. Every movement is recorded.", 16, UI.MUTED)
+		UI.add_label(c, "EMBLEM ECONOMY", 24, UI.GOLD)
+		UI.add_label(c, "New Emblems are only created by phones acting as network nodes while their players mine (plus a one-time starter grant per player). It leaves through the Forge, repairs, upgrades, the shop, crews, duel and tournament fees. Every movement is recorded.", 16, UI.MUTED)
 		UI.add_label(c, "Mined into existence: %s" % UI.n(e["minted"]), 20)
 		UI.add_label(c, "Burned (gone forever): %s" % UI.n(e["burned"]), 20)
 		UI.add_label(c, "Held by %s players: %s" % [UI.n(e["players"]), UI.n(e["circulating"])], 20)
@@ -155,13 +155,13 @@ func _economy() -> void:
 		UI.add_label(c, "Ledger balanced: %s" % ("YES" if e["ledger_check"] else "NO"), 18, UI.GREEN if e["ledger_check"] else UI.RED)
 	if l.get("ok", false):
 		var c2 := UI.add_card(body, "dark")
-		UI.add_label(c2, "YOUR RECENT PLS", 22, UI.AMBER)
+		UI.add_label(c2, "YOUR RECENT EMBLEMS", 22, UI.AMBER)
 		for x in l["entries"]:
 			var amt := int(x["amount"])
 			var when := Time.get_datetime_string_from_unix_time(int(x["t"])).replace("T", " ").substr(5, 11)
 			UI.add_label(c2, "%s   %s%d   %s" % [when, "+" if amt > 0 else "", amt, str(x["why"]).replace("_", " ")], 18, UI.GREEN if amt > 0 else UI.RED)
 		if l["entries"].is_empty():
-			UI.add_label(c2, "No PLS movements yet.", 18, UI.MUTED)
+			UI.add_label(c2, "No Emblem movements yet.", 18, UI.MUTED)
 
 
 

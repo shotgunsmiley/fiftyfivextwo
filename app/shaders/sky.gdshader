@@ -1,4 +1,4 @@
-// Pulse v5 sky: colour gradient that follows the time of day, a sun, stars at night
+// fiftyfiveXtwo v5 sky: colour gradient that follows the time of day, a sun, stars at night
 // and drifting clouds from a tiling noise texture.
 shader_type sky;
 

@@ -1,4 +1,4 @@
-"""Pulse v5.1 attack suite: tries to break, cheat, farm and flood the server.
+"""fiftyfiveXtwo v5.1 attack suite: tries to break, cheat, farm and flood the server.
 Every attack must FAIL, and honest players (the controls) must keep working.
 Runs with the real security settings (no relaxed environment).
 Run:  python test_attacks.py
@@ -252,10 +252,10 @@ def a_mass_register():
     assert made == S.REG_PER_IP_DAY, made
     bals = [S.DB['users'][S.DB['names']['farm%02d' % i]]['balance'] for i in range(made)]
     assert bals[:S.STARTER_PER_IP_DAY] == [S.STARTER_PLS] * S.STARTER_PER_IP_DAY and sum(bals[S.STARTER_PER_IP_DAY:]) == 0, bals
-    raises('name_reserved', lambda: S.h_register({'username': 'Pulse', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
+    raises('name_reserved', lambda: S.h_register({'username': 'fiftyfiveXtwo', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
     raises('name_reserved', lambda: S.h_register({'username': 'admin_bob', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '100.64.9.10'))
     ledger_ok()
-    return ('10 sign-ups from one network: %d accounts made, only the first %d got starter coins; names like "Pulse" or "admin..." '
+    return ('10 sign-ups from one network: %d accounts made, only the first %d got starter coins; names like "fiftyfiveXtwo" or "admin..." '
             'cannot be taken to fake system messages' % (made, S.STARTER_PER_IP_DAY))
 
 # ===========================================================================
@@ -467,7 +467,7 @@ def a_collusion():
     S.h_pvp_challenge(stranger, {'username': main['username'], 'game': 'quickdraw', 'stake': 50})
     del S.DB['koth']['quickdraw']
     ledger_ok()
-    return ('two accounts on the same network cannot pass PLS to each other by duels, best-of-3, the queue, the market, rentals, '
+    return ('two accounts on the same network cannot pass Emblems to each other by duels, best-of-3, the queue, the market, rentals, '
             'bounties or thrones; CONTROL: an unrelated player can claim the bounty and challenge normally')
 
 def a_rental_forge_bug():
@@ -506,7 +506,7 @@ def a_wallet_guessing():
             pass
     assert out['code'] not in S.DB['wallet_links']
     return ('link codes are now 64-bit; guessing is throttled per address and a code dies after 5 bad signatures '
-            '(stops someone pointing your PULSE rewards at their wallet)')
+            '(stops someone pointing your Emblem rewards at their wallet)')
 
 def a_share_spam():
     u = reg()
@@ -555,7 +555,7 @@ for name, fn in [
         ('Node farm on one network', a_node_farm_one_network), ('Fishing bot', a_fishing_bot), ('Expedition grinding', a_expedition_limit),
         ('24/7 ore farming', a_long_session_taper), ('Forged Rune Sequence score', a_sequence_forge), ('Forged reaction times', a_reaction_forge),
         ('Brand-new account trading/staking', a_new_account_cooldown), ('Staking with no history', a_practice_before_stake),
-        ('Alt accounts passing PLS', a_collusion), ('Rented gear destroyed by forging', a_rental_forge_bug),
+        ('Alt accounts passing Emblems', a_collusion), ('Rented gear destroyed by forging', a_rental_forge_bug),
         ('Wallet-link code guessing', a_wallet_guessing), ('Share-card spam', a_share_spam), ('Challenge spam', a_invite_spam),
         ('Luck seed reveal mid-game', a_cavein_seed), ('Public page hammering', a_public_cache)]:
     check(name, fn)

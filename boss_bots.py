@@ -1,4 +1,4 @@
-"""Pulse v5.5 tour helper: a few other players who come to fight the monster.
+"""fiftyfiveXtwo v5.5 tour helper: a few other players who come to fight the monster.
 Registers N players on a running local server, brings a monster with the admin
 route, then swings at whatever monster is live (human-like timing) until time runs out.
 Usage:  python boss_bots.py <server> <admin_token> <monster> <lead_s> <minutes> [n_bots]

@@ -223,7 +223,7 @@ def t_cap():
 def t_settle():
     time.sleep(8)          # let the 6-second test epochs finish and settle
     s = req('GET', '/node/status', None, T1)
-    assert s['ok'] and s['total_earned'] == 4, s          # 8 units / 2 units per PLS
+    assert s['ok'] and s['total_earned'] == 4, s          # 8 units / 2 units per Emblems
     me = req('GET', '/me', None, T1)['profile']
     led = req('GET', '/ledger', None, T1)
     entries = [e for e in led.get('entries', led.get('ledger', [])) if 'node reward' in json.dumps(e)]
@@ -231,7 +231,7 @@ def t_settle():
     time.sleep(2.5)
     s2 = req('GET', '/node/status', None, T1)
     assert s2['total_earned'] == 4                         # settling again pays nothing twice
-    return 'units became %d PLS in the ledger once; balance now %d PLS' % (s['total_earned'], me['balance'])
+    return 'units became %d Emblems in the ledger once; balance now %d Emblems' % (s['total_earned'], me['balance'])
 
 def t_admin():
     assert req('GET', '/admin/audit').get('error') == 'not_found'

@@ -1,4 +1,4 @@
-"""Pulse character, v5.1 overhaul: 2007-era adventurer with real proportions.
+"""fiftyfiveXtwo character, v5.1 overhaul: 2007-era adventurer with real proportions.
 
 What changed from the v4/v5 character:
   - head about 1/7 of body height (was about 1/5, which looked toy-like)

@@ -1,5 +1,5 @@
 extends VBoxContainer
-# THE GAMBIT HALL - luck wagering against the house with in-game PLS.
+# THE GAMBIT HALL - luck wagering against the house with in-game Emblems.
 #  CRYSTAL FLIP  pick teal or amber - pays 1.94x
 #  ORE DICE      roll under your target (2-95) - higher risk, higher pay
 #  CAVE-IN       5x5 mine field: open safe tiles, cash out before a cave-in
@@ -10,7 +10,7 @@ extends VBoxContainer
 #  CART DROP     an ore falls through 10 rows of pegs into a prize slot (3 risk levels)
 #  THREE CHESTS  pick a chest: empty, half, or 2.41x - then double-or-nothing if you dare
 #  LUCKY WHEEL   spin for a multiplier; plus one free daily spin that pays ore
-# Every game can be played for PLS or for ore. The house keeps 3% over time. PLS has no cash value.
+# Every game can be played for Emblems or for ore. The house keeps 3% over time. Emblems have no cash value.
 
 const UI = preload("res://scripts/ui.gd")
 const PRESETS := [5, 10, 25, 50, 100]
@@ -38,7 +38,7 @@ const ORES := ["coal", "iron", "crystal", "void"]
 func init(m) -> void:
 	M = m
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UI.add_title(self, "THE GAMBIT HALL", "Luck games for PLS or ore. The house keeps 3% over time. No cash value.")
+	UI.add_title(self, "THE GAMBIT HALL", "Luck games for Emblems or ore. The house keeps 3% over time. No cash value.")
 	# 8 games: two rows of four
 	tabs = {}
 	var grid := GridContainer.new()
@@ -106,7 +106,7 @@ func _set_tab(t: String) -> void:
 
 
 func _unit() -> String:
-	return "PLS" if cur == "pls" else ore_kind
+	return "Emblems" if cur == "pls" else ore_kind
 
 
 func _have() -> int:
@@ -131,9 +131,9 @@ func _apply(r: Dictionary) -> void:
 
 func _bet_row(parent: Node) -> void:
 	var card := UI.add_card(parent, "deep")
-	# play for PLS, or for ore with nothing but ore at risk
+	# play for Emblems, or for ore with nothing but ore at risk
 	var crow := UI.add_row(card, 6)
-	var pb_ := UI.add_button(crow, "PLAY FOR PLS", "amber" if cur == "pls" else "stone", 46, 16)
+	var pb_ := UI.add_button(crow, "PLAY FOR Emblems", "amber" if cur == "pls" else "stone", 46, 16)
 	var ob := UI.add_button(crow, ("PLAY FOR ORE: %s" % ore_kind.to_upper()) if cur == "ore" else "PLAY FOR ORE", "amber" if cur == "ore" else "stone", 46, 16)
 	pb_.pressed.connect(func():
 		cur = "pls"
@@ -210,7 +210,7 @@ func _flip(pick: String, disp: Label, res: Label) -> void:
 
 func _result_text(res: Label, r: Dictionary) -> void:
 	if r["win"]:
-		res.text = "YOU WIN +%s %s" % [UI.n(r["payout"]), "PLS" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))]
+		res.text = "YOU WIN +%s %s" % [UI.n(r["payout"]), "Emblems" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))]
 		res.add_theme_color_override("font_color", UI.GREEN)
 		M.play("win")
 		M.vibrate(60)
@@ -497,7 +497,7 @@ func _render_highlow() -> void:
 		for c in cards.slice(maxi(0, cards.size() - 8), cards.size() - 1):
 			trail.append(str(c))
 		UI.add_label(card, "Before: " + "  ".join(PackedStringArray(trail)), 17, UI.MUTED, true)
-	var unit := "PLS" if str(hl.get("currency", "pls")) == "pls" else str(hl.get("ore", "ore"))
+	var unit := "Emblems" if str(hl.get("currency", "pls")) == "pls" else str(hl.get("ore", "ore"))
 	UI.add_label(card, "Bet %s %s  -  %d right so far  -  cash out now: x%.2f" % [UI.n(hl["bet"]), unit, int(hl["steps"]), float(hl["multiplier"])], 19, UI.GOLD, true)
 	var row := UI.add_row(card, 8)
 	var hi = hl.get("next_higher")
@@ -652,7 +652,7 @@ func _render_drop() -> void:
 		if not is_instance_valid(board):
 			return              # the player switched tabs mid-drop; the result is already paid
 		board.slot = int(r["slot"])
-		var unit := "PLS" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))
+		var unit := "Emblems" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))
 		res.text = "x%.2f  ->  %s %s" % [float(r["multiplier"]), UI.n(r["payout"]), unit]
 		res.add_theme_color_override("font_color", UI.GREEN if r["win"] else UI.RED)
 		M.play("win" if r["win"] else "lose")
@@ -830,7 +830,7 @@ func _render_wheel() -> void:
 		_after_bet(r, "wheel")
 		if not is_instance_valid(res):
 			return
-		var unit := "PLS" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))
+		var unit := "Emblems" if str(r.get("currency", "pls")) == "pls" else str(r.get("ore", "ore"))
 		res.text = "x%s  ->  %s %s" % [str(r["multiplier"]), UI.n(r["payout"]), unit]
 		res.add_theme_color_override("font_color", UI.GREEN if r["win"] else (UI.WHITE if float(r["multiplier"]) > 0 else UI.RED))
 		M.play("win" if r["win"] else "lose"))

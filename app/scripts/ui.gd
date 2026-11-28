@@ -1,5 +1,5 @@
 extends RefCounted
-# Shared look for Pulse: chunky panels with hard edges, gold and teal accents,
+# Shared look for fiftyfiveXtwo: chunky panels with hard edges, gold and teal accents,
 # big touch targets. Every screen builds its widgets with these helpers.
 # v5: old-school menus. Every panel and button is a bevelled, slightly rough stone
 # frame tinted with its colour, and gold-trimmed when highlighted.
@@ -31,7 +31,7 @@ const BTN := {
 	"dark": [Color("#2E333A"), Color("#F5F5F2")],
 }
 
-const ORE_NAMES := {"coal": "Coal", "iron": "Iron Ore", "crystal": "Pulse Crystal", "void": "Void Shard"}
+const ORE_NAMES := {"coal": "Coal", "iron": "Iron Ore", "crystal": "Emblem Crystal", "void": "Void Shard"}
 const ORE_ICONS := {"coal": "coal", "iron": "iron", "crystal": "pulse_crystal", "void": "void_shard"}
 const GAME_NAMES := {"quickdraw": "Quickdraw", "sequence": "Rune Sequence", "sniper": "Vein Sniper", "strikeoff": "Strike-Off",
 	"tempo": "Forge Tempo", "cartrun": "Cart Run", "oresort": "Ore Sort", "stack": "Crate Stack",

@@ -1,11 +1,11 @@
 extends Node
-# This phone as a Pulse network node.
+# This phone as a fiftyfiveXtwo network node.
 #   1. Makes its own RSA-2048 node key once (kept in the app's private storage; only the
 #      PUBLIC key ever leaves the phone).
 #   2. Registers the key with the server, then proves it holds the key with a signed handshake.
 #   3. While active (the server's policy: while the player is mining) it sends a signed
 #      heartbeat about every 30 s. Each heartbeat the server accepts is one contribution unit;
-#      units turn into PLS rewards every 10 minutes.
+#      units turn into Emblem rewards every 10 minutes.
 
 signal status_changed(text: String, color: Color)
 signal pulsed(counted: bool)    # v5: every accepted heartbeat (the town crystal flares)

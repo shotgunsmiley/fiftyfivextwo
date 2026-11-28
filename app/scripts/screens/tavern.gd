@@ -167,7 +167,7 @@ func _crew_view() -> void:
 		var jb := UI.add_button(c, "JOIN CREW", "teal", 56, 22)
 		jb.pressed.connect(func(): _crew_act("/crew/join", {"name": jn.text.strip_edges()}))
 		var c2 := UI.add_card(list, "dark")
-		UI.add_label(c2, "Start your own crew (%s PLS, burned)" % UI.n(r["cost"]), 20, UI.AMBER)
+		UI.add_label(c2, "Start your own crew (%s Emblems, burned)" % UI.n(r["cost"]), 20, UI.AMBER)
 		var cn := UI.add_input(c2, "Crew name (3-20)")
 		var ct := UI.add_input(c2, "Tag (2-4 letters)")
 		var cb := UI.add_button(c2, "CREATE CREW", "amber", 56, 22)

@@ -22,20 +22,20 @@ const WATER_SHADER = preload("res://shaders/water.gdshader")
 const CLOUDS = preload("res://textures/clouds.png")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Arena", "hall": "Hall of Chance",
-	"tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Pulse Crystal"}
+	"tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal"}
 # long-press "examine" lines
 const EXAMINE := {
 	"mine": "The way down to the Deep Veins. Warm air drifts up the shaft.",
-	"forge": "The smithy. Ore and a few PLS become a pickaxe here.",
+	"forge": "The smithy. Ore and a few Emblems become a pickaxe here.",
 	"arena": "Sand, banners and old sword scratches. Duels are fair here - gear stays outside.",
 	"hall": "The Hall of Chance. Provably fair, still a gamble.",
 	"tavern": "Warm, loud, smells of stew. Miners swap news and challenges here.",
 	"board": "Notices, bounties and the week's cup.",
 	"market": "Stalls where miners trade gems, fish and ore.",
-	"network": "The Pulse Crystal. It flares every time a phone on the network checks in.",
+	"network": "The Emblem Crystal. It flares every time a phone on the network checks in.",
 	"vein1": "A coal seam. Soft, black and everywhere.",
 	"vein2": "An iron vein streaked with rust. Needs mining level 3.",
-	"vein3": "Pulse crystal grows here. Needs level 8 and an iron pickaxe.",
+	"vein3": "Emblem crystal grows here. Needs level 8 and an iron pickaxe.",
 	"vein4": "A rift of void stone. It hums. Needs level 15 and a crystal pickaxe.",
 	"hero": "That's you. Ore dust in your hair, as it should be.",
 	"ground": "Packed earth. Nothing interesting.",

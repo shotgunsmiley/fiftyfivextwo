@@ -1,10 +1,10 @@
-# Pulse Network 1.0
+# fiftyfiveXtwo 1.0
 
-A free retro 3D mining, forging and duel game for Android. Your phone acts as a network node while you mine, and that node time earns **PLS**, the in-game currency.
+A free retro 3D mining, forging and duel game for Android. Your phone acts as a network node while you mine, and that node time earns **Emblems**, the in-game currency.
 
 **Download:** [PulseNetwork_v1.0.0.apk](https://shotgunsmiley.github.io/pulse/download/PulseNetwork_v1.0.0.apk) · **Website:** https://shotgunsmiley.github.io/pulse/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
 
-> **PLS has no cash value.** It can't be bought, sold, sent to other players or cashed out. Players must be 18 or older. The cash-out code in `server.py` is a safety layer only: every switch is off and nothing in it can move money. Nothing cash-related gets switched on without the owner's lawyer clearing it in writing.
+> **Emblems have no cash value.** It can't be bought, sold, sent to other players or cashed out. Players must be 18 or older. The cash-out code in `server.py` is a safety layer only: every switch is off and nothing in it can move money. Nothing cash-related gets switched on without the owner's lawyer clearing it in writing.
 
 ---
 
@@ -24,21 +24,21 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 
 | Place | What you do |
 |---|---|
-| **Town** | The plaza with the Pulse crystal. Townsfolk, monsters every 90 minutes, and doors to everything else. |
+| **Town** | The plaza with the Emblem crystal. Townsfolk, monsters every 90 minutes, and doors to everything else. |
 | **Mine** | Four veins (Coal, Iron, Crystal, Void). Time your strike in the gold zone. Perfect streaks give up to x2 ore. |
 | **Forge** | Make, repair and upgrade pickaxes, gauntlets and visors. Gear only helps mining, never duels. |
 | **Arena** | Skill games (Quickdraw, Rune Sequence, Vein Sniper, Strike-Off): practice, staked duels, best-of-3, weekly cups, King of the Hill, bounties, ghost races. |
-| **Gambit Hall** | House-banked luck games played with PLS or ore only: Crystal Flip, Ore Dice, Cave-In, High-Low, Cart Drop, Three Chests, Lucky Wheel. Provably fair. |
+| **Gambit Hall** | House-banked luck games played with Emblems or ore only: Crystal Flip, Ore Dice, Cave-In, High-Low, Cart Drop, Three Chests, Lucky Wheel. Provably fair. |
 | **Tavern** | Chat: lobby, crew and friends. |
 | **Board** | Quests, leaderboards and the economy page. |
 | **More** | Cave expeditions, lake fishing, home cabin, pets, auction house, gear rental, wallet link (Solana devnet test token only). |
 
-## The PLS economy
+## The Emblem economy
 
-- **New PLS comes only from phone-node time while mining** (10 counted heartbeats = 1 PLS, settled every 10 minutes, capped per player and per hour), plus a one-time 10 PLS starter grant.
-- **PLS leaves the game** through forging, repairs, upgrades, the cosmetic shop, crew creation, the 5% duel rake, cup and King of the Hill burns, bounty and market fees, and the luck-game house edge.
+- **New Emblems comes only from phone-node time while mining** (10 counted heartbeats = 1 Emblem, settled every 10 minutes, capped per player and per hour), plus a one-time 10 Emblems starter grant.
+- **Emblems leaves the game** through forging, repairs, upgrades, the cosmetic shop, crew creation, the 5% duel rake, cup and King of the Hill burns, bounty and market fees, and the luck-game house edge.
 - **Double-entry ledger:** every movement leaves one account and arrives in another, so the total is always zero. Admins can check it at `/admin/audit`.
-- **Devnet PULSE:** if `PULSE_SOL_SECRET` is set, node rewards are also minted as a test token on Solana's test network. It has no value and nothing converts between it and PLS.
+- **Devnet Emblems:** if `PULSE_SOL_SECRET` is set, node rewards are also minted as a test token on Solana's test network. It has no value and nothing converts between it and Emblems.
 
 ---
 
@@ -126,7 +126,7 @@ Last full run (2026-11-28, 1.0.0): every suite passes except `test_solana`, whic
 - **1.0.0**: First full release. Age and Terms sign-up, feedback button, UI fixes, safer saves, Terms and Privacy pages, cash-out safety layer (off), new signing key.
 - **5.5 / 5.5.1**: Monsters in the town square, 8 new games, moonlit nights and a brightness setting.
 - **5.0**: New look and sound, expeditions, fishing, cabin, pets, thrones, ghosts, market, one-tap wallet link.
-- **4.x**: Full rebuild in Godot 4: 3D world, skill mining, skill and luck games, double-entry ledger, phone nodes, devnet PULSE token.
+- **4.x**: Full rebuild in Godot 4: 3D world, skill mining, skill and luck games, double-entry ledger, phone nodes, devnet Emblem token.
 - **3.x**: The original Kivy app.
 
 All art is original, in a retro blocky RPG style.

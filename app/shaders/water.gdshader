@@ -1,4 +1,4 @@
-// Pulse v5 water for the underground lake: dark, gently rippling, with glints.
+// fiftyfiveXtwo v5 water for the underground lake: dark, gently rippling, with glints.
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix;
 

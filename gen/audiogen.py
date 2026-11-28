@@ -1,4 +1,4 @@
-"""Generates Pulse v5's music and ambience (no outside audio files).
+"""Generates fiftyfiveXtwo v5's music and ambience (no outside audio files).
   music_town.ogg   bright medieval-chiptune loop (D dorian)
   music_mine.ogg   slow, low and echoing (A minor drone)
   music_arena.ogg  driving drums and a fanfare (E minor)

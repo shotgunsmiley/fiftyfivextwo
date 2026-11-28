@@ -1,4 +1,4 @@
-"""Pulse v1.0 sign-up tests: date of birth (18+) and Terms acceptance.
+"""fiftyfiveXtwo v1.0 sign-up tests: date of birth (18+) and Terms acceptance.
 Run:  python3 test_v1_signup.py     (works with or without relaxed.env loaded)
 """
 import os, sys, json, tempfile, importlib, datetime

@@ -1,4 +1,4 @@
-"""Pulse v5.2 balance rules (found by sim_week.py). Runs the real server code.
+"""fiftyfiveXtwo v5.2 balance rules (found by sim_week.py). Runs the real server code.
 Run:  python test_balance.py
 """
 import os, sys, tempfile, importlib, subprocess
@@ -43,9 +43,9 @@ def t_prices():
     assert S.T_ENTRY == 20
     u = reg()
     u['ore']['iron'], u['ore']['coal'] = 12, 8
-    S.h_forge(u, {'recipe': 'iron_pickaxe'})          # the 10 PLS starter grant is enough
+    S.h_forge(u, {'recipe': 'iron_pickaxe'})          # the 10 Emblems starter grant is enough
     assert u['balance'] == 0 and u['gear']['pickaxe']['max_dur'] == 600
-    return 'iron gear 10 PLS / 600 durability (starter grant buys a first pickaxe); crystal 35, void 90; cup 20 PLS'
+    return 'iron gear 10 Emblems / 600 durability (starter grant buys a first pickaxe); crystal 35, void 90; cup 20 Emblems'
 
 
 def t_repair_ore():
@@ -83,7 +83,7 @@ def t_crystal_repair():
     assert u['balance'] == bal - 5 and g['dur'] == 1200
     held = sum(x['balance'] for x in S.DB['users'].values())
     assert held + sum(S.DB['accounts'].values()) == 0
-    return 'crystal repair: 5 PLS (burned) + 125 crystal for 1000 durability; ledger balanced'
+    return 'crystal repair: 5 Emblems (burned) + 125 crystal for 1000 durability; ledger balanced'
 
 
 def t_old_gear():

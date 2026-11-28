@@ -1,4 +1,4 @@
-"""Generates Pulse v5's chunky 2007-era pixel textures (no artist files needed).
+"""Generates fiftyfiveXtwo v5's chunky 2007-era pixel textures (no artist files needed).
 Outputs into godot/pulse_v4/textures/:
   atlas.png   4x4 tiles of 32x32 grey "detail" patterns. The world shader multiplies each
               model's colour by its tile (128 = no change), picked by material id.

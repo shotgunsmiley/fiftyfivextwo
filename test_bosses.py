@@ -1,4 +1,4 @@
-"""Pulse v5.5 world bosses: shared monster events with a countdown.
+"""fiftyfiveXtwo v5.5 world bosses: shared monster events with a countdown.
 Runs the real server code with a fake clock.
 Run:  python test_bosses.py
 """
@@ -116,9 +116,9 @@ def t_countdown_and_fight():
     assert len(rw) == 3, 'everyone who fought gets the slayer badge'
     assert sum('boss_mvp' in x['badges'] for x in (a, b, c)) == 1
     assert sum('final_blow' in x['badges'] for x in (a, b, c)) == 1
-    assert ledger()[0] == 0 and ledger()[1] == led0[1], 'no PLS moves'
+    assert ledger()[0] == 0 and ledger()[1] == led0[1], 'no Emblems moves'
     took = S.now() - v['spawn_in'] - (S.now() - S.BOSS_FIGHT + v['time_left'])
-    return '%s: countdown 3 min with chat call-out, 3 fighters, killed in %d strikes; slayer badges, one MVP, one final blow, no PLS' % (S.MONSTERS[mon]['name'], hits)
+    return '%s: countdown 3 min with chat call-out, 3 fighters, killed in %d strikes; slayer badges, one MVP, one final blow, no Emblems' % (S.MONSTERS[mon]['name'], hits)
 
 
 def force(mon, lead=10):

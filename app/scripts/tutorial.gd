@@ -9,10 +9,10 @@ extends Control
 
 const UI = preload("res://scripts/ui.gd")
 const STEPS := [
-	{"say": "Welcome to Pulse, miner! I'm Old Garrick, the foreman. Tap MINE at the bottom to head underground.", "short": "Tap MINE", "wait": "open_mine", "where": ["", "town"]},
+	{"say": "Welcome to fiftyfiveXtwo, miner! I'm Old Garrick, the foreman. Tap MINE at the bottom to head underground.", "short": "Tap MINE", "wait": "open_mine", "where": ["", "town"]},
 	{"say": "Pick a vein, then hit STRIKE when the marker is in the gold. Land 3 good strikes.", "short": "Land 3 good strikes", "wait": "strike", "count": 3, "where": ["mine"]},
-	{"say": "Nice swings! While you mine, your phone helps run the Pulse network - that is what pays you PLS every 10 minutes. Tap TOWN, then tap the big crystal to see the network.", "short": "TOWN, then the big crystal", "wait": "open_network", "where": ["mine", "", "town"]},
-	{"say": "Every glowing dot is a phone like yours. Now visit the FORGE - your first pickaxe only costs a little ore and a few PLS.", "short": "Visit the FORGE", "wait": "open_forge", "where": ["network", "", "town"]},
+	{"say": "Nice swings! While you mine, your phone helps run the fiftyfiveXtwo network - that is what pays you Emblems every 10 minutes. Tap TOWN, then tap the big crystal to see the network.", "short": "TOWN, then the big crystal", "wait": "open_network", "where": ["mine", "", "town"]},
+	{"say": "Every glowing dot is a phone like yours. Now visit the FORGE - your first pickaxe only costs a little ore and a few Emblems.", "short": "Visit the FORGE", "wait": "open_forge", "where": ["network", "", "town"]},
 	{"say": "Gear helps you mine, never in a duel. Last stop: the ARENA. Play one free practice game.", "short": "Practice in the ARENA", "wait": "practice", "where": ["forge", "arena"]},
 	{"say": "You're ready. Mine deep, duel fair, and keep an eye out for glittering veins. Good luck down there!", "short": "You're ready!", "wait": "done", "where": []},
 ]

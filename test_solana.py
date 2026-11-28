@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Devnet PULSE test against a stand-in Solana RPC that decodes every transaction with solders
+"""Devnet Emblems test against a stand-in Solana RPC that decodes every transaction with solders
 (Solana's Rust library), checks its signatures, and applies System / Token-2022 / ATA rules.
 Proves: the server creates the mint once, mints ONLY node rewards to linked wallets, never twice,
 waits for a wallet before minting, and reuses the same mint after a restart."""
@@ -256,7 +256,7 @@ def t_wait_for_wallet():
     assert me['pending_pulse'] == 3 and me['confirmed_pulse'] == 0 and me['sol_wallet'] is None, me
     assert CH.minted_txs == 0
     assert CH.accounts.get(ST['mint'], {}).get('mint'), 'mint not created on first need'
-    return '3 PLS of node rewards waiting; nothing minted until a wallet is linked; mint created on chain'
+    return '3 Emblems of node rewards waiting; nothing minted until a wallet is linked; mint created on chain'
 
 def t_link_and_mint():
     bad = req('POST', '/solana/wallet', {'address': 'not-an-address'}, TOK)
@@ -267,7 +267,7 @@ def t_link_and_mint():
     assert me and me['confirmed_pulse'] == 3, me
     ata = str(Pubkey.find_program_address([bytes(Pubkey.from_string(WALLET)), bytes(Pubkey.from_string(TOKEN22)), bytes(Pubkey.from_string(ST['mint']))], Pubkey.from_string(ATA))[0])
     assert CH.accounts[ata]['amount'] == 3 * 10 ** 9 and CH.accounts[ST['mint']]['supply'] == 3 * 10 ** 9
-    return 'wallet linked -> 3 PULSE minted on chain to its token account (supply 3)'
+    return 'wallet linked -> 3 Emblems minted on chain to its token account (supply 3)'
 
 def t_only_nodes():
     before = CH.accounts[ST['mint']]['supply']
@@ -279,7 +279,7 @@ def t_only_nodes():
     assert me and CH.accounts[ST['mint']]['supply'] == 5 * 10 ** 9, (me, CH.accounts[ST['mint']])
     m = CH.accounts[ST['mint']]
     assert m['auth'] == str(AUTH.pubkey()) and m['freeze'] == 0 and m['decimals'] == 9
-    return 'supply only moves with node rewards: now 5 PULSE; no freeze authority; 9 decimals'
+    return 'supply only moves with node rewards: now 5 Emblems; no freeze authority; 9 decimals'
 
 def t_restart_same_mint():
     global proc
@@ -296,8 +296,8 @@ def t_restart_same_mint():
 try:
     check('devnet mode + mint address', t_mint_created)
     check('rewards wait for a wallet', t_wait_for_wallet)
-    check('link wallet -> PULSE minted', t_link_and_mint)
-    check('only node rewards mint PULSE', t_only_nodes)
+    check('link wallet -> Emblems minted', t_link_and_mint)
+    check('only node rewards mint Emblems', t_only_nodes)
     check('restart / wipe reuses the same mint', t_restart_same_mint)
 finally:
     proc.terminate()

@@ -3,7 +3,7 @@ extends VBoxContainer
 # A marker sweeps the strike bar. Tap STRIKE while it is inside the zone:
 # gold = perfect, bright teal = great, dark teal = good, outside = miss.
 # Each vein has health. Ore and XP come from every good hit; while you mine, your phone also
-# works as a network node, and node time is what earns new PLS (paid every 10 minutes).
+# works as a network node, and node time is what earns new Emblems (paid every 10 minutes).
 
 const UI = preload("res://scripts/ui.gd")
 
@@ -449,7 +449,7 @@ func _show_result(r: Dictionary) -> void:
 					M.log_msg("You earned %s mastery of the %s." % [medal.to_lower(), str(v["name"]).to_lower()], UI.GOLD)
 					_load_veins()
 	if r.get("cleared", false):
-		M.toast("VEIN CLEARED!  +%s PLS" % UI.n(r["pls"]) if int(r["pls"]) > 0 else "VEIN CLEARED!", UI.GOLD)
+		M.toast("VEIN CLEARED!  +%s EMBLEMS" % UI.n(r["pls"]) if int(r["pls"]) > 0 else "VEIN CLEARED!", UI.GOLD)
 		M.play("coin")
 		M.vibrate(80)
 		w.vein_cleared(tier)

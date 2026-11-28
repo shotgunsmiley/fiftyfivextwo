@@ -14,7 +14,7 @@ var recipes := {}
 func init(m) -> void:
 	M = m
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UI.add_title(self, "THE FORGE", "Ore + PLS = gear. Gear wears down as you mine - repair it here.")
+	UI.add_title(self, "THE FORGE", "Ore + Emblems = gear. Gear wears down as you mine - repair it here.")
 	list = UI.add_scroll(self)
 
 
@@ -67,7 +67,7 @@ func _render() -> void:
 		var needs: bool = g.get("needs_repair", rc > 0)
 		var cost_parts := []
 		if rc > 0:
-			cost_parts.append("%d PLS" % rc)
+			cost_parts.append("%d Emblems" % rc)
 		for k in rore.keys():
 			cost_parts.append("%s %s" % [UI.n(rore[k]), UI.ore_name(k).to_lower()])
 		var rep := UI.add_button(row, ("REPAIR (%s)" % " + ".join(PackedStringArray(cost_parts))) if needs else "LIKE NEW", "teal", 56, 20)
@@ -83,7 +83,7 @@ func _render() -> void:
 				parts.append("%s %s" % [UI.n(up_ore[k]), UI.ore_name(k)])
 			var ub := UI.add_button(row, "UPGRADE", "amber", 56, 20)
 			ub.pressed.connect(func(): _act("/upgrade", {"slot": slot}, "Upgraded!"))
-			UI.add_label(card, "Upgrade: %s PLS + %s" % [UI.n(up["pls"]), ", ".join(PackedStringArray(parts))], 16, UI.MUTED)
+			UI.add_label(card, "Upgrade: %s Emblems + %s" % [UI.n(up["pls"]), ", ".join(PackedStringArray(parts))], 16, UI.MUTED)
 	UI.add_label(list, "RECIPES", 22, UI.AMBER)
 	var ids := recipes.keys()
 	ids.sort_custom(func(a, b): return _tier_rank(recipes[a]["tier"]) * 10 + _slot_rank(recipes[a]["slot"]) < _tier_rank(recipes[b]["tier"]) * 10 + _slot_rank(recipes[b]["slot"]))

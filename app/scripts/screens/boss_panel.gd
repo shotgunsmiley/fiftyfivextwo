@@ -2,7 +2,7 @@ extends VBoxContainer
 # v5.5 WORLD BOSS - the fight panel (covers the bottom half; the monster stays in view above).
 # Everyone in the game fights the same monster and shares its health. Use the strike bar
 # like mining: gold = perfect, bright teal = great, dark teal = good. Each monster has a
-# trick (shown here as it happens). Loot is ore, xp, gems and badges - never PLS.
+# trick (shown here as it happens). Loot is ore, xp, gems and badges - never Emblems.
 
 const UI = preload("res://scripts/ui.gd")
 const MinePanel = preload("res://scripts/screens/mine_panel.gd")

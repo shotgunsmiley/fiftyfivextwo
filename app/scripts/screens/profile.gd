@@ -1,6 +1,6 @@
 extends VBoxContainer
 # PROFILE - your adventurer's look (option C: one hero, customisable), the
-# cosmetics shop (a PLS sink), stats, settings and log out.
+# cosmetics shop (an Emblem sink), stats, settings and log out.
 
 const UI = preload("res://scripts/ui.gd")
 const MD = preload("res://scripts/model_data.gd")
@@ -164,7 +164,7 @@ func _shop() -> void:
 		shop = r["items"]
 	if tab != "shop":
 		return
-	UI.add_label(body, "Cosmetics only - they never change how the game plays. PLS spent here is burned.", 18, UI.MUTED)
+	UI.add_label(body, "Cosmetics only - they never change how the game plays. Emblems spent here are burned.", 18, UI.MUTED)
 	var owned: Array = M.profile.get("cosmetics", [])
 	for item in shop:
 		var card := UI.add_card(body, "dark")
@@ -174,7 +174,7 @@ func _shop() -> void:
 		if owned.has(iid):
 			UI.add_label(row, "OWNED", 18, UI.GREEN)
 		else:
-			var b := UI.add_button(row, "%s PLS" % UI.n(item["price"]), "amber", 52, 20)
+			var b := UI.add_button(row, "%s Emblems" % UI.n(item["price"]), "amber", 52, 20)
 			b.custom_minimum_size = Vector2(150, 52)
 			b.size_flags_horizontal = Control.SIZE_SHRINK_END
 			b.disabled = float(M.profile.get("balance", 0)) < float(item["price"])
@@ -238,7 +238,7 @@ func _stats() -> void:
 	for g in ["quickdraw", "sequence", "sniper", "strikeoff", "tempo", "cartrun", "oresort", "stack"]:
 		UI.add_label(c, "%s: %s (%s), best %s" % [UI.game_name(g), str(ranks.get(g, "Bronze")), UI.n(elo.get(g, 1200)), UI.n(best.get(g))], 18, UI.MUTED)
 	var luck: Dictionary = p.get("luck", {})
-	UI.add_label(c, "Gambit Hall: %s bets, %s PLS wagered, %s paid out" % [UI.n(luck.get("bets", 0)), UI.n(luck.get("wagered", 0)), UI.n(luck.get("paid", 0))], 18, UI.MUTED)
+	UI.add_label(c, "Gambit Hall: %s bets, %s Emblems wagered, %s paid out" % [UI.n(luck.get("bets", 0)), UI.n(luck.get("wagered", 0)), UI.n(luck.get("paid", 0))], 18, UI.MUTED)
 	if p.get("flagged", false):
 		UI.add_label(c, "Your strikes are being capped at GOOD after an unusual run of perfect hits.", 18, UI.RED)
 	await _node_card()
@@ -254,8 +254,8 @@ func _node_card() -> void:
 		UI.add_label(c, str(r.get("message", "Node status unavailable.")), 18, UI.RED)
 		return
 	var when := "while you mine" if str(r["policy"]) == "while_mining" else ("whenever the app is open" if str(r["policy"]) == "always" else "(rewards paused)")
-	UI.add_label(c, "Your phone signs a heartbeat every %ss and earns %s. %s units = 1 PLS, paid every %s minutes." % [UI.n(r["interval"]), when, UI.n(r["units_per_pls"]), UI.n(r.get("payout_minutes", 10))], 17, UI.MUTED)
-	UI.add_label(c, "Today: %s / %s units    Total earned: %s PLS    Next payout in %s min" % [UI.n(r["units_today"]), UI.n(r["daily_cap"]), UI.n(r["total_earned"]), UI.n(int(r["next_settlement_in"]) / 60)], 18)
+	UI.add_label(c, "Your phone signs a heartbeat every %ss and earns %s. %s units = 1 Emblem, paid every %s minutes." % [UI.n(r["interval"]), when, UI.n(r["units_per_pls"]), UI.n(r.get("payout_minutes", 10))], 17, UI.MUTED)
+	UI.add_label(c, "Today: %s / %s units    Total earned: %s Emblems    Next payout in %s min" % [UI.n(r["units_today"]), UI.n(r["daily_cap"]), UI.n(r["total_earned"]), UI.n(int(r["next_settlement_in"]) / 60)], 18)
 	for n in r["nodes"]:
 		var here: bool = str(n["node_id"]) == M.node.node_id
 		var line := "%s%s  -  %s  -  %s units" % [str(n["label"]), "  (this phone)" if here else "", "ONLINE" if n["online"] else str(n["status"]).to_upper(), UI.n(n["units_total"])]
@@ -282,19 +282,19 @@ func _node_card() -> void:
 	if not rw.is_empty():
 		UI.add_label(c, "Recent node rewards", 18, UI.GOLD)
 		for x in rw.slice(0, 6):
-			UI.add_label(c, "+%s PLS for %s units" % [UI.n(x["pls"]), UI.n(x["units"])], 16, UI.MUTED)
+			UI.add_label(c, "+%s Emblems for %s units" % [UI.n(x["pls"]), UI.n(x["units"])], 16, UI.MUTED)
 	await _devnet_card()
 
 
-# PULSE on Solana devnet: a test token minted only by node rewards, sent to your own wallet.
+# Emblems on Solana devnet: a test token minted only by node rewards, sent to your own wallet.
 func _devnet_card() -> void:
 	var r: Dictionary = await M.api.get_json("/solana/mine")
 	if tab != "stats" or not r.get("ok", false) or not r.get("enabled", false):
 		return
 	var c := UI.add_card(body, "dark")
-	UI.add_label(c, "PULSE ON SOLANA DEVNET", 24, UI.GOLD)
-	UI.add_label(c, "A test token with no cash value. Each node reward is also minted as devnet PULSE to your own Solana wallet (Phantom or Solflare set to devnet). Your game PLS stays separate.", 16, UI.MUTED)
-	UI.add_label(c, "On chain: %s PULSE    Waiting: %s PULSE" % [UI.n(r["confirmed_pulse"]), UI.n(r["pending_pulse"])], 18)
+	UI.add_label(c, "Emblems ON SOLANA DEVNET", 24, UI.GOLD)
+	UI.add_label(c, "A test token with no cash value. Each node reward is also minted as devnet Emblems to your own Solana wallet (Phantom or Solflare set to devnet). Your game Emblems stay separate.", 16, UI.MUTED)
+	UI.add_label(c, "On chain: %s Emblems    Waiting: %s Emblems" % [UI.n(r["confirmed_pulse"]), UI.n(r["pending_pulse"])], 18)
 	var cur = r.get("sol_wallet")
 	var input := UI.add_input(c, "Paste your devnet wallet address")
 	input.text = "" if cur == null else str(cur)
@@ -313,7 +313,7 @@ func _devnet_card() -> void:
 		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var url := str(r["wallet_explorer"])
 		view.pressed.connect(func(): OS.shell_open(url))
-	UI.add_label(c, "PULSE mint: %s" % str(r["mint"]), 14, UI.MUTED)
+	UI.add_label(c, "Emblems mint: %s" % str(r["mint"]), 14, UI.MUTED)
 
 
 func _settings() -> void:
@@ -389,7 +389,7 @@ func _settings() -> void:
 			else:
 				M.error_toast(rr))
 	var c2 := UI.add_card(body, "dark")
-	UI.add_label(c2, "Pulse Network v%s. PLS is an in-game balance earned by mining and by your phone acting as a node while you mine. It cannot be bought, sold or cashed out." % str(ProjectSettings.get_setting("application/config/version", "1.0.0")), 16, UI.MUTED)
+	UI.add_label(c2, "fiftyfiveXtwo v%s. Emblems are an in-game balance earned by mining and by your phone acting as a node while you mine. It cannot be bought, sold or cashed out." % str(ProjectSettings.get_setting("application/config/version", "1.0.0")), 16, UI.MUTED)
 	var fb := UI.add_button(c2, "SEND FEEDBACK", "teal", 54, 20)
 	fb.pressed.connect(func(): OS.shell_open(FEEDBACK_URL))
 	UI.add_label(c2, "Found a bug or have an idea? Tell us in a short form.", 15, UI.MUTED)
