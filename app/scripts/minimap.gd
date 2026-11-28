@@ -85,7 +85,7 @@ func _draw() -> void:
 			draw_circle(q, 6.0, ORE.get(int(p["id"]), Color.WHITE))
 			draw_arc(q, 6.0, 0, TAU, 12, Color("#1a1612"), 2.0)
 			if int(p["id"]) == int(w.hidden_tier):
-				# the glittering vein: a pulsing gold ring
+				# the glittering vein: a glowing gold ring
 				draw_arc(q, 9.0 + 3.0 * sin(t * 6.0), 0, TAU, 16, Color("#ffd36b"), 2.5)
 	# townsfolk and pet
 	for npc in w.npcs:
@@ -93,7 +93,7 @@ func _draw() -> void:
 			var q := _to_map(npc["n"].position, hp, yaw, k)
 			if (q - c).length() < R - 3:
 				draw_circle(q, 3.0, Color("#f0e6a0"))
-	# v5.5: the monster (or its summoning circle) - a pulsing red mark, pinned to the rim when far away
+	# v5.5: the monster (or its summoning circle) - a glowing red mark, pinned to the rim when far away
 	if w.area == "town" and str(w.boss_state) in ["countdown", "live"]:
 		var bq := _to_map(w.BOSS_POS, hp, yaw, k)
 		if (bq - c).length() > R - 8:
