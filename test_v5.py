@@ -395,30 +395,10 @@ def t_seasons():
     assert 'season_top' in a['badges'] and a['gems']['voidstone'] >= 1
     return 'season rollover awards top-10 players a badge + voidstone'
 
-def t_wallet_link():
-    u = reg()
-    out = S.h_wallet_link_start(u, {'_base': 'https://fiftyfivextwo.example'})
-    assert out['phantom'].startswith('https://phantom.app/ul/browse/') and out['solflare'].startswith('https://solflare.com/ul/v1/browse/')
-    seed, pub = S.ed25519_keypair()
-    msg = S.link_message(out['code']).encode()
-    sig = S.ed25519_sign(seed, msg)
-    pk58, sig58 = S.b58encode(pub), S.b58encode(sig)
-    bad = bytearray(sig)
-    bad[5] ^= 1
-    raises('bad_signature', lambda: S.h_wallet_link_finish({'code': out['code'], 'pubkey': pk58, 'sig': S.b58encode(bytes(bad))}, ''))
-    r = S.h_wallet_link_finish({'code': out['code'], 'pubkey': pk58, 'sig': sig58}, '')
-    assert r['ok'] and u['sol_wallet'] == pk58
-    try:
-        from solders.keypair import Keypair
-        kp = Keypair()
-        out2 = S.h_wallet_link_start(u, {'_base': 'x'})
-        s2 = kp.sign_message(S.link_message(out2['code']).encode())
-        S.h_wallet_link_finish({'code': out2['code'], 'pubkey': str(kp.pubkey()), 'sig': str(s2)}, '')
-        extra = '; a real Solana keypair (solders) also verifies'
-    except ImportError:
-        extra = ''
-    raises('code_expired', lambda: S.h_wallet_link_finish({'code': out['code'], 'pubkey': pk58, 'sig': sig58}, ''))
-    return 'signed message links the wallet; tampered signature refused; codes are single-use' + extra
+def t_no_wallet():
+    for table in (S.GET_PUBLIC, S.GET_AUTH, S.POST_PUBLIC, S.POST_AUTH):
+        assert not any('wallet' in p or 'solana' in p for p in table), table
+    return 'no wallet or Solana routes: Emblems are a for-fun game currency only'
 
 def t_network_stats():
     s = S.network_stats()
@@ -456,7 +436,7 @@ for name, fn in [('version', t_version), ('v4 save migration', t_migration), ('s
                  ('best-of-3 series', t_series), ('rematch, replays, spectating', t_rematch), ('cave expeditions', t_expedition),
                  ('fishing', t_fishing), ('home cabin', t_cabin), ('auction house', t_market), ('gear rental', t_rental),
                  ('anti-cheat v2', t_anticheat), ('crew territory', t_territory), ('season rewards', t_seasons),
-                 ('one-tap wallet link', t_wallet_link), ('network stats', t_network_stats), ('share cards', t_share),
+                 ('no wallet or blockchain routes', t_no_wallet), ('network stats', t_network_stats), ('share cards', t_share),
                  ('friend presence', t_presence), ('ledger + mint rule', t_ledger_final)]:
     check(name, fn)
 
@@ -494,10 +474,8 @@ def http_pass():
         tok = r['token']
         st, n = call('/network/stats')
         assert st == 200 and 'nodes_online' in n
-        st, w = call('/wallet/link/start', {}, tok)
-        assert w['url'].startswith(base + '/wallet/connect?code='), w
-        st, page = call('/wallet/connect?code=' + w['code'])
-        assert st == 200 and 'signMessage' in page
+        st, page = call('/wallet/connect?code=X')
+        assert st == 404, st
         st, c = call('/share/create', {'kind': 'profile'}, tok)
         st, card = call(c['path'])
         assert st == 200 and 'webby' in card
@@ -507,7 +485,7 @@ def http_pass():
             assert st == 200 and r.get('ok'), (path, r)
         st, r = call('/fish/cast', {}, tok)
         assert r['ok']
-        return 'health, stats, wallet page, share card and 13 new GET pages answer over real HTTP'
+        return 'health, stats, no wallet page, share card and 13 new GET pages answer over real HTTP'
     finally:
         p.terminate()
         err = p.stderr.read().decode()

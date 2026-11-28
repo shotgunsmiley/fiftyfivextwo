@@ -106,8 +106,21 @@ def t_ore(x, y, r):
         v *= 1.25
     return v
 
+def t_sand(x, y, r):
+    # v1.1 desert: fine grain with soft wind ripples
+    ripple = 0.05 * math.sin((y + 3.0 * fbm(73, x, y)) * 0.9)
+    grain = (vnoise(79, 32, x, y) - 0.5) * 0.16
+    return 0.98 + ripple + grain + (0.08 if vnoise(83, 32, x, y) > 0.86 else 0.0)
+
+def t_blocks(x, y, r):
+    # v1.1 sandstone: big cut blocks in offset courses
+    row = y // 8
+    off = (row % 2) * 8
+    edge = (y % 8) == 7 or ((x + off) % 16) == 0
+    return (0.74 if edge else 0.97 + (fbm(89 + row, x, y) - 0.5) * 0.18) * (1.04 if (y % 8) == 0 else 1.0)
+
 TILES = [t_plain, t_cloth, t_wood, t_stone, t_cobble, t_foliage, t_dirt, t_roof, t_metal, t_plaster, t_leather, t_hair,
-         t_straw, t_ore, t_plain, t_plain]
+         t_straw, t_ore, t_sand, t_blocks]
 
 atlas = Image.new('RGB', (T * 4, T * 4))
 for i, fn in enumerate(TILES):

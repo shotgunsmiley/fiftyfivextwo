@@ -389,7 +389,38 @@ def t_bad_inputs():
     return 'bad bets, risks, picks, guesses, ores and empty wallets refused'
 
 
-for name, fn in [('new skill games', t_skill_games), ('cheats refused', t_cheats_refused), ('duels, cups, thrones', t_duel_cup_throne),
+
+def t_flower_games():
+    out = {}
+    out['hotcold'] = rtp(lambda u, b: P['/luck/hotcold'](u, {'bet': b, 'pick': 'hot' if rng.random() < 0.5 else 'cold'}), 40000)[0]
+    out['fpoker'] = rtp(lambda u, b: P['/luck/fpoker'](u, {'bet': b}), 40000)[0]
+    # exact maths from the published tables
+    ev_hc = S.HC_WIN_P * S.HC_MULT
+    ev_fp = S.FP_WIN_P * S.FP_MULT + S.FP_TIE_P
+    assert abs(ev_hc - 0.97) < 1e-3 and abs(ev_fp - 0.97) < 1e-3, (ev_hc, ev_fp)
+    assert abs(sum(S.FP_PROBS) - 1.0) < 1e-9
+    assert S.fp_rank(['red'] * 5) == 6 and S.fp_rank(['red', 'red', 'red', 'blue', 'blue']) == 4
+    assert S.fp_rank(['red', 'red', 'blue', 'blue', 'pastel']) == 2 and S.fp_rank(FP5) == 0
+    # a played hand is re-derived from the revealed seed
+    u = reg(1000)
+    r = P['/luck/fpoker'](u, {'bet': 5})
+    seed = dict(u['fair'])
+    P['/luck/seed'](u, {})
+    vals = [S.verify_float(seed['server_seed'], seed['client_seed'], r['nonce'], i) for i in range(10)]
+    assert [S.FP_COLOURS[int(v * 7)] for v in vals[:5]] == r['mine'] and [S.FP_COLOURS[int(v * 7)] for v in vals[5:]] == r['house']
+    r = P['/luck/hotcold'](u, {'bet': 5, 'currency': 'ore', 'ore': 'coal', 'pick': 'cold'}) if u['ore']['coal'] >= 5 else None
+    raises('bad_pick', lambda: P['/luck/hotcold'](u, {'bet': 5, 'pick': 'warm'}))
+    info = G['/luck/flowers'](u, {})
+    assert info['hotcold']['multiplier'] == S.HC_MULT and info['fpoker']['multiplier'] == S.FP_MULT
+    bad = {k: round(v, 4) for k, v in out.items() if not 0.935 <= v <= 1.0}
+    assert not bad, bad
+    ledger_ok()
+    return 'Hot/Cold pays %.4fx, Flower Poker %.4fx (push %.1f%%); returns %s; hands re-derived from the seed' % (
+        S.HC_MULT, S.FP_MULT, S.FP_TIE_P * 100, ', '.join('%s %.3f' % kv for kv in out.items()))
+
+FP5 = ['red', 'orange', 'yellow', 'blue', 'purple']
+
+for name, fn in [('flower games', t_flower_games), ('new skill games', t_skill_games), ('cheats refused', t_cheats_refused), ('duels, cups, thrones', t_duel_cup_throne),
                  ('game of the day + stats', t_gotd_stats), ('luck returns', t_luck_rtp), ('exact luck maths', t_exact_math),
                  ('ore play', t_ore_mode), ('free spin + fairness', t_free_spin_and_fairness), ('bad inputs', t_bad_inputs)]:
     check(name, fn)

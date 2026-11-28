@@ -488,26 +488,6 @@ def a_rental_forge_bug():
     assert owner['gear']['pickaxe']['name'] == 'Iron Pickaxe'
     return 'forging over rented gear (which used to destroy the owner\'s item) is refused; the owner gets it back'
 
-def a_wallet_guessing():
-    u = reg()
-    out = S.h_wallet_link_start(u, {'_base': 'https://x'})
-    assert len(out['code']) == 16
-    attacker_ip = '203.0.113.200'
-    for i in range(10):
-        try:
-            S.h_wallet_link_finish({'code': '%016X' % rng.getrandbits(64), 'pubkey': '1' * 32, 'sig': '1' * 64}, attacker_ip)
-        except E as e:
-            assert e.code in ('code_expired', 'bad_signature'), e.code
-    raises('slow_down', lambda: S.h_wallet_link_finish({'code': out['code'], 'pubkey': '1' * 32, 'sig': '1' * 64}, attacker_ip))
-    for i in range(5):
-        try:
-            S.h_wallet_link_finish({'code': out['code'], 'pubkey': '1' * 32, 'sig': '1' * 64}, '203.0.113.%d' % (i + 1))
-        except E:
-            pass
-    assert out['code'] not in S.DB['wallet_links']
-    return ('link codes are now 64-bit; guessing is throttled per address and a code dies after 5 bad signatures '
-            '(stops someone pointing your Emblem rewards at their wallet)')
-
 def a_share_spam():
     u = reg()
     S.h_share_create(u, {'kind': 'profile'})
@@ -556,7 +536,7 @@ for name, fn in [
         ('24/7 ore farming', a_long_session_taper), ('Forged Rune Sequence score', a_sequence_forge), ('Forged reaction times', a_reaction_forge),
         ('Brand-new account trading/staking', a_new_account_cooldown), ('Staking with no history', a_practice_before_stake),
         ('Alt accounts passing Emblems', a_collusion), ('Rented gear destroyed by forging', a_rental_forge_bug),
-        ('Wallet-link code guessing', a_wallet_guessing), ('Share-card spam', a_share_spam), ('Challenge spam', a_invite_spam),
+        ('Share-card spam', a_share_spam), ('Challenge spam', a_invite_spam),
         ('Luck seed reveal mid-game', a_cavein_seed), ('Public page hammering', a_public_cache)]:
     check(name, fn)
 
