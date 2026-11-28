@@ -7,8 +7,8 @@ signal logged_in(token: String, profile: Dictionary)
 const UI = preload("res://scripts/ui.gd")
 const ApiScript = preload("res://scripts/api.gd")
 
-const TERMS_URL := "https://shotgunsmiley.github.io/pulse/terms.html"
-const PRIVACY_URL := "https://shotgunsmiley.github.io/pulse/privacy.html"
+const TERMS_URL := "https://shotgunsmiley.github.io/fiftyfivextwo/terms.html"
+const PRIVACY_URL := "https://shotgunsmiley.github.io/fiftyfivextwo/privacy.html"
 const TERMS_VERSION := "2026-11-21"
 const MIN_AGE := 18
 const HINT := "New here? Pick a name and password, add your date of birth, tick the box, then tap CREATE."

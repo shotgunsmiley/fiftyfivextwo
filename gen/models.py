@@ -24,8 +24,8 @@ PALETTE = [
     ('#b8902e', False),  # 14 gold
     ('#4c4f52', False),  # 15 iron dark
     ('#85898c', False),  # 16 iron
-    ('#2A9D8F', True),   # 17 pulse teal (glow)
-    ('#7fe3d3', True),   # 18 pulse light (glow)
+    ('#2A9D8F', True),   # 17 glow teal (glow)
+    ('#7fe3d3', True),   # 18 glow light (glow)
     ('#6a3fa8', True),   # 19 void (glow)
     ('#b48cf0', True),   # 20 void light (glow)
     ('#ff8a2a', True),   # 21 fire (glow)

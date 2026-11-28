@@ -118,7 +118,7 @@ func _ready() -> void:
 	world.vein_tapped.connect(_on_vein_tapped)
 	world.examined.connect(func(t: String): log_msg(t, UI.TEAL_L))
 	world.photo_tapped.connect(end_photo_mode)
-	node.pulsed.connect(func(_c): world.network_pulse())
+	node.beat.connect(func(_c): world.network_flare())
 	audio = preload("res://scripts/audio.gd").new()
 	add_child(audio)
 	audio.setup(self)
@@ -995,8 +995,8 @@ func _update_boss_banner() -> void:
 				boss_heard["%d:10" % k] = true
 				play("horn", 1.25)
 			# the banner glows faster as it gets close
-			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * (2.0 + 8.0 * (1.0 - minf(1.0, left / 60.0))))
-			boss_banner.modulate = Color(1, 1, 1).lerp(Color(1.25, 1.1, 1.0), pulse)
+			var glow := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * (2.0 + 8.0 * (1.0 - minf(1.0, left / 60.0))))
+			boss_banner.modulate = Color(1, 1, 1).lerp(Color(1.25, 1.1, 1.0), glow)
 		"live":
 			var hp := float(boss.get("hp", 0))
 			var mx := maxf(1.0, float(boss.get("max_hp", 1)))

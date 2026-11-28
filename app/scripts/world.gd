@@ -3,7 +3,7 @@ extends Node3D
 # floors and the home cabin, plus the adventurer and a third-person camera.
 # Tap a building or vein to walk there; drag to look around.
 # v5: textured models, a real sky with day/night from the phone's clock, flickering
-# torches, a crystal that pulses with the network, weather, townsfolk, birds, pets,
+# torches, a crystal that glows with the network, weather, townsfolk, birds, pets,
 # and mining effects (chips, sparks, cracks, ore flying to your bag, screen shake).
 
 signal place_tapped(place: String)
@@ -90,7 +90,7 @@ var pick_nick := ""
 
 var flickers := []         # [{"l": OmniLight3D, "base": float, "kind": String, "seed": float}]
 var monument_light: OmniLight3D = null
-var pulse_boost := 0.0
+var flare_boost := 0.0
 var shake := 0.0
 var vein_nodes := {}       # tier -> MeshInstance3D
 var vein_cracks := {}      # tier -> [Node3D]
@@ -474,10 +474,10 @@ func _set_weather_visible(on: bool) -> void:
 		weather.emitting = on
 
 
-# ------------------------------------------------------------------ network pulse
+# ------------------------------------------------------------------ network flare
 # Called by the app every time this phone's heartbeat is accepted by the network.
-func network_pulse() -> void:
-	pulse_boost = 1.0
+func network_flare() -> void:
+	flare_boost = 1.0
 
 
 # ------------------------------------------------------------------ townsfolk + birds
@@ -818,7 +818,7 @@ func coin_shower() -> void:
 	p.position = hero.position + Vector3(0, 3.0, 0)
 	add_child(p)
 	p.emitting = true
-	pulse_boost = 1.0
+	flare_boost = 1.0
 	var tw := p.create_tween()
 	tw.tween_interval(2.2)
 	tw.tween_callback(p.queue_free)
@@ -1183,8 +1183,8 @@ func _process(delta: float) -> void:
 	if hero == null:
 		return
 	var t := Time.get_ticks_msec() / 1000.0
-	# torches flicker; crystals breathe and flare on each network pulse
-	pulse_boost = maxf(0.0, pulse_boost - delta * 0.8)
+	# torches flicker; crystals breathe and flare on each network flare
+	flare_boost = maxf(0.0, flare_boost - delta * 0.8)
 	for f in flickers:
 		var l: OmniLight3D = f["l"]
 		if not is_instance_valid(l):
@@ -1194,7 +1194,7 @@ func _process(delta: float) -> void:
 		if f["kind"] == "fire":
 			l.light_energy = base * (0.86 + 0.1 * sin(t * 9.0 + sd) + 0.06 * sin(t * 23.0 + sd * 2.0))
 		else:
-			l.light_energy = base * (0.85 + 0.15 * sin(t * 1.6 + sd)) + (pulse_boost * 2.5 if l == monument_light else pulse_boost * 0.6)
+			l.light_energy = base * (0.85 + 0.15 * sin(t * 1.6 + sd)) + (flare_boost * 2.5 if l == monument_light else flare_boost * 0.6)
 	sky_timer -= delta
 	if sky_timer <= 0.0:
 		sky_timer = 5.0

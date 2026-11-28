@@ -8,7 +8,7 @@ extends Node
 #      units turn into Emblem rewards every 10 minutes.
 
 signal status_changed(text: String, color: Color)
-signal pulsed(counted: bool)    # v5: every accepted heartbeat (the town crystal flares)
+signal beat(counted: bool)    # v5: every accepted heartbeat (the town crystal flares)
 
 const UI = preload("res://scripts/ui.gd")
 const KEY_PATH := "user://fiftyfivextwo_node_key.key"
@@ -217,7 +217,7 @@ func _beat() -> void:
 	if r.get("ok", false):
 		units_today = int(r.get("units_today", 0))
 		daily_cap = int(r.get("daily_cap", 0))
-		pulsed.emit(bool(r.get("counted", false)))
+		beat.emit(bool(r.get("counted", false)))
 		if r.get("counted", false):
 			_say("NODE ONLINE  +1 unit  -  %d / %d today" % [units_today, daily_cap], UI.TEAL_L)
 		else:

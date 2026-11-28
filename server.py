@@ -2322,7 +2322,7 @@ SOL_MINT_KEY = None
 try:
     SOL_KEY = sol_keypair_from_secret(os.environ.get('FIFTYFIVEXTWO_SOL_SECRET', ''))
     if SOL_KEY:
-        s, p = ed25519_keypair(hashlib.sha256(SOL_KEY['seed'] + b'pulse-devnet-mint-v1').digest())
+        s, p = ed25519_keypair(hashlib.sha256(SOL_KEY['seed'] + b'fiftyfivextwo-devnet-mint-v1').digest())
         SOL_MINT_KEY = {'seed': s, 'pub': p, 'address': b58encode(p)}
         SOL_STATE['enabled'] = True
 except Exception as e:
@@ -3806,7 +3806,7 @@ def share_page(sid):
             'h1{font-size:26px;margin:0 0 14px}ul{margin:0;padding-left:20px;color:#b4a58a}.gem{display:inline-block;width:16px;height:20px;margin-right:8px;'
             'background:linear-gradient(160deg,#9ff3e6,#3fd0bd 45%%,#157a6f);clip-path:polygon(50%% 0,100%% 35%%,80%% 100%%,20%% 100%%,0 35%%)}'
             'a{color:#e8a33a}p{margin-top:18px;font-size:15px}</style></head><body><div class="card"><div><span class="gem"></span><b>Emblems</b></div>'
-            '<h1>%s</h1><ul>%s</ul><p>Swing the pick. Power the network. <a href="https://shotgunsmiley.github.io/pulse/">Learn about fiftyfiveXtwo</a></p></div></body></html>'
+            '<h1>%s</h1><ul>%s</ul><p>Swing the pick. Power the network. <a href="https://shotgunsmiley.github.io/fiftyfivextwo/">Learn about fiftyfiveXtwo</a></p></div></body></html>'
             % (t, t, _h.escape(' / '.join(s['lines'])), t, rows))
 
 # ---------------------------------------------------------------------------
@@ -3920,7 +3920,7 @@ MIN_PRACTICE_TO_STAKE = int(os.environ.get('FIFTYFIVEXTWO_MIN_PRACTICE', '5'))
 LINK_DAYS = float(os.environ.get('FIFTYFIVEXTWO_LINK_DAYS', '14'))   # accounts seen on the same network within this many days are "linked"
 FISH_PER_DAY = 80
 EXPEDITIONS_PER_DAY = 12
-RESERVED_NAMES = ('pulse', 'fiftyfivextwo', 'emblem', 'emblems', 'admin', 'system', 'garrick', 'moderator', 'mod', 'staff', 'support', 'server')
+RESERVED_NAMES = ('fiftyfivextwo', 'emblem', 'emblems', 'admin', 'system', 'garrick', 'moderator', 'mod', 'staff', 'support', 'server')
 IP_SALT = os.environ.get('FIFTYFIVEXTWO_IP_SALT', 'fiftyfivextwo-ip-v1')
 MAX_CHALLENGES_PER_USER = 6
 MAX_SESSIONS_PER_USER = 10
@@ -4126,7 +4126,7 @@ def create_session(uid):
 _v5_h_register = h_register
 def h_register(b, ip):
     name = str(b.get('username', '')).strip().lower()
-    if name in RESERVED_NAMES or name.startswith('pulse_') or name.startswith('fiftyfivextwo') or name.startswith('admin'):
+    if name in RESERVED_NAMES or name.startswith('fiftyfivextwo') or name.startswith('admin'):
         raise ApiError('name_reserved', 'That name is reserved. Pick another.')
     key = (day_key(), ip_tag(ip))
     n = SEC['reg'].get(key, 0)

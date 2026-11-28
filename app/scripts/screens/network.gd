@@ -32,8 +32,8 @@ class WorldStrip extends Control:
 			var n := int(bands[k])
 			var x := (float(off) + 12.0) / 26.0 * w
 			var r := 4.0 + 10.0 * float(n) / float(mx)
-			var pulse := 0.6 + 0.4 * sin(t * 3.0 + off)
-			draw_circle(Vector2(x, h * 0.5), r * 2.2, Color(0.25, 0.82, 0.74, 0.12 * pulse))
+			var glow := 0.6 + 0.4 * sin(t * 3.0 + off)
+			draw_circle(Vector2(x, h * 0.5), r * 2.2, Color(0.25, 0.82, 0.74, 0.12 * glow))
 			draw_circle(Vector2(x, h * 0.5), r, Color(0.5, 0.95, 0.88, 0.85))
 			draw_string(ThemeDB.fallback_font, Vector2(x - 6, h - 6), str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9ccaa"))
 
