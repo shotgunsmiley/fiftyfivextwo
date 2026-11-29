@@ -50,7 +50,9 @@ func init(m) -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(shell)
 	UI.add_title(shell, "SAND DUEL", "Pure skill. Same challenge for both players. No gear bonuses.")
-	tabs = UI.add_tabs(shell, ["practice", "duels", "tournaments", "more"], ["PRACTICE", "DUELS", "CUPS", "MORE"], _set_tab)
+	tabs = UI.add_tabs(shell, ["practice", "duels", "tournaments", "flowers", "more"], ["PRACTICE", "DUELS", "CUPS", "FLOWERS", "MORE"], _set_tab)
+	for k in tabs.keys():
+		tabs[k].add_theme_font_size_override("font_size", 17)
 	body = UI.add_scroll(shell)
 	UI.set_tab(tabs, tab)
 
@@ -65,6 +67,12 @@ func on_open() -> void:
 
 func on_close() -> void:
 	open = false
+
+
+# While a skill game or a sword fight is on screen, the close button hides and Android back
+# is ignored, so a stray tap cannot walk you out of a staked duel.
+func blocks_close() -> bool:
+	return playing
 
 
 func prefill_challenge(username: String) -> void:
@@ -99,6 +107,13 @@ func _refresh() -> void:
 			_render_duels()
 	elif tab == "more":
 		await _render_more()
+	elif tab == "flowers":
+		UI.clear(body)
+		var c := UI.add_card(body, "dark")
+		UI.add_label(c, "FLOWER GARDEN", 24, UI.AMBER)
+		UI.add_label(c, "Hot/Cold and Flower Poker are played in the Flower Garden, the fenced green right next to the Ultimate Exchange. The flowers grow on the beds in front of you.", 17, UI.MUTED)
+		var gb := UI.add_button(c, "GO TO THE FLOWER GARDEN", "amber", 60, 22)
+		gb.pressed.connect(func(): M.go("garden"))
 	else:
 		var r2: Dictionary = await M.api.get_json("/tournaments")
 		if r2.get("ok", false) and tab == "tournaments" and not playing:

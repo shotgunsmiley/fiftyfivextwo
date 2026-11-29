@@ -15,6 +15,7 @@ const SCREENS := {
 	"arena": preload("res://scripts/screens/arena.gd"),
 	"hall": preload("res://scripts/screens/hall.gd"),
 	"exchange": preload("res://scripts/screens/exchange.gd"),
+	"garden": preload("res://scripts/screens/garden.gd"),
 	"tavern": preload("res://scripts/screens/tavern.gd"),
 	"board": preload("res://scripts/screens/board.gd"),
 	"profile": preload("res://scripts/screens/profile.gd"),
@@ -28,7 +29,9 @@ const SCREENS := {
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
-const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "exchange"]
+const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "garden"]
+# Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
+const AREA_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
 const TIER_PITCH := {1: 0.85, 2: 1.0, 3: 1.25, 4: 0.7}
 const BADGE_NAMES := {"founding": "Founding Miner", "first_vein": "First Crack", "veins_100": "Seasoned Miner",
 	"veins_1000": "Mountain Mover", "streak_10": "On Fire", "streak_25": "Inferno", "node_1h": "Node Online",
@@ -58,6 +61,8 @@ var nav_buttons := {}
 var profile := {}
 var screens := {}
 var current := ""
+var close_btn: Button          # the X in the corner of the open panel
+var exit_armed := 0.0          # seconds left in which a second back press quits
 var pending_place := ""
 var settings := {"sound": true, "vibrate": true, "server": ""}
 var players := {}
@@ -354,7 +359,13 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 	var b := Button.new()
 	b.flat = true
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(func(): play("click"); go(key))
+	b.pressed.connect(func():
+		play("click")
+		# tapping the lit button again closes what it opened
+		if current == key and key != "town":
+			back()
+		else:
+			go(key))
 	p.add_child(b)
 	return p
 
@@ -507,7 +518,16 @@ func open_panel(pname: String) -> void:
 		if pname in LOW_PANELS:
 			holder.anchor_top = 0.52
 		content.add_child(holder)
-		holder.add_child(screen)
+		# the screen fills a plain Control so the close button can sit over its top-right corner
+		var inner := Control.new()
+		inner.name = "Inner"
+		holder.add_child(inner)
+		inner.add_child(screen)
+		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# area panels (mine, lake, cabin...) are the whole UI of a place: TOWN or back leaves them
+		if not pname in AREA_PANELS:
+			close_btn = _make_close_button()
+			inner.add_child(close_btn)
 		content.move_child(toast_label, content.get_child_count() - 1)
 	current = pname
 	_place_world_overlay()
@@ -531,29 +551,75 @@ func close_panel() -> void:
 	_place_world_overlay()
 	if screen != null:
 		screen.on_close()
-		var holder = screen.get_parent()
-		if holder != null:
-			holder.remove_child(screen)
-			content.remove_child(holder)
-			holder.queue_free()
+		var inner = screen.get_parent()
+		if inner != null:
+			inner.remove_child(screen)
+			var holder = inner.get_parent()
+			if holder != null and holder.get_parent() == content:
+				content.remove_child(holder)
+				holder.queue_free()
+	close_btn = null
+
+
+func _make_close_button() -> Button:
+	var b := Button.new()
+	b.name = "Close"
+	b.text = "X"
+	b.tooltip_text = "Close"
+	b.custom_minimum_size = Vector2(64, 64)
+	b.add_theme_font_size_override("font_size", 28)
+	UI.style_button(b, "stone")
+	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = -64
+	b.offset_right = 0
+	b.offset_top = 0
+	b.offset_bottom = 64
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func():
+		play("click")
+		back())
+	return b
+
+
+func _panel_blocks_close() -> bool:
+	var screen = screens.get(current)
+	return screen != null and screen.has_method("blocks_close") and screen.blocks_close()
+
+
+# One "back" for everything: the X on a panel, tapping the lit menu button again, and the
+# Android back button all come here.
+func back() -> void:
+	if overlay != null:
+		return
+	if current != "" and _panel_blocks_close():
+		toast("Finish this round first.", UI.AMBER)
+		return
+	if current == "boss":
+		go("town")
+		return
+	if current != "" and not current in AREA_PANELS:
+		close_panel()
+		_mark_nav(world.area)
+		if world.area == "town":
+			audio.set_area("boss" if str(boss.get("state", "")) == "live" else "town")
+		return
+	if world.area in ["expedition", "lake"]:
+		go("mine")
+	elif world.area != "town":
+		go("town")
+	elif current != "":
+		close_panel()
+		_mark_nav("town")
+	elif exit_armed > 0.0:
+		get_tree().quit()
+	else:
+		exit_armed = 2.0
+		toast("Press back again to leave the game.", UI.CREAM)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if overlay != null:
-			return
-		if current == "boss":
-			go("town")
-			return
-		if current != "" and not current in LOW_PANELS:
-			close_panel()
-			_mark_nav(world.area)
-		elif world.area in ["expedition", "lake"]:
-			go("mine")
-		elif world.area != "town":
-			go("town")
-		else:
-			get_tree().quit()
+		back()
 
 
 # ---------------------------------------------------------------- feedback
@@ -804,6 +870,9 @@ func vibrate(ms: int) -> void:
 
 
 func _process(delta: float) -> void:
+	exit_armed = maxf(0.0, exit_armed - delta)
+	if close_btn != null and is_instance_valid(close_btn):
+		close_btn.visible = not _panel_blocks_close()
 	if api == null or api.token == "" or layout == null or not layout.visible:
 		return
 	_boss_tick(delta)

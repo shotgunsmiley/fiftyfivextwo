@@ -22,13 +22,14 @@ const WATER_SHADER = preload("res://shaders/water.gdshader")
 const CLOUDS = preload("res://textures/clouds.png")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Sand Duel", "hall": "Hall of Chance", "exchange": "Ultimate Exchange",
-	"tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal"}
+	"garden": "Flower Garden", "tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal"}
 # long-press "examine" lines
 const EXAMINE := {
 	"mine": "The way down to the Deep Veins. Warm air drifts up the shaft.",
 	"forge": "The smithy. Ore and a few Emblems become a pickaxe here.",
-	"arena": "Sand Duel. Hot sand, sandstone walls and a healer next door. Duels are fair here - gear stays outside.",
-	"exchange": "The Ultimate Exchange. Plant a seed, read the flowers: Hot/Cold and Flower Poker. A trading post is coming.",
+	"arena": "Sand Duel. Hot sand, sandstone walls and a healer next door. Skill duels, cups and the flower games.",
+	"exchange": "The Ultimate Exchange. The trading post: buy and sell ore, gems and fish with other players.",
+	"garden": "The Flower Garden. Plant a seed and read the flowers: Hot/Cold and Flower Poker.",
 	"heal": "The healing hall. The healer patches up duellists for free.",
 	"hall": "The Hall of Chance. Provably fair, still a gamble.",
 	"tavern": "Warm, loud, smells of stew. Miners swap news and challenges here.",
@@ -43,10 +44,10 @@ const EXAMINE := {
 	"ground": "Packed earth. Nothing interesting.",
 }
 
-const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall", "exchange": "town_exchange",
-	"tavern": "town_tavern", "board": "town_board", "market": "town_market", "network": "town_network"}
+const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall", "exchange": "exchange_trade",
+	"garden": "town_exchange", "tavern": "town_tavern", "board": "town_board", "market": "town_market", "network": "town_network"}
 const PLACE_MODELS := {"mine_entrance": "mine", "forge": "forge", "scoreboard": "arena", "duel_gate": "arena", "gambit_hall": "hall",
-	"exchange_hall": "exchange", "name_board": "exchange",
+	"exchange_hall": "exchange", "name_board": "exchange", "flower_green": "garden", "garden_sign": "garden",
 	"tavern": "tavern", "notice_board": "board", "stall0": "market", "stall1": "market", "monument": "network"}
 const VEIN_MODELS := {1: "vein_coal", 2: "vein_iron", 3: "vein_crystal", 4: "vein_void"}
 const ORE_COLORS := {1: Color("#2c2b2a"), 2: Color("#8a5536"), 3: Color("#3fd0bd"), 4: Color("#8a5cd0")}
@@ -271,8 +272,10 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		mi.scale = Vector3(s, s, s)
 		area_root.add_child(mi)
 		if town and PLACE_MODELS.has(item["m"]):
-			pickables.append({"pos": mi.position + Vector3(0, 1.5, 0), "kind": "place", "id": PLACE_MODELS[item["m"]]})
-		if town and item["m"] in ["name_board", "duel_gate"]:
+			# the garden beds are tappable but only the garden sign gets a minimap letter
+			pickables.append({"pos": mi.position + Vector3(0, 1.5, 0), "kind": "place", "id": PLACE_MODELS[item["m"]],
+				"nomap": item["m"] == "flower_green"})
+		if town and item["m"] in ["name_board", "duel_gate", "garden_sign"]:
 			_name_plate(mi, item["m"])
 		if item.has("vein"):
 			pickables.append({"pos": mi.position + Vector3(0, 1.0, 0), "kind": "vein", "id": int(item["vein"])})
@@ -404,7 +407,17 @@ func _name_plate(mi: Node3D, model: String) -> void:
 	l.modulate = Color("#f4d27a")
 	l.outline_modulate = Color("#1a120a")
 	l.double_sided = true
-	if model == "name_board":
+	if model == "garden_sign":
+		# one label per face, so the sign reads right from the Exchange and from inside the garden
+		l.text = "FLOWER GARDEN"
+		l.pixel_size = 0.0058
+		l.position = Vector3(0, 1.55, 0.08)
+		l.double_sided = false
+		var back := l.duplicate() as Label3D
+		back.position = Vector3(0, 1.55, -0.08)
+		back.rotation.y = PI
+		mi.add_child(back)
+	elif model == "name_board":
 		l.text = "ULTIMATE EXCHANGE"
 		l.pixel_size = 0.0062
 		l.position = Vector3(0, 2.3, 0.1)
@@ -2197,6 +2210,7 @@ func _spawn_district_folk() -> void:
 	# the flower host stands across the green from you; clerks behind two booths
 	_folk({"skin": 3, "hair_style": 1, "hair_color": 0, "shirt": 7, "pants": 3, "accent": 1, "face": 2},
 		ec + Vector3(0, 0, 14.6), ec + Vector3(0, 0, 9.6))
+	pickables.append({"pos": ec + Vector3(0, 1.5, 14.6), "kind": "place", "id": "garden", "nomap": true})
 	for i in [1, 6]:
 		var ang := TAU * (float(i) + 0.5) / 8.0
 		var at := ec + Vector3(0, 0, -3.0) + Vector3(cos(ang), 0, sin(ang)) * 2.55

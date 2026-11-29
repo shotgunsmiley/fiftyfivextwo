@@ -29,7 +29,8 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 | **Forge** | Make, repair and upgrade pickaxes, gauntlets and visors. Gear only helps mining, never duels. |
 | **Sand Duel** (was the Arena) | A desert duel ground west of the square: three walled sand pits, a healing hall, an altar and a scoreboard. Skill games (Quickdraw, Rune Sequence, Vein Sniper, Strike-Off): practice, staked duels, best-of-3, weekly cups, King of the Hill, bounties, ghost races. |
 | **Gambit Hall** | House-banked luck games played with Emblems or ore only: Crystal Flip, Ore Dice, Cave-In, High-Low, Cart Drop, Three Chests, Lucky Wheel. Provably fair. |
-| **Ultimate Exchange** | A stone pavilion east of the square with a planting green out front. Hot/Cold and Flower Poker, house-banked and provably fair, for Emblems or ore. The flowers grow on the green in 3D. A trading post comes in a later update. |
+| **Ultimate Exchange** | A stone pavilion east of the square, opened from TRADE. Since 1.3 it is the trading post: buy and sell ore, gems and fish with other players for Emblems (BUY, SELL, MY OFFERS). Hot/Cold and Flower Poker moved next door to the **Flower Garden**. |
+| **Flower Garden** | The fenced planting green right next to the Exchange (1.3). Hot/Cold and Flower Poker, house-banked and provably fair, for Emblems or ore. The flowers grow on the beds in 3D. Sand Duel's FLOWERS tab walks you there. |
 | **Tavern** | Chat: lobby, crew and friends. |
 | **Board** | Quests, leaderboards and the economy page. |
 | **More** | Cave expeditions, lake fishing, home cabin, pets, auction house, gear rental. |
@@ -124,6 +125,7 @@ Last full run (2026-11-28, 1.1.0): every suite passes. `test_games.py` checks pa
 
 ## Version history
 
+- **1.3.0**: TRADE opens the Ultimate Exchange as a player trading post. Hot/Cold and Flower Poker move to the new fenced Flower Garden next to the Exchange (Sand Duel's FLOWERS tab walks you there). Every menu panel gets an X to close it, tapping the lit menu button closes it, and the Android back button closes panels instead of quitting (press twice in town to leave).
 - **1.1.0**: Bigger town. Sand Duel replaces the Arena, the new Ultimate Exchange has Hot/Cold and Flower Poker, brighter classic look (tiled fields, fences, cottages, sand and sandstone textures), healer, sparring duellists and a flower host. Solana devnet token and wallet linking removed. New signing key: uninstall 1.0.0 first.
 - **1.0.0**: First full release. Age and Terms sign-up, feedback button, UI fixes, safer saves, Terms and Privacy pages, cash-out safety layer (off), new signing key.
 - **5.5 / 5.5.1**: Monsters in the town square, 8 new games, moonlit nights and a brightness setting.
