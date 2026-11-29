@@ -25,11 +25,31 @@ const SCREENS := {
 	"market": preload("res://scripts/screens/market.gd"),
 	"network": preload("res://scripts/screens/network.gd"),
 	"boss": preload("res://scripts/screens/boss_panel.gd"),
+	"wardrobe": preload("res://scripts/screens/wardrobe.gd"),
+	"tailor": preload("res://scripts/screens/tailor.gd"),
+	"menu": preload("res://scripts/screens/menu_grid.gd"),
+	"layout": preload("res://scripts/screens/layout.gd"),
 }
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
-const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "garden"]
+# 1.3 menu layout. Menus open as sheets from the bottom: short (bottom half, the world stays in view)
+# or tall (up to the top bar). These always open short: the areas, and screens that show your adventurer.
+const FIXED_SHORT := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor", "menu"]
+# these can be either; the player picks in LAYOUT or by dragging the sheet's handle
+const SHEET_PANELS := ["forge", "exchange", "market", "arena", "hall", "tavern", "board", "profile", "network", "layout"]
+const SHORT_DEFAULT := ["forge", "exchange", "market"]
+const SHEET_NAMES := {"forge": "Forge", "exchange": "Trade post", "market": "Market", "arena": "Sand Duel", "hall": "Gambit Hall",
+	"tavern": "Tavern", "board": "Notice Board", "profile": "Profile (ME)", "network": "Emblem Crystal", "layout": "Layout"}
+const SHORT_TOP := 0.52
+# everything the bottom bar or the MENU grid can take you to: key -> [icon, label]
+const DEST := {"town": ["house", "TOWN"], "mine": ["pickaxe", "MINE"], "forge": ["anvil", "FORGE"], "arena": ["swords", "DUEL"],
+	"hall": ["dice", "HALL"], "exchange": ["coin", "TRADE"], "tavern": ["bubble", "TAVERN"], "board": ["scroll", "BOARD"],
+	"garden": ["flower", "GARDEN"], "market": ["stall", "MARKET"], "tailor": ["scissors", "TAILOR"], "wardrobe": ["hanger", "WARDROBE"],
+	"network": ["emblem_crystal", "CRYSTAL"], "cabin": ["house", "HOME"], "settings": ["gear", "SETTINGS"], "layout": ["layout", "LAYOUT"]}
+const DEST_ORDER := ["town", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
+	"network", "cabin", "settings", "layout"]
+const BAR_DEFAULT := ["town", "mine", "exchange", "tavern"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
 const AREA_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
 const TIER_PITCH := {1: 0.85, 2: 1.0, 3: 1.25, 4: 0.7}
@@ -41,8 +61,6 @@ const BADGE_NAMES := {"founding": "Founding Miner", "first_vein": "First Crack",
 	"slay_drake": "Drake Slayer", "monster_hunter": "Monster Hunter", "boss_mvp": "Champion of the Square", "final_blow": "Final Blow"}
 const SOUNDS := ["clink", "thud", "coin", "rare", "levelup", "rune0", "rune1", "rune2", "rune3", "buzz", "go",
 	"anvil", "click", "flip", "roll", "boom", "win", "lose", "payday", "chime", "horn", "roar", "mhit", "victory", "escape"]
-const NAV := [["town", "house", "TOWN"], ["mine", "pickaxe", "MINE"], ["forge", "anvil", "FORGE"],
-	["arena", "swords", "DUEL"], ["hall", "dice", "HALL"], ["exchange", "coin", "TRADE"], ["tavern", "bubble", "TAVERN"], ["board", "scroll", "BOARD"]]
 const SETTINGS_PATH := "user://fiftyfivextwo_settings.json"
 const SESSION_PATH := "user://fiftyfivextwo_session.json"
 
@@ -62,6 +80,10 @@ var profile := {}
 var screens := {}
 var current := ""
 var close_btn: Button          # the X in the corner of the open panel
+var nav_row: HBoxContainer
+var counters_row: HBoxContainer
+var counters_btn: Button
+var counters_open := false
 var exit_armed := 0.0          # seconds left in which a second back press quits
 var pending_place := ""
 var settings := {"sound": true, "vibrate": true, "server": ""}
@@ -114,6 +136,8 @@ func _ready() -> void:
 	if str(settings.get("server", "")) != "":
 		api.base_url = str(settings["server"])
 	api.session_expired.connect(_on_session_expired)
+	preload("res://scripts/cosmetics.gd").api = api
+	api.notice.connect(_on_notice)
 	node = NodeScript.new()
 	node.setup(self)
 	add_child(node)
@@ -122,6 +146,7 @@ func _ready() -> void:
 	apply_camera_settings()
 	add_child(world)
 	world.place_tapped.connect(go)
+	world.tapped_away.connect(back)
 	world.vein_tapped.connect(_on_vein_tapped)
 	world.examined.connect(func(t: String): log_msg(t, UI.TEAL_L))
 	world.photo_tapped.connect(end_photo_mode)
@@ -268,6 +293,7 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 		_handle_me(me)
 	else:
 		_fetch_me_extras()
+	_fetch_tailor()
 	if not prof.get("tutorial", true) and tutorial == null:
 		tutorial = TutorialScript.new()
 		tutorial.setup(self)
@@ -295,23 +321,34 @@ func _build_hud() -> void:
 	top_bar = PanelContainer.new()
 	top_bar.add_theme_stylebox_override("panel", UI.box(Color("#2b2724"), UI.AMBER, 4, 4))
 	layout.add_child(top_bar)
+	# 1.3: one slim row. The ore counters fold into the ORE button unless LAYOUT says always show them.
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 4)
 	top_bar.add_child(tv)
 	var r1 := UI.add_row(tv, 8)
-	UI.add_icon(r1, "coin", 40)
-	hud["emblems"] = UI.add_label(r1, "0 Emblems", 30, UI.GOLD)
-	hud["level"] = UI.add_label(r1, "", 18, UI.TEAL_L)
+	UI.add_icon(r1, "coin", 32)
+	hud["emblems"] = UI.add_label(r1, "0 Emblems", 24, UI.GOLD)
+	hud["emblems"].size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	hud["emblems"].autowrap_mode = TextServer.AUTOWRAP_OFF
+	counters_btn = UI.add_button(r1, "ORE +", "stone", 44, 17)
+	counters_btn.custom_minimum_size = Vector2(88, 44)
+	counters_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	counters_btn.pressed.connect(func():
+		play("click")
+		counters_open = not counters_open
+		_apply_counters())
+	hud["level"] = UI.add_label(r1, "", 17, UI.TEAL_L)
 	hud["level"].horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var me := UI.add_button(r1, "ME", "teal", 52, 20)
-	me.custom_minimum_size = Vector2(92, 52)
+	var me := UI.add_button(r1, "ME", "teal", 55, 20)
+	me.custom_minimum_size = Vector2(84, 44)
 	me.size_flags_horizontal = Control.SIZE_SHRINK_END
 	me.pressed.connect(func(): open_panel("profile"))
-	var r2 := UI.add_row(tv, 6)
+	counters_row = UI.add_row(tv, 6)
 	for k in ["coal", "iron", "crystal", "void"]:
-		UI.add_icon(r2, UI.ORE_ICONS[k], 28)
-		hud["ore_" + k] = UI.add_label(r2, "0", 22)
-	hud["xp"] = UI.add_bar(tv, 0.0, UI.TEAL, 10)
+		UI.add_icon(counters_row, UI.ORE_ICONS[k], 28)
+		hud["ore_" + k] = UI.add_label(counters_row, "0", 22)
+	hud["xp"] = UI.add_bar(tv, 0.0, UI.TEAL, 6)
+	_apply_counters()
 	_build_boss_banner()
 	content = Control.new()
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -334,18 +371,119 @@ func _build_hud() -> void:
 	nav_bar = PanelContainer.new()
 	nav_bar.add_theme_stylebox_override("panel", UI.box(Color("#1f2328"), UI.OUTLINE, 4))
 	layout.add_child(nav_bar)
-	var nr := HBoxContainer.new()
-	nr.add_theme_constant_override("separation", 4)
-	nav_bar.add_child(nr)
-	for item in NAV:
-		nav_buttons[item[0]] = _nav_item(nr, item[0], item[1], item[2])
+	nav_row = HBoxContainer.new()
+	nav_row.add_theme_constant_override("separation", 4)
+	nav_bar.add_child(nav_row)
+	_build_nav()
 	UI.add_space(layout, 6)
+
+
+# ---------------------------------------------------------------- 1.3 layout: bar, MENU, sheets
+func bar_keys() -> Array:
+	var b = settings.get("bar", [])
+	if typeof(b) != TYPE_ARRAY or b.size() != 4:
+		return BAR_DEFAULT.duplicate()
+	var out := []
+	for k in b:
+		if not DEST.has(str(k)) or str(k) in out:
+			return BAR_DEFAULT.duplicate()
+		out.append(str(k))
+	return out
+
+
+func _build_nav() -> void:
+	UI.clear(nav_row)
+	nav_buttons.clear()
+	forge_badge = null
+	var keys := bar_keys()
+	if str(settings.get("menu_side", "right")) == "left":
+		keys.push_front("menu")
+	else:
+		keys.append("menu")
+	for k in keys:
+		var d: Array = DEST.get(k, ["menu", "MENU"])
+		nav_buttons[k] = _nav_item(nav_row, k, d[0], d[1])
+	_mark_nav(current if current != "" else str(world.area))
+
+
+# Called by the LAYOUT screen after any change.
+func apply_layout() -> void:
+	save_settings()
+	if nav_row == null:
+		return
+	_build_nav()
+	_apply_counters()
+	update_hud()
+	if close_btn != null and is_instance_valid(close_btn):
+		_place_close_button(close_btn)
+
+
+func _apply_counters() -> void:
+	if counters_row == null:
+		return
+	var always := str(settings.get("counters", "fold")) == "always"
+	counters_row.visible = always or counters_open
+	counters_btn.visible = not always
+	counters_btn.text = "ORE -" if counters_open else "ORE +"
+
+
+func is_short(pname: String) -> bool:
+	if pname in FIXED_SHORT:
+		return true
+	if pname in SHEET_PANELS:
+		var sh = settings.get("sheet", {})
+		var d := "short" if pname in SHORT_DEFAULT else "tall"
+		return str(sh.get(pname, d) if typeof(sh) == TYPE_DICTIONARY else d) == "short"
+	return false
+
+
+func set_sheet(pname: String, short: bool) -> void:
+	if not pname in SHEET_PANELS:
+		return
+	var sh = settings.get("sheet", {})
+	if typeof(sh) != TYPE_DICTIONARY:
+		sh = {}
+	sh[pname] = "short" if short else "tall"
+	settings["sheet"] = sh
+	save_settings()
+	if current == pname:
+		var screen = screens.get(pname)
+		if screen != null and screen.get_parent() != null and screen.get_parent().get_parent() is Control:
+			screen.get_parent().get_parent().anchor_top = SHORT_TOP if short else 0.0
+		_after_sheet_change()
+
+
+func _after_sheet_change() -> void:
+	_place_world_overlay()
+	world.low_frame = current != "" and is_short(current)
+	world.tap_closes = current != "" and is_short(current) and not current in AREA_PANELS
+
+
+# Where a bar button or MENU tile takes you.
+func nav_to(key: String) -> void:
+	match key:
+		"menu":
+			if current == "menu":
+				back()
+			else:
+				open_panel("menu")
+		"wardrobe", "layout":
+			open_panel(key)
+		"settings":
+			if not screens.has("profile"):
+				var s = SCREENS["profile"].new()
+				s.init(self)
+				screens["profile"] = s
+			screens["profile"].tab = "settings"
+			open_panel("profile")
+		_:
+			go(key)
 
 
 func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.custom_minimum_size = Vector2(0, 92)
+	p.custom_minimum_size = Vector2(0, 84)
 	p.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.OUTLINE, 3))
 	parent.add_child(p)
 	var v := VBoxContainer.new()
@@ -354,7 +492,7 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 	p.add_child(v)
 	var ic := UI.add_icon(v, icon_name, 40)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := UI.add_label(v, label, 13, UI.WHITE, true)
+	var l := UI.add_label(v, label, 16, UI.WHITE, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b := Button.new()
 	b.flat = true
@@ -362,10 +500,10 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 	b.pressed.connect(func():
 		play("click")
 		# tapping the lit button again closes what it opened
-		if current == key and key != "town":
+		if (current == key or (key == "settings" and current == "profile")) and key != "town":
 			back()
 		else:
-			go(key))
+			nav_to(key))
 	p.add_child(b)
 	return p
 
@@ -380,6 +518,7 @@ func update_hud() -> void:
 	if hud.is_empty():
 		return
 	hud["emblems"].text = "%s Emblems" % UI.n(profile.get("balance", 0))
+	_apply_counters()
 	var ore: Dictionary = profile.get("ore", {})
 	for k in ["coal", "iron", "crystal", "void"]:
 		hud["ore_" + k].text = UI.n(ore.get(k, 0))
@@ -405,7 +544,7 @@ func update_hud() -> void:
 		var g: Dictionary = gear[slot]
 		if float(g.get("dur", 1)) < 0.2 * float(g.get("max_dur", 1)):
 			worn = true
-	if forge_badge == null and nav_buttons.has("forge"):
+	if forge_badge == null and not nav_buttons.is_empty():
 		forge_badge = Label.new()
 		forge_badge.text = "!"
 		forge_badge.add_theme_font_size_override("font_size", 30)
@@ -415,7 +554,7 @@ func update_hud() -> void:
 		forge_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		forge_badge.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		forge_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nav_buttons["forge"].add_child(forge_badge)
+		nav_buttons.get("forge", nav_buttons.get("menu")).add_child(forge_badge)
 	if forge_badge:
 		forge_badge.visible = worn
 	var pk := str(profile.get("pet", ""))
@@ -441,6 +580,27 @@ func apply(r: Dictionary) -> void:
 	if r.has("gear"):
 		profile["gear"] = r["gear"]
 	update_hud()
+
+
+# v1.3 wardrobe news that can come back from any action (a satchel while mining, a commitment cape)
+func _on_notice(r: Dictionary) -> void:
+	if r.has("satchel"):
+		profile["satchels"] = int(r["satchel"])
+		toast("A Lost Satchel! Open it in ME > WARDROBE.", UI.GOLD)
+		log_msg("You found a Lost Satchel in the rubble.", UI.GOLD)
+		play("rare")
+	if r.has("commit_up"):
+		var cu: Dictionary = r["commit_up"]
+		toast("You earned the %s!" % str(cu.get("name", "Commitment Cape")), UI.GOLD)
+		log_msg("New commitment cape: %s. Wear it from the Wardrobe." % str(cu.get("name", "")), UI.GOLD)
+		play("levelup")
+
+
+# 1.3: dress the Tailor's mannequins in today's sets
+func _fetch_tailor() -> void:
+	var r: Dictionary = await api.get_json("/tailor")
+	if r.get("ok", false):
+		world.dress_mannequins(r.get("mannequins", []))
 
 
 func refresh_profile() -> void:
@@ -515,8 +675,13 @@ func open_panel(pname: String) -> void:
 		holder.offset_bottom = -8
 		holder.grow_vertical = Control.GROW_DIRECTION_END
 		holder.clip_contents = true
-		if pname in LOW_PANELS:
-			holder.anchor_top = 0.52
+		if is_short(pname):
+			holder.anchor_top = SHORT_TOP
+		var sheet := not pname in AREA_PANELS
+		if sheet:
+			# room for the grab handle and the X above the screen's own title
+			var sb: StyleBox = holder.get_theme_stylebox("panel")
+			sb.content_margin_top = 48
 		content.add_child(holder)
 		# the screen fills a plain Control so the close button can sit over its top-right corner
 		var inner := Control.new()
@@ -525,17 +690,17 @@ func open_panel(pname: String) -> void:
 		inner.add_child(screen)
 		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		# area panels (mine, lake, cabin...) are the whole UI of a place: TOWN or back leaves them
-		if not pname in AREA_PANELS:
+		if sheet:
+			inner.add_child(_make_grab(pname))
 			close_btn = _make_close_button()
 			inner.add_child(close_btn)
 		content.move_child(toast_label, content.get_child_count() - 1)
 	current = pname
 	_place_world_overlay()
-	world.low_frame = pname in LOW_PANELS
+	_after_sheet_change()
 	node.set_active(pname == "mine" or pname == "expedition")
 	tutorial_event("open_" + pname)
-	if pname != "profile":
-		_mark_nav(pname)
+	_mark_nav("settings" if pname == "profile" and screen.tab == "settings" else pname)
 	screen.on_open()
 
 
@@ -545,6 +710,7 @@ func close_panel() -> void:
 	var screen = screens.get(current)
 	current = ""
 	world.low_frame = false
+	world.tap_closes = false
 	node.set_active(false)
 	if tutorial != null and is_instance_valid(tutorial):
 		tutorial.on_screen("")
@@ -566,19 +732,75 @@ func _make_close_button() -> Button:
 	b.name = "Close"
 	b.text = "X"
 	b.tooltip_text = "Close"
-	b.custom_minimum_size = Vector2(64, 64)
-	b.add_theme_font_size_override("font_size", 28)
+	b.custom_minimum_size = Vector2(64, 44)
+	b.add_theme_font_size_override("font_size", 26)
 	UI.style_button(b, "stone")
-	b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	b.offset_left = -64
-	b.offset_right = 0
-	b.offset_top = 0
-	b.offset_bottom = 64
+	_place_close_button(b)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func():
 		play("click")
 		back())
 	return b
+
+
+# The X sits in the strip above the screen, on the side the player picked in LAYOUT.
+func _place_close_button(b: Button) -> void:
+	var left := str(settings.get("close_side", "right")) == "left"
+	b.set_anchors_preset(Control.PRESET_TOP_LEFT if left else Control.PRESET_TOP_RIGHT)
+	b.offset_left = 0 if left else -64
+	b.offset_right = 64 if left else 0
+	b.offset_top = -46
+	b.offset_bottom = -2
+
+
+# The handle strip at the top of a sheet: drag up for tall, down for short or to close; tap to switch.
+func _make_grab(pname: String) -> Control:
+	var g := Control.new()
+	g.name = "Grab"
+	g.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	g.offset_left = 0
+	g.offset_right = 0
+	g.offset_top = -48
+	g.offset_bottom = 0
+	g.mouse_filter = Control.MOUSE_FILTER_STOP
+	var pill := ColorRect.new()
+	pill.color = Color("#8a8378")
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	pill.offset_left = -44
+	pill.offset_right = 44
+	pill.offset_top = 16
+	pill.offset_bottom = 24
+	g.add_child(pill)
+	var y0 := [0.0]
+	g.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				y0[0] = ev.global_position.y
+			else:
+				_on_grab_release(pname, ev.global_position.y - y0[0]))
+	return g
+
+
+func _on_grab_release(pname: String, dy: float) -> void:
+	if current != pname:
+		return
+	var adjustable := pname in SHEET_PANELS
+	var short := is_short(pname)
+	if absf(dy) < 14.0:
+		if adjustable:
+			play("click")
+			set_sheet(pname, not short)
+	elif dy < -40.0:
+		if adjustable and short:
+			play("click")
+			set_sheet(pname, false)
+	elif dy > 40.0:
+		if adjustable and not short:
+			play("click")
+			set_sheet(pname, true)
+		else:
+			back()
 
 
 func _panel_blocks_close() -> bool:
@@ -660,11 +882,11 @@ func _build_world_overlay() -> void:
 func _place_world_overlay() -> void:
 	if msg_log == null:
 		return
-	var low := current in LOW_PANELS
+	var low := current != "" and is_short(current)
 	var full := current != "" and not low
 	msg_log.visible = not full
 	minimap.visible = not full and world.area != "cabin"
-	var y := 0.52 if low else 1.0
+	var y := SHORT_TOP if low else 1.0
 	msg_log.anchor_left = 0.0
 	msg_log.anchor_right = 0.78
 	msg_log.anchor_top = y

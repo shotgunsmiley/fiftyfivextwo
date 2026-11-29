@@ -12,6 +12,7 @@ signal impact
 
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
+const COS = preload("res://scripts/cosmetics.gd")
 const KIT_SHADER = preload("res://shaders/hero.gdshader")
 const ANIM_FPS := 15.0
 # appearance slot -> kit piece. hair_style keeps its old meaning for 0-3 (crop, long, braid, mohawk).
@@ -44,6 +45,17 @@ var home_yaw := 0.0          # facing to return to after a duel knockdown
 var shadow: MeshInstance3D = null    # soft round shadow on the ground (stays flat when the body falls)
 var glow_light: OmniLight3D = null   # rhythm glow on the tool / duel win-streak glow on the sword
 const CREW_COLORS := ["#3f7a6e", "#b8902e", "#a8552a", "#6e4e9a", "#2e6fb0", "#b03a3a", "#3a8a3a", "#d0d0c8"]
+# v1.3 wardrobe: worn cosmetics (from appearance["wear"]), the full-set glow and title, mannequins
+var wear_views := []
+var wear_nodes := []
+var wear_title := ""
+var wear_glow := ""
+var still := false           # mannequins: no idle sway
+var show_title := true
+var pick_mesh: MeshInstance3D = null
+var set_light: OmniLight3D = null
+var _ov := {}
+var _wear_gen := 0
 static var _shadow_mat: StandardMaterial3D = null
 static var _kit_mat: ShaderMaterial = null
 
@@ -68,6 +80,9 @@ func build(appearance: Dictionary, tier: String) -> void:
 		int(slots["accent"]): Color(CREW_COLORS[int(appearance["crew_color"])]) if int(appearance.get("crew_color", -1)) >= 0 and int(appearance.get("crew_color", -1)) < CREW_COLORS.size() else Color(A["accent"][_pick(appearance, "accent", A["accent"].size())]),
 		int(slots["pick"]): Color(picks.get(tier, picks["starter"])),
 	}
+	if appearance.has("skin_col"):           # mannequins: pale carved wood
+		ov[int(slots["skin"])] = Color(str(appearance["skin_col"]))
+	_ov = ov
 	body = "f" if int(appearance.get("body", 0)) == 1 else "m"
 	var top: String = TOPS[_pick(appearance, "top", TOPS.size())]
 	var legs: String = LEGS[_pick(appearance, "legs", LEGS.size())]
@@ -105,8 +120,11 @@ func build(appearance: Dictionary, tier: String) -> void:
 		pv.name = t
 		pv.position = Vector3(0, -0.31 if body == "m" else -0.295, -0.012)
 		parts["forearm_r"].add_child(pv)
-		pv.add_child(MB.instance("hero_" + t, ov, true))
+		var tm := MB.instance("hero_" + t, ov, true)
+		pv.add_child(tm)
 		parts[t] = pv
+		if t == "pickaxe":
+			pick_mesh = tm
 	# names older code uses
 	parts["arm_r"] = parts["uparm_r"]
 	parts["arm_l"] = parts["uparm_l"]
@@ -125,6 +143,88 @@ func build(appearance: Dictionary, tier: String) -> void:
 	_rest_pose()
 	_make_shadow()
 	glow_light = null
+	set_light = null
+	still = bool(appearance.get("mannequin", false))
+	if still:
+		for k in ["hair", "beard"]:
+			for c in parts[k].get_children():
+				c.visible = false
+	var wv = appearance.get("wear", [])
+	wear_views = wv if typeof(wv) == TYPE_ARRAY else []
+	wear_title = str(appearance.get("set_title", ""))
+	wear_glow = str(appearance.get("set_glow", ""))
+	_wear_gen += 1
+	wear_nodes.clear()
+	_apply_wear(_wear_gen)
+
+
+# ------------------------------------------------------------------ wardrobe
+# Hang each worn piece on its bone. Meshes come from the server the first time (cached after).
+func _apply_wear(gen: int) -> void:
+	if wear_views.is_empty():
+		return
+	var missing := false
+	for v in wear_views:
+		if not COS.ready_for(v, body):
+			missing = true
+	if missing:
+		await COS.fetch(wear_views, body)
+		if gen != _wear_gen or not is_instance_valid(self) or not parts.has("torso"):
+			return
+	for v in wear_views:
+		var made: Array = COS.instances(v, body, _ov)
+		if made.is_empty():
+			continue
+		for e in made:
+			var bone: String = e[0]
+			if parts.has(bone):
+				parts[bone].add_child(e[1])
+				wear_nodes.append(e[1])
+		if bool(v.get("hides_hair", false)):
+			for c in parts["hair"].get_children():
+				c.visible = false
+		if str(v.get("slot", "")) == "tool" and pick_mesh != null:
+			pick_mesh.visible = false
+	if wear_glow != "":
+		set_light = OmniLight3D.new()
+		set_light.light_color = Color(wear_glow)
+		set_light.omni_range = 2.4
+		set_light.light_energy = 0.7
+		set_light.position = Vector3(0, 0.2, -0.45)
+		parts["torso"].add_child(set_light)
+		if wear_title != "" and show_title:
+			var lb := Label3D.new()
+			lb.text = wear_title
+			lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lb.font_size = 40
+			lb.pixel_size = 0.0045
+			lb.outline_size = 10
+			lb.modulate = Color(wear_glow).lightened(0.35)
+			lb.outline_modulate = Color(0, 0, 0, 0.85)
+			lb.no_depth_test = false
+			lb.position = Vector3(0, 2.18, 0)
+			add_child(lb)
+			wear_nodes.append(lb)
+
+
+# Wear a different set of pieces without rebuilding the body (the Wardrobe and try-on use this).
+func set_wear(views: Array, title: String = "", glow: String = "") -> void:
+	for n in wear_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	wear_nodes.clear()
+	if set_light != null and is_instance_valid(set_light):
+		set_light.queue_free()
+	set_light = null
+	for c in parts["hair"].get_children():
+		c.visible = not still
+	if pick_mesh != null:
+		pick_mesh.visible = true
+	wear_views = views
+	wear_title = title
+	wear_glow = glow
+	_wear_gen += 1
+	_apply_wear(_wear_gen)
 
 
 # A soft glow on the held tool: rhythm on the pickaxe, a win streak on the sword.
@@ -339,6 +439,10 @@ func _process(delta: float) -> void:
 	_follow_shadow()
 	if pick_light:
 		pick_light.light_energy = 0.7 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
+	if set_light != null and is_instance_valid(set_light):
+		set_light.light_energy = 0.6 + 0.15 * sin(Time.get_ticks_msec() * 0.0025)
+	if still:
+		return
 	if walking:
 		walk_t += delta
 		var C: Dictionary = RUN if move_speed >= 3.0 else WALK

@@ -12,6 +12,7 @@ import math, random
 
 DUEL_C = (-42.0, 0.0)          # world centre of Sand Duel
 EXCH_C = (42.0, 0.0)           # world centre of the Ultimate Exchange
+TAILOR_DX, TAILOR_DZ = 11.0, -12.6   # 1.3 the Tailor, from the Exchange centre (faces +z)
 
 # Walkable town ground: circles ('c', x, z, r) and boxes ('b', x0, z0, x1, z1). world.gd uses
 # the same list for its walk grid, so the hero can only path where the ground is flat.
@@ -545,6 +546,55 @@ def build(g):
     cot.box(1.1, 0.25, 2.3, 0.8, 0.5, 0.5, 'wood', top='wood_l')       # a crate by the door
     M['cottage'] = cot
 
+
+    # 1.3 THE TAILOR: an open-fronted timber shop with a striped awning. Five mannequins stand
+    # under the awning wearing the day's themed sets (built in the app); bolts of cloth inside.
+    add_col('cloth_p', '#6e3f8a', mat=1)
+    add_col('cloth_g', '#3f7a46', mat=1)
+    tl = Mesh()
+    W_, D_, H_ = 6.4, 3.6, 3.0
+    tl.box(0, 0.12, 0, W_ + 0.3, 0.24, D_ + 0.3, 'stone_d', top='wood_l')        # floor
+    tl.box(0, H_ / 2, -D_ / 2 + 0.1, W_, H_, 0.2, 'plaster')                       # back wall
+    for sx in (-1, 1):
+        tl.box(sx * (W_ / 2 - 0.1), H_ / 2, 0, 0.2, H_, D_, 'plaster')               # side walls
+        tl.box(sx * (W_ / 2), H_ / 2, D_ / 2, 0.26, H_, 0.26, 'wood_d')              # front posts
+        tl.box(sx * (W_ / 2), H_ / 2, -D_ / 2, 0.26, H_, 0.26, 'wood_d')
+        g.window(tl, 0.2, 1.7, sx * (W_ / 2 + 0.02), 2, w=0.9, h=0.7) if sx > 0 else None
+    tl.box(0, H_ - 0.08, D_ / 2, W_ + 0.2, 0.18, 0.22, 'wood_d')                   # lintel
+    tl.prism_roof(0, H_, 0, W_ + 0.6, 1.5, D_ + 0.6, 'slate', 'slate_d')
+    tl.box(0, H_ + 0.02, 0, W_ + 0.62, 0.14, D_ + 0.62, 'slate_d')
+    tl.box(0, H_ + 1.52, 0, W_ + 0.7, 0.14, 0.24, 'slate_d')
+    n = 10                                                                         # striped awning over the mannequins
+    for i in range(n):
+        xa = -W_ / 2 - 0.2 + i * (W_ + 0.4) / n
+        xb = xa + (W_ + 0.4) / n
+        col = 'cloth_r' if i % 2 else 'cloth_w'
+        tl.quad((xa, H_ - 0.15, D_ / 2 + 0.1), (xb, H_ - 0.15, D_ / 2 + 0.1), (xb, H_ - 0.5, D_ / 2 + 1.9), (xa, H_ - 0.5, D_ / 2 + 1.9), col)
+        tl.tri((xa, H_ - 0.5, D_ / 2 + 1.9), (xb, H_ - 0.5, D_ / 2 + 1.9), ((xa + xb) / 2, H_ - 0.72, D_ / 2 + 1.92), col)
+    for sx in (-1, 1):
+        tl.tube((sx * (W_ / 2 + 0.1), 0.0, D_ / 2 + 1.85), (sx * (W_ / 2 + 0.1), H_ - 0.47, D_ / 2 + 1.85), 0.06, 0.05, 'wood_d', sides=5)
+    tl.box(0, 0.16, D_ / 2 + 1.0, W_ + 0.2, 0.08, 2.0, 'wood')                       # porch boards
+    tl.box(-1.6, 0.55, -0.4, 2.4, 0.7, 0.7, 'wood', top='wood_l')                   # cutting counter
+    tl.box(-1.6, 0.93, -0.4, 1.4, 0.04, 0.5, 'cloth_b')
+    tl.box(1.9, 1.4, -D_ / 2 + 0.45, 2.2, 0.08, 0.5, 'wood_d')                      # shelves of cloth bolts
+    tl.box(1.9, 2.1, -D_ / 2 + 0.45, 2.2, 0.08, 0.5, 'wood_d')
+    bolts = ['cloth_r', 'cloth_b', 'gold_cloth', 'teal_cloth', 'cloth_p', 'cloth_g', 'cloth_w']
+    for row, y in enumerate((1.6, 2.3)):
+        for k in range(5):
+            tl.cylinder(1.05 + k * 0.42, y - 0.12, -D_ / 2 + 0.45, 0.15, 0.01, bolts[(k + row * 3) % len(bolts)], sides=7)
+            tl.box(1.05 + k * 0.42, y + 0.05, -D_ / 2 + 0.45, 0.3, 0.3, 0.42, bolts[(k + row * 3) % len(bolts)])
+    tl.box(0, 2.35, -D_ / 2 + 0.22, 1.6, 0.06, 0.04, 'gold')                         # a gold rail with hanging cloth
+    for k, col in enumerate(('cloth_p', 'teal_cloth', 'cloth_r')):
+        tl.box(-0.55 + k * 0.55, 1.8, -D_ / 2 + 0.24, 0.42, 1.1, 0.03, col)
+    for k in range(5):                                                             # the mannequins' stands
+        x = (k - 2) * 1.15
+        tl.cylinder(x, 0.2, D_ / 2 + 0.95, 0.34, 0.1, 'wood_d', sides=8, top='wood_l')
+    sgn = 'TAILOR'
+    tl.box(0, H_ + 0.55, D_ / 2 + 0.42, 2.6, 0.62, 0.1, 'board_d')                  # sign board (the text is a Label3D)
+    tl.box(0, H_ + 0.9, D_ / 2 + 0.42, 2.7, 0.08, 0.14, 'gold')
+    tl.box(0, H_ + 0.2, D_ / 2 + 0.42, 2.7, 0.08, 0.14, 'gold')
+    M['tailor_shop'] = tl
+
     # ================================================================== LAYOUT
     T = []
     dx, dz = DUEL_C
@@ -589,7 +639,9 @@ def build(g):
     put('garden_sign', ex - 5.0, ez + 7.5, 180)
     for x in (-13.0, 13.0):
         for z in (-8.0, 4.0):
-            put('planter', ex + x, ez + z)
+            if not (x > 0 and z < 0):          # 1.3: the Tailor stands in the north-east corner
+                put('planter', ex + x, ez + z)
+    put('tailor_shop', ex + TAILOR_DX, ez + TAILOR_DZ)
     for x in (-10.0, -6.0, 6.0, 10.0):
         put('ex_banner%d' % (int(abs(x)) // 4 % 2), ex + x, ez + 7.5)
     for x in (-12.0, 12.0):
@@ -633,6 +685,7 @@ def build(g):
         'town_arena': {'p': [dx, 0, dz + 1.2], 'look': [dx, 0, dz + 6.0]},
         'town_exchange': {'p': [ex, 0, ez + 9.6], 'look': [ex, 0, ez + 12.0]},
         'duel_heal': {'p': [dx, 0, dz - 3.6], 'look': [dx, 0, dz - 9.0]},
+        'town_tailor': {'p': [ex + TAILOR_DX, 0, ez + TAILOR_DZ + 5.6], 'look': [ex + TAILOR_DX, 0, ez + TAILOR_DZ]},
         'exchange_trade': {'p': [ex - 1.17, 0, ez + 2.9], 'look': [ex, 0, ez - 3.0]},   # between two columns, so the camera behind you sees in
     }
     wander = [[dx + 6, 0, dz - 2], [dx - 6, 0, dz - 2], [dx + 12, 0, dz - 8], [ex - 6, 0, ez + 8], [ex + 6, 0, ez + 8],
@@ -655,6 +708,8 @@ def build(g):
         'planter': [('c', 0, 0, 1.0)],
         'name_board': [('b', 0, 0, 2.4, 0.3)],
         'garden_sign': [('b', 0, 0, 1.5, 0.25)],
+        'tailor_shop': [('b', 0, -0.1, 3.35, 1.95), ('c', -3.3, 3.65, 0.12), ('c', 3.3, 3.65, 0.12)]
+                       + [('c', (k - 2) * 1.15, 2.75, 0.36) for k in range(5)],
         'flower_green': [],
         'monument': [('c', 0, 0, 2.45)],
         'tavern': [('b', 0, 0, 2.9, 2.25), ('c', -2.1, 2.9, 0.6), ('b', 1.2, 2.9, 0.7, 0.3)],

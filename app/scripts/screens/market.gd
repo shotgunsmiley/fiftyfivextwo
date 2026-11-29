@@ -4,6 +4,7 @@ extends VBoxContainer
 #  GEAR RENTAL    lend your gear for a day, or rent someone else's. 5% of the fee is burned.
 
 const UI = preload("res://scripts/ui.gd")
+const COS = preload("res://scripts/cosmetics.gd")
 const KINDS := {"ore": ["coal", "iron", "crystal", "void"], "gem": ["amber", "garnet", "sapphire", "voidstone"]}
 
 var M
@@ -12,6 +13,7 @@ var tab := "buy"
 var body: VBoxContainer
 var sell_kind := "ore"
 var sell_item := "coal"
+var wardrobe := []          # 1.3: your cosmetics that can be traded (not bound)
 # The Ultimate Exchange (exchange.gd) reuses this screen with its own title and tabs.
 var title_text := "THE MARKET"
 var sub_text := "Trade with other miners. 5% of every sale is burned."
@@ -58,7 +60,24 @@ func _refresh() -> void:
 	elif tab == "mine":
 		_render_mine(r["listings"])
 	else:
+		if sell_kind == "cosmetic":
+			var w: Dictionary = await M.api.get_json("/wardrobe")
+			wardrobe = (w.get("items", []) as Array).filter(func(v): return not v.get("bound", false)) if w.get("ok", false) else []
 		_render_sell(r["listings"])
+
+
+# a listing's label; cosmetics carry their item card in "cos"
+func _row_name(x: Dictionary) -> String:
+	if str(x["kind"]) == "cosmetic" and x.has("cos"):
+		var c: Dictionary = x["cos"]
+		return "%s (%s %s, #%d)" % [str(c["name"]), str(c["rarity"]), str(c["slot_name"]).to_lower(), int(c.get("serial", 0))]
+	return "%s x %s" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"])]
+
+
+func _row_color(x: Dictionary) -> Color:
+	if str(x["kind"]) == "cosmetic" and x.has("cos"):
+		return COS.rarity_color(str(x["cos"]["rarity"]))
+	return UI.TEAL_L
 
 
 func _item_name(kind: String, item: String) -> String:
@@ -96,7 +115,7 @@ func _render_buy(listings: Array) -> void:
 	for x in others:
 		var c := UI.add_card(body, "dark")
 		var row := UI.add_row(c, 6)
-		UI.add_label(row, "%s x %s" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"])], 20, UI.TEAL_L)
+		UI.add_label(row, _row_name(x), 20, _row_color(x))
 		UI.add_label(row, "%s Emblems" % UI.n(x["price"]), 20, UI.GOLD)
 		UI.add_label(c, "Seller: %s" % x["seller"], 16, UI.MUTED)
 		var id: String = x["id"]
@@ -116,8 +135,8 @@ func _render_sell(listings: Array) -> void:
 	var c := UI.add_card(body, "stone")
 	UI.add_label(c, "LIST AN ITEM", 20, UI.AMBER)
 	var kr := UI.add_row(c, 6)
-	for k in ["ore", "gem", "fish"]:
-		var kb := UI.add_button(kr, k.to_upper(), "amber" if k == sell_kind else "stone", 46, 18)
+	for k in ["ore", "gem", "fish", "cosmetic"]:
+		var kb := UI.add_button(kr, k.to_upper(), "amber" if k == sell_kind else "stone", 46, 16 if k == "cosmetic" else 18)
 		kb.pressed.connect(func():
 			sell_kind = k
 			sell_item = ""
@@ -146,6 +165,9 @@ func _render_sell(listings: Array) -> void:
 			_refresh())
 	if sell_kind == "fish" and items.is_empty():
 		UI.add_label(c, "You have no fish. Try the Underground Lake.", 17, UI.MUTED)
+	if sell_kind == "cosmetic":
+		_render_sell_cos(c)
+		return
 	var qty := UI.add_input(c, "How many")
 	var price := UI.add_input(c, "Total price in Emblems")
 	var go_b := UI.add_button(c, "LIST FOR SALE", "amber", 54, 20)
@@ -172,7 +194,7 @@ func _render_mine(listings: Array) -> void:
 	for x in mine:
 		var c := UI.add_card(body, "dark")
 		var row := UI.add_row(c, 6)
-		UI.add_label(row, "%s x %s" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"])], 20, UI.TEAL_L)
+		UI.add_label(row, _row_name(x), 20, _row_color(x))
 		UI.add_label(row, "%s Emblems" % UI.n(x["price"]), 20, UI.GOLD)
 		var id: String = x["id"]
 		var cb := UI.add_button(c, "CANCEL AND TAKE BACK", "red", 46, 16)
@@ -243,3 +265,32 @@ func _render_rent() -> void:
 				_refresh())
 		elif x["renting"]:
 			UI.add_label(c, "You are using this. %s hours left." % UI.n(float(x["ends_in"]) / 3600.0), 16, UI.GREEN)
+
+
+# 1.3: list one cosmetic from your wardrobe (bound items, like commitment capes, can't be sold)
+func _render_sell_cos(c: VBoxContainer) -> void:
+	if wardrobe.is_empty():
+		UI.add_label(c, "No tradeable cosmetics. Lost Satchels turn up while you mine.", 17, UI.MUTED)
+		return
+	if sell_item == "" or not wardrobe.any(func(v): return str(v["id"]) == sell_item):
+		sell_item = str(wardrobe[0]["id"])
+	var ir := VBoxContainer.new()
+	c.add_child(ir)
+	for v in wardrobe:
+		var vid: String = v["id"]
+		var ib := UI.add_button(ir, "%s  (%s)" % [str(v["name"]), str(v["rarity"])], "amber" if vid == sell_item else "dark", 44, 15)
+		ib.pressed.connect(func():
+			sell_item = vid
+			_refresh())
+	var price := UI.add_input(c, "Price in Emblems")
+	var go_b := UI.add_button(c, "LIST FOR SALE", "amber", 54, 20)
+	go_b.pressed.connect(func():
+		var rr: Dictionary = await M.api.post("/market/sell", {"kind": "cosmetic", "item": sell_item, "qty": 1, "price": int(price.text)})
+		if rr.get("ok", false):
+			M.toast("Listed! It leaves your wardrobe until it sells or you cancel.", UI.GOLD)
+			M.play("coin")
+			sell_item = ""
+			M.refresh_profile()
+		else:
+			M.error_toast(rr)
+		_refresh())

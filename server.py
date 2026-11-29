@@ -6616,6 +6616,576 @@ LUCK_GAMES.extend(['hotcold', 'fpoker'])
 GET_AUTH.update({'/luck/flowers': h_flowers_info})
 POST_AUTH.update({'/luck/hotcold': h_hotcold, '/luck/fpoker': h_fpoker})
 
+# ===========================================================================
+# fiftyfiveXtwo v1.3.0 - WARDROBE (wearable cosmetics, looks only)
+#   Every cosmetic is an item built from a recipe (gen/item_gen.py): the same recipe always makes
+#   the same 3D piece, so the server stores recipes and sends the app a compact mesh to draw.
+#   Slots: head, back, neck, body, waist, hands, feet, tool (a pickaxe look).
+#   Where items come from:
+#     LOST SATCHELS  drop while mining (a cleared vein). Open one in the Wardrobe: a random
+#                    one-of-a-kind item, a piece of a themed set, one of the hand-made pieces,
+#                    or (rarely) a whole themed set.
+#     THE TAILOR     a shop by the Exchange: plain Common pieces for Emblems (new stock daily),
+#                    the old hair and colour styles, and five mannequins wearing today's themed
+#                    sets (display only - try them on, they cannot be bought).
+#     COMMITMENT CAPES  one per skill, bound to you. Tier 1 after 24 hours of active time in
+#                    that skill, one tier per 24 hours, up to tier 7 (168 hours).
+#     TRADE          non-bound items can be listed and bought at the Ultimate Exchange.
+#   Wearing all 8 pieces of one themed set lights a glow around you and shows the set's title.
+#   Cosmetics never change stats, odds or rewards.
+# ===========================================================================
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen'))
+import item_gen as IG
+import theme_sets as TS
+
+VERSION = '1.3.0'
+WEAR_SLOTS = ['head', 'back', 'neck', 'body', 'waist', 'hands', 'feet', 'tool']
+SLOT_NAMES = {'head': 'Head', 'back': 'Back', 'neck': 'Neck', 'body': 'Body', 'waist': 'Waist', 'hands': 'Hands',
+              'feet': 'Feet', 'tool': 'Pickaxe look'}
+SATCHEL_CHANCE = float(os.environ.get('FIFTYFIVEXTWO_SATCHEL_CHANCE', '0.04'))   # per cleared vein
+SATCHEL_MAX = 30
+SATCHEL_ODDS = (('set', 0.004), ('kit', 0.03), ('piece', 0.14))                   # cumulative; the rest is a random item
+COMMIT_STEP = 24 * 3600          # active seconds per tier
+COMMIT_TIERS = 7
+ACTIVE_GAP = 60                  # an action counts the time since your last one in that skill, up to a minute
+TAILOR_STOCK = 6
+TAILOR_PRICE = {'head': 90, 'back': 140, 'neck': 60, 'body': 120, 'waist': 60, 'hands': 70, 'feet': 60, 'tool': 150}
+MANNEQUINS = 5
+
+# The hand-made pieces (gen/cosmetics_kit.py, baked into the app as models): rare satchel finds.
+# key: (name, slot, rarity, hides hair, models per body: [[bone, model], ...])
+KIT_ITEMS = {
+    'hardhat': ('Quarry Hardhat', 'head', 'Rare', True, {'m': [['head', 'cos_head_hardhat']]}),
+    'hornback': ('Hornback Helm', 'head', 'Epic', True, {'m': [['head', 'cos_head_hornback']]}),
+    'starcaller': ("Starcaller's Peak", 'head', 'Epic', True, {'m': [['head', 'cos_head_starcaller']]}),
+    'cavecap': ('Cavecap', 'head', 'Rare', True, {'m': [['head', 'cos_head_cavecap']]}),
+    'duneleaf': ('Duneleaf Circlet', 'head', 'Rare', False, {'m': [['head', 'cos_head_duneleaf']]}),
+    'shardcrown': ('Shardcrown', 'head', 'Mythic', False, {'m': [['head', 'cos_head_shardcrown']]}),
+    'feathercap': ("Tinker's Feathercap", 'head', 'Rare', True, {'m': [['head', 'cos_head_feathercap']]}),
+    'shroud': ('Sandstorm Shroud', 'back', 'Epic', False, {'m': [['torso', 'cos_back_shroud']]}),
+    'emberstone': ('Emberstone Pendant', 'neck', 'Rare', False, {'m': [['torso', 'cos_neck_emberstone']]}),
+    'sunburst': ('Sunburst Torc', 'neck', 'Epic', False, {'m': [['torso', 'cos_neck_sunburst']]}),
+    'scaleweave': ('Scaleweave Vest', 'body', 'Epic', False, {'m': [['torso', 'cos_body_scaleweave_m']], 'f': [['torso', 'cos_body_scaleweave_f']]}),
+    'brigandine': ('Riveted Brigandine', 'body', 'Rare', False, {'m': [['torso', 'cos_body_brigandine_m']], 'f': [['torso', 'cos_body_brigandine_f']]}),
+    'prospector': ("Prospector's Belt", 'waist', 'Rare', False, {'m': [['pelvis', 'cos_waist_prospector']]}),
+    'ember': ('Ember Bracers', 'hands', 'Epic', False, {'m': [['forearm_l', 'cos_hands_ember_l'], ['forearm_r', 'cos_hands_ember_r']]}),
+    'fur': ('Fur Boot Cuffs', 'feet', 'Rare', False, {'m': [['shin_l', 'cos_feet_fur_l'], ['shin_r', 'cos_feet_fur_r']]}),
+    'gilded': ('Gilded Pick', 'tool', 'Epic', False, {'m': [['pickaxe', 'cos_tool_gilded']]}),
+    'crystal': ('Crystal Pick', 'tool', 'Mythic', False, {'m': [['pickaxe', 'cos_tool_crystal']]}),
+}
+KIT_SWATCH = {'hardhat': '#c8a030', 'hornback': '#85898c', 'starcaller': '#3e2c7a', 'cavecap': '#b03a2a', 'duneleaf': '#c8a030',
+              'shardcrown': '#3fd0bd', 'feathercap': '#6e4a2c', 'shroud': '#8a6a3a', 'emberstone': '#ff8a2a', 'sunburst': '#c8a030',
+              'scaleweave': '#4a7a6a', 'brigandine': '#6e2418', 'prospector': '#5a3e26', 'ember': '#ff8a2a', 'fur': '#e8e4d8',
+              'gilded': '#c8a030', 'crystal': '#3fd0bd'}
+
+# Commitment capes: skill -> (display name, routes that count as doing it, colours, emblem)
+COMMIT_SKILLS = {
+    'mining': ('Mining', ['/mine/strike'], dict(main='#6e4a2c', second='#3a2a1c', trim='#c8a030', glow='#ffd36b'), 'picks'),
+    'forging': ('Forging', ['/forge'], dict(main='#8a2e1e', second='#2a1e1a', trim='#c8a030', glow='#ff8a2a'), 'diamond'),
+    'fishing': ('Fishing', ['/fish/cast', '/fish/reel'], dict(main='#2a6a7a', second='#d8e8e0', trim='#d8dce0', glow='#7fe3d3'), 'circle'),
+    'duels': ('Duelling', ['/pvp/play', '/pvp/submit', '/practice/submit', '/ghost/submit', '/koth/submit', '/tournament/submit'],
+              dict(main='#c8a870', second='#7a2a26', trim='#c8a030', glow='#ffd36b'), 'star'),
+    'delving': ('Delving', ['/expedition/strike', '/expedition/descend'], dict(main='#1a2238', second='#3a4a7a', trim='#d8dce0', glow='#80b0ff'), 'star'),
+    'hunting': ('Boss Hunting', ['/boss/strike'], dict(main='#3e2c52', second='#8a2c2c', trim='#c8a030', glow='#b48cf0'), 'diamond'),
+}
+ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+
+for _k, _v in (('items', {}), ('open_sets', []), ('tailor', {}), ('item_serial', 0), ('set_serial', 0)):
+    DB.setdefault(_k, _v)
+
+
+def _hex(rgb):
+    return '#%02x%02x%02x' % tuple(max(0, min(255, int(round(c * 255)))) for c in rgb[:3])
+
+
+def _finish_name(f):
+    return next((x[2] for x in IG.FINISHES if x[0] <= f < x[1]), 'Worn')
+
+
+def _next_serial(key='item_serial'):
+    DB[key] = DB.get(key, 0) + 1
+    return DB[key]
+
+
+def W(u):
+    """The player's wardrobe fields."""
+    u.setdefault('wardrobe', [])
+    u.setdefault('worn', {})
+    u.setdefault('satchels', 0)
+    u.setdefault('commit', {})
+    if not u.get('wardrobe_v'):
+        u['wardrobe_v'] = 1
+        if 'shirt_5' in u.get('cosmetics', []):          # the old Void Cloak becomes a real cape
+            rec = IG.roll(_seed('voidcloak', u['uid']), family='cape', rarity='Epic')
+            rec['x'].update({'length': 0.8, 'hem': 'ragged', 'edge_trim': True, 'emblem': None, 'mantle': True, 'fur_collar': False})
+            rec.update({'palette': 'Void', 'pattern': 'fade', 'finish': 0.0, 'material': 'fine cloth', 'attrs': [], 'name': 'Void Cloak',
+                        'colours': dict(main='#2a1e3a', second='#4a2a5a', trim='#8a6ab8', glow='#b48cf0')})
+            _new_item(u, rec, 'shop', 'Bought at the old shop before the Tailor opened')
+    return u
+
+
+def _store(rec):
+    DB['items'][rec['id']] = rec
+    return rec
+
+
+def _new_item(u, rec, source, story=None, bound=False):
+    rec = dict(rec)
+    rec.pop('parts', None)
+    rec['id'] = next_id('w')
+    rec['owner'] = u['uid']
+    rec['bound'] = bound
+    rec['source'] = source
+    rec['t'] = int(now())
+    rec['rev'] = 1
+    if rec.get('family') != 'kit':
+        rec['slot'] = IG.FAMILIES[rec['family']][0]
+        rec['hides_hair'] = rec['family'] in IG.HIDES_HAIR
+        rec['swatch'] = _hex(IG.colours_for(rec)['main'])
+    if not rec.get('set_serial'):
+        rec['serial'] = _next_serial()
+    rec['story'] = story or rec.get('story', '')
+    _store(rec)
+    u['wardrobe'].append(rec['id'])
+    return rec
+
+
+def item_view(rec, short=False):
+    v = {'id': rec['id'], 'slot': rec['slot'], 'rev': rec.get('rev', 1), 'hides_hair': bool(rec.get('hides_hair')),
+         'family': rec['family']}
+    if rec['family'] == 'kit':
+        v['kit'] = KIT_ITEMS[rec['kit']][4]
+    if short:
+        return v
+    v.update({'name': rec['name'], 'rarity': rec['rarity'], 'serial': rec.get('serial', 0), 'story': rec.get('story', ''),
+              'bound': bool(rec.get('bound')), 'swatch': rec.get('swatch', '#888888'),
+              'finish': _finish_name(rec.get('finish', 0.0)) if rec['family'] != 'kit' else 'Pristine',
+              'attrs': rec.get('attrs', []), 'material': rec.get('material', ''), 'pattern': rec.get('pattern', ''),
+              'slot_name': SLOT_NAMES.get(rec['slot'], rec['slot'])})
+    if rec.get('set_seed'):
+        v.update({'set': rec['set_name'], 'theme': rec.get('theme', ''), 'set_serial': rec.get('set_serial', 0)})
+    if rec.get('skill'):
+        v['tier'] = rec.get('tier', 1)
+    return v
+
+
+# ---------------------------------------------------------------- the recipes
+def _roll_random(seed=None):
+    return IG.roll(seed or random.randint(1, 10 ** 9))
+
+
+def _kit_rec(key):
+    name, slot, rar, hides, _m = KIT_ITEMS[key]
+    return {'family': 'kit', 'kit': key, 'name': name, 'slot': slot, 'rarity': rar, 'hides_hair': hides, 'seed': 0,
+            'swatch': KIT_SWATCH.get(key, '#888888'), 'attrs': [], 'finish': 0.0, 'material': '', 'pattern': ''}
+
+
+def _set_piece(seed, slot):
+    s = TS.roll_set(seed, parts=False)
+    p = dict(s['pieces'][TS.SLOTS.index(slot)])
+    p.update({'set_seed': seed, 'set_name': s['name'], 'set_title': s['title'], 'set_glow': s['glow'], 'theme': s['theme']})
+    return p, s
+
+
+def _commit_rec(skill, tier):
+    name, _routes, cols, motif = COMMIT_SKILLS[skill]
+    rec = IG.roll(_seed('commit', skill), family='cape', rarity=['Fine', 'Fine', 'Rare', 'Rare', 'Epic', 'Epic', 'Mythic'][tier - 1])
+    rec['x'].update({'length': [0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.88][tier - 1], 'hem': 'pointed' if tier == 7 else 'straight',
+                     'edge_trim': tier >= 2, 'emblem': motif if tier >= 3 else None, 'mantle': tier >= 5, 'fur_collar': tier >= 6})
+    rec.update({'pattern': 'trimmed' if tier >= 4 else 'solid', 'finish': 0.0, 'material': 'fine cloth' if tier >= 3 else 'cloth',
+                'attrs': ['Glowing'] if tier == 7 else [], 'colours': dict(cols),
+                'name': '%s Commitment Cape %s' % (name, ROMAN[tier]), 'skill': skill, 'tier': tier})
+    return rec
+
+
+def _mq_set_seed(day, k):
+    return _seed('mannequin', day, k)
+
+
+def _mq_themes(day):
+    return random.Random(_seed('mq_themes', day)).sample(list(TS.THEMES), MANNEQUINS)
+
+
+def _ts_rec(day, k):
+    rnd = random.Random(_seed('tailor', day, k))
+    fams = [f for f in IG.FAMILIES]
+    rec = IG.roll(rnd.randint(1, 10 ** 9), family=fams[(day * 7 + k * 5) % len(fams)], rarity='Common')
+    rec['attrs'] = []
+    rec['finish'] = 0.0
+    return rec
+
+
+def _virtual(iid):
+    """Mannequin pieces (mq-<day>-<k>-<slot>) and Tailor stock (ts-<day>-<k>) are recipes too."""
+    try:
+        parts = iid.split('-')
+        if parts[0] == 'mq':
+            day, k, slot = int(parts[1]), int(parts[2]), parts[3]
+            rec, s = _set_piece_theme(day, k, slot)
+            rec['id'], rec['slot'], rec['hides_hair'], rec['rev'] = iid, slot, rec['family'] in IG.HIDES_HAIR, 1
+            return rec
+        if parts[0] == 'ts':
+            rec = _ts_rec(int(parts[1]), int(parts[2]))
+            rec.update({'id': iid, 'slot': IG.FAMILIES[rec['family']][0], 'hides_hair': rec['family'] in IG.HIDES_HAIR, 'rev': 1})
+            return rec
+    except (ValueError, IndexError, KeyError):
+        return None
+    return None
+
+
+def _mq_set(day, k):
+    return TS.roll_set(_mq_set_seed(day, k), theme=_mq_themes(day)[k], parts=False)
+
+
+def _set_piece_theme(day, k, slot):
+    s = _mq_set(day, k)
+    p = dict(s['pieces'][TS.SLOTS.index(slot)])
+    p.update({'set_seed': s['seed'], 'set_name': s['name'], 'set_title': s['title'], 'set_glow': s['glow'], 'theme': s['theme']})
+    return p, s
+
+
+# ---------------------------------------------------------------- meshes for the app
+MESH_CACHE = {}
+
+
+def mesh_for(rec, body):
+    key = (rec['id'], rec.get('rev', 1), body)
+    if key in MESH_CACHE:
+        return MESH_CACHE[key]
+    if rec['family'] == 'kit':
+        m = KIT_ITEMS[rec['kit']][4]
+        out = {'kit': m.get(body, m['m'])}
+    else:
+        out = {'parts': IG.encode(rec, body)}
+    if len(MESH_CACHE) > 3000:
+        MESH_CACHE.clear()
+    MESH_CACHE[key] = out
+    return out
+
+
+def h_cos_mesh(u, q):
+    ids = [i for i in (q.get('ids') or [''])[0].split(',') if i][:24]
+    body = 'f' if (q.get('body') or ['m'])[0] == 'f' else 'm'
+    out = {}
+    for iid in ids:
+        rec = DB['items'].get(iid) or _virtual(iid)
+        if rec:
+            out[iid] = dict(mesh_for(rec, body), rev=rec.get('rev', 1), slot=rec['slot'], hides_hair=bool(rec.get('hides_hair')))
+    return {'ok': True, 'meshes': out, 'body': body}
+
+
+# ---------------------------------------------------------------- wearing
+def _worn_recs(u):
+    out = {}
+    for slot, iid in list(W(u)['worn'].items()):
+        rec = DB['items'].get(iid)
+        if rec and rec.get('owner') == u['uid'] and iid in u['wardrobe']:
+            out[slot] = rec
+        else:
+            u['worn'].pop(slot, None)
+    return out
+
+
+def full_set(u):
+    worn = _worn_recs(u)
+    if len(worn) < len(WEAR_SLOTS):
+        return None
+    seeds = {r.get('set_seed') for r in worn.values()}
+    if len(seeds) != 1 or None in seeds:
+        return None
+    r = worn['head']
+    return {'title': r['set_title'], 'glow': r['set_glow'], 'name': r['set_name']}
+
+
+def wear_look(u):
+    worn = _worn_recs(u)
+    fs = full_set(u)
+    return {'wear': [item_view(r, True) for r in worn.values()], 'set_title': fs['title'] if fs else '', 'set_glow': fs['glow'] if fs else ''}
+
+
+def _commit_view(u):
+    out = []
+    for skill, (name, _r, cols, _m) in COMMIT_SKILLS.items():
+        c = u['commit'].get(skill, {})
+        s = float(c.get('s', 0))
+        tier = min(COMMIT_TIERS, int(s // COMMIT_STEP))
+        out.append({'skill': skill, 'name': name, 'hours': round(s / 3600.0, 1), 'tier': tier, 'max': COMMIT_TIERS,
+                    'next_hours': None if tier >= COMMIT_TIERS else (tier + 1) * 24, 'colour': cols['main']})
+    return out
+
+
+def h_wardrobe(u, q):
+    W(u)
+    items = [DB['items'][i] for i in u['wardrobe'] if i in DB['items']]
+    fs = full_set(u)
+    return {'ok': True, 'items': [item_view(r) for r in items], 'worn': {s: r['id'] for s, r in _worn_recs(u).items()},
+            'satchels': u['satchels'], 'commit': _commit_view(u), 'full_set': fs, 'slots': WEAR_SLOTS, 'slot_names': SLOT_NAMES}
+
+
+def h_wear(u, b):
+    W(u)
+    iid = str(b.get('id') or '')
+    if not iid:
+        slot = str(b.get('slot') or '')
+        if slot not in WEAR_SLOTS:
+            raise ApiError('bad_slot')
+        u['worn'].pop(slot, None)
+    else:
+        rec = DB['items'].get(iid)
+        if not rec or rec.get('owner') != u['uid'] or iid not in u['wardrobe']:
+            raise ApiError('not_owned', 'That is not in your wardrobe.')
+        u['worn'][rec['slot']] = iid
+    save()
+    out = h_wardrobe(u, {})
+    out['look'] = wear_look(u)
+    return out
+
+
+# ---------------------------------------------------------------- lost satchels
+def _give_piece(u, story):
+    open_sets = [s for s in DB['open_sets'] if len(s['given']) < len(WEAR_SLOTS)]
+    if not open_sets or random.random() < 0.35:
+        st = {'seed': random.randint(1, 10 ** 9), 'given': [], 'serial': _next_serial('set_serial')}
+        DB['open_sets'].append(st)
+    else:
+        st = random.choice(open_sets)
+    slot = random.choice([s for s in WEAR_SLOTS if s not in st['given']])
+    st['given'].append(slot)
+    DB['open_sets'] = [s for s in DB['open_sets'] if len(s['given']) < len(WEAR_SLOTS)][-500:]
+    rec, s = _set_piece(st['seed'], slot)
+    rec['serial'] = rec['set_serial'] = st['serial']
+    return [_new_item(u, rec, 'satchel', story)]
+
+
+def _give_whole_set(u, story):
+    seed = random.randint(1, 10 ** 9)
+    serial = _next_serial('set_serial')
+    out = []
+    for slot in WEAR_SLOTS:
+        rec, s = _set_piece(seed, slot)
+        rec['serial'] = rec['set_serial'] = serial
+        out.append(_new_item(u, rec, 'satchel', story))
+    return out
+
+
+def open_satchel(u):
+    story = 'Found by %s in a Lost Satchel in the Deep Veins, %s' % (u['username'], time.strftime('%d %b %Y', time.gmtime(now())))
+    r = random.random()
+    if r < SATCHEL_ODDS[0][1]:
+        return 'set', _give_whole_set(u, story)
+    if r < SATCHEL_ODDS[1][1]:
+        return 'kit', [_new_item(u, _kit_rec(random.choice(list(KIT_ITEMS))), 'satchel', story)]
+    if r < SATCHEL_ODDS[2][1]:
+        return 'piece', _give_piece(u, story)
+    return 'item', [_new_item(u, _roll_random(), 'satchel', story)]
+
+
+def h_satchel_open(u, b):
+    W(u)
+    if u['satchels'] < 1:
+        raise ApiError('no_satchel', 'You have no Lost Satchels. They turn up while you mine.')
+    u['satchels'] -= 1
+    kind, recs = open_satchel(u)
+    save()
+    out = h_wardrobe(u, {})
+    out.update({'found': [item_view(r) for r in recs], 'found_kind': kind})
+    return out
+
+
+_v13_mine_strike = POST_AUTH['/mine/strike']
+def h_mine_strike_w(u, b):
+    out = _v13_mine_strike(u, b)
+    if isinstance(out, dict) and out.get('cleared') and not u.get('flagged') and random.random() < SATCHEL_CHANCE:
+        W(u)
+        if u['satchels'] < SATCHEL_MAX:
+            u['satchels'] += 1
+            out['satchel'] = u['satchels']
+            save()
+    return out
+
+
+# ---------------------------------------------------------------- commitment capes (active time only)
+def _credit(u, skill):
+    W(u)
+    c = u['commit'].setdefault(skill, {'s': 0, 't': 0})
+    gap = now() - c.get('t', 0)
+    before = int(c['s'] // COMMIT_STEP)
+    if 0 < gap <= ACTIVE_GAP * 2:          # a long break counts nothing: only active time
+        c['s'] += min(gap, ACTIVE_GAP)
+    c['t'] = now()
+    tier = min(COMMIT_TIERS, int(c['s'] // COMMIT_STEP))
+    if tier > min(COMMIT_TIERS, before) and tier >= 1:
+        return _grant_cape(u, skill, tier)
+    return None
+
+
+def _grant_cape(u, skill, tier):
+    name = COMMIT_SKILLS[skill][0]
+    story = 'Earned by %s for %d hours of %s' % (u['username'], tier * 24, name.lower())
+    have = next((DB['items'][i] for i in u['wardrobe'] if i in DB['items'] and DB['items'][i].get('skill') == skill), None)
+    new = _commit_rec(skill, tier)
+    if have:
+        keep = {k: have[k] for k in ('id', 'owner', 'bound', 'source', 't', 'serial')}
+        have.clear()
+        have.update(new)
+        have.update(keep)
+        have['rev'] = tier
+        have['story'] = story
+        have['slot'], have['hides_hair'] = 'back', False
+        have['swatch'] = _hex(IG.colours_for(have)['main'])
+        rec = have
+    else:
+        rec = _new_item(u, new, 'commitment', story, bound=True)
+        rec['rev'] = tier
+    push_inbox(u, {'kind': 'news', 'text': 'You earned the %s. Wear it from the Wardrobe.' % rec['name']})
+    save()
+    return {'skill': skill, 'tier': tier, 'name': rec['name'], 'id': rec['id']}
+
+
+def _timed(fn, skill):
+    def w(u, b):
+        out = fn(u, b)
+        up = _credit(u, skill)
+        if up and isinstance(out, dict):
+            out['commit_up'] = up
+        return out
+    return w
+
+
+# ---------------------------------------------------------------- the Tailor
+def _tailor_state(day):
+    t = DB['tailor']
+    if t.get('day') != day:
+        t.clear()
+        t.update({'day': day, 'sold': {}})
+    return t
+
+
+def _today():
+    return int(now() // 86400)
+
+
+def h_tailor(u, q):
+    W(u)
+    day = _today()
+    t = _tailor_state(day)
+    stock = []
+    for k in range(TAILOR_STOCK):
+        rec = _virtual('ts-%d-%d' % (day, k))
+        v = item_view(dict(rec, swatch=_hex(IG.colours_for(rec)['main'])))
+        v.update({'price': TAILOR_PRICE[rec['slot']], 'sold': str(k) in t['sold'], 'k': k})
+        stock.append(v)
+    mq = []
+    for k in range(MANNEQUINS):
+        s = _mq_set(day, k)
+        pieces = []
+        for slot in WEAR_SLOTS:
+            rec = _virtual('mq-%d-%d-%s' % (day, k, slot))
+            pieces.append(item_view(dict(rec, swatch=_hex(IG.colours_for(rec)['main']))))
+        mq.append({'name': s['name'], 'theme': s['theme'], 'rarity': s['rarity'], 'title': s['title'], 'glow': s['glow'], 'pieces': pieces})
+    styles = [dict(s, owned=s['id'] in u['cosmetics']) for s in SHOP]
+    return {'ok': True, 'day': day, 'stock': stock, 'mannequins': mq, 'styles': styles, 'resets_in': int((day + 1) * 86400 - now())}
+
+
+def h_tailor_buy(u, b):
+    W(u)
+    day = _today()
+    t = _tailor_state(day)
+    k = to_int(b.get('k'), -1)
+    if k < 0 or k >= TAILOR_STOCK:
+        raise ApiError('bad_item')
+    if str(k) in t['sold']:
+        raise ApiError('sold', 'Someone already bought that one. New stock tomorrow.')
+    rec = _ts_rec(day, k)
+    price = TAILOR_PRICE[IG.FAMILIES[rec['family']][0]]
+    move(U(u['uid']), 'burn', price, 'tailor', 'ts-%d-%d' % (day, k))
+    t['sold'][str(k)] = u['uid']
+    item = _new_item(u, rec, 'tailor', 'Sewn at the Tailor for %s, %s' % (u['username'], time.strftime('%d %b %Y', time.gmtime(now()))))
+    save()
+    out = h_wardrobe(u, {})
+    out.update({'bought': item_view(item), 'balance': u['balance']})
+    return out
+
+
+# ---------------------------------------------------------------- TRADE: cosmetics on the market
+_v13_take_item = _take_item
+def _take_item(u, kind, item, qty):
+    if kind != 'cosmetic':
+        return _v13_take_item(u, kind, item, qty)
+    W(u)
+    rec = DB['items'].get(item)
+    if qty != 1 or not rec or rec.get('owner') != u['uid'] or item not in u['wardrobe']:
+        raise ApiError('not_enough', 'That is not in your wardrobe.')
+    if rec.get('bound'):
+        raise ApiError('bound', 'That item is bound to you and cannot be traded.')
+    u['wardrobe'].remove(item)
+    for s, i in list(u['worn'].items()):
+        if i == item:
+            u['worn'].pop(s)
+    rec['owner'] = ''
+
+
+_v13_give_item = _give_item
+def _give_item(u, kind, item, qty):
+    if kind != 'cosmetic':
+        return _v13_give_item(u, kind, item, qty)
+    W(u)
+    rec = DB['items'].get(item)
+    if rec:
+        rec['owner'] = u['uid']
+        if item not in u['wardrobe']:
+            u['wardrobe'].append(item)
+
+
+_v13_market = GET_AUTH['/market']
+def h_market_w(u, q):
+    out = _v13_market(u, q)
+    for row in out.get('listings', []):
+        if row.get('kind') == 'cosmetic':
+            rec = DB['items'].get(row['item'])
+            if rec:
+                row['cos'] = item_view(rec)
+    return out
+
+
+_v13_market_sell = POST_AUTH['/market/sell']
+def h_market_sell_w(u, b):
+    if str(b.get('kind', '')) == 'cosmetic' and to_int(b.get('qty'), 0) != 1:
+        raise ApiError('bad_listing', 'Cosmetics are sold one at a time.')
+    return _v13_market_sell(u, b)
+
+
+# ---------------------------------------------------------------- everyone sees what you wear
+_v13_look = _look
+def _look(uid):
+    a = _v13_look(uid)
+    x = DB['users'].get(uid)
+    if x:
+        a.update(wear_look(x))
+    return a
+
+
+_v13_profile_view = profile_view
+def profile_view(u, full=True):
+    out = _v13_profile_view(u, full)
+    out['appearance'] = dict(out.get('appearance') or {}, **wear_look(u))
+    if full:
+        out['satchels'] = W(u)['satchels']
+    return out
+
+
+for _u in DB['users'].values():
+    W(_u)
+
+GET_AUTH.update({'/wardrobe': h_wardrobe, '/cosmetic/mesh': h_cos_mesh, '/tailor': h_tailor, '/market': h_market_w})
+POST_AUTH.update({'/wardrobe/wear': h_wear, '/wardrobe/satchel': h_satchel_open, '/tailor/buy': h_tailor_buy,
+                  '/mine/strike': h_mine_strike_w, '/market/sell': h_market_sell_w})
+for _skill, (_n, _routes, _c, _m) in COMMIT_SKILLS.items():
+    for _p in _routes:
+        if _p in POST_AUTH:
+            POST_AUTH[_p] = _timed(POST_AUTH[_p], _skill)
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
