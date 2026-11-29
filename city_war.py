@@ -40,7 +40,9 @@ OTHER = {'ember': 'tide', 'tide': 'ember'}
 TITHE = 0.05
 TITHE_REASONS = ('node reward',)        # + cup prizes paid out of 'pots'
 SHIELD_DAYS = 7                         # new players pay no tithe for their first week
-FLOOR = 1000                            # a war never takes a treasury below this
+FLOOR = 100                             # a war never takes a treasury below this
+WAR_CHEST_PER = 15                      # new Emblems added to the prize for each fighter who really fought (both sides)
+WAR_CHEST_MAX = 600                     # most a war chest can be in one week
 CUT = 0.30
 STREAK_CUTS = {3: 0.20, 4: 0.10}        # 3rd straight win onward: 20%, then 10%
 FORFEIT_CUT = 0.10
@@ -843,9 +845,12 @@ def _end_battle(world, w, war, why):
             cut = STREAK_CUTS[n]
     lose = OTHER[win]
     prize = int(max(0, treasury(world, lose) - FLOOR) * cut)
-    paid = payout(world, war, win, lose, prize)
+    chest = war_chest(war)
+    paid = payout(world, war, win, lose, prize, chest)
+    if not paid:
+        chest = 0
     w['history'].append({'week': w['week'], 'kind': 'war', 'winner': win, 'score': dict(sc), 'moved': prize, 'cut': cut,
-                         'paid': paid, 'dig': dict(w['dig']), 'why': why})
+                         'chest': chest, 'paid': paid, 'dig': dict(w['dig']), 'why': why})
     _marks(war, win)
     S.save()
 
@@ -890,22 +895,47 @@ def split(prize, scores):
     return shares, left
 
 
-def payout(world, war, win, lose, prize):
-    if prize <= 0:
+def war_chest(war):
+    """New Emblems the server adds to a real war's prize, so even small cities fight for something.
+    Counts fighters on BOTH sides who stayed long enough and whose accounts are old enough."""
+    n = 0
+    for uid, f in war.get('f', {}).items():
+        x = S.DB['users'].get(uid)
+        if not x or f['secs'] < PAY_MIN_SECS:
+            continue
+        if S.now() - x.get('created', S.now()) < PAY_MIN_AGE_DAYS * 86400:
+            continue
+        n += 1
+    return min(WAR_CHEST_MAX, WAR_CHEST_PER * n)
+
+
+def payout(world, war, win, lose, prize, chest=0):
+    """Pays the winners: first the war chest (new Emblems), then the spoils from the losing treasury."""
+    if prize + chest <= 0:
         return {}
     uids = eligible(war, win)
     src = acct(world, lose)
     if not uids:
-        S.move(src, acct(world, win), prize, 'war spoils (no eligible fighters)')
+        if prize > 0:
+            S.move(src, acct(world, win), prize, 'war spoils (no eligible fighters)')
         return {}
-    shares, left = split(prize, {x: war['f'][x]['pts'] for x in uids})
+    shares, left = split(prize + chest, {x: war['f'][x]['pts'] for x in uids})
     paid = {}
+    chest_left = chest
     for uid, amt in shares.items():
-        if amt > 0:
-            S.move(src, S.U(uid), amt, 'war spoils', war.get('start', ''))
-            paid[S.DB['users'][uid]['username']] = amt
-    if left > 0:
-        S.move(src, acct(world, win), left, 'war spoils over the cap')
+        if amt <= 0:
+            continue
+        from_chest = min(chest_left, amt)
+        if from_chest > 0:
+            S.move('mint', S.U(uid), from_chest, 'war chest', war.get('start', ''))
+            chest_left -= from_chest
+        if amt - from_chest > 0:
+            S.move(src, S.U(uid), amt - from_chest, 'war spoils', war.get('start', ''))
+        paid[S.DB['users'][uid]['username']] = amt
+    # what the 3x cap held back: spoils go to the winning treasury, unminted chest is simply not made
+    spoils_left = left - chest_left
+    if spoils_left > 0:
+        S.move(src, acct(world, win), spoils_left, 'war spoils over the cap')
     return paid
 
 

@@ -353,12 +353,34 @@ def t_payout():
     got = {u: S.DB['users'][u]['balance'] - bal[u] for u in war['f']}
     reds = [u for u, f in war['f'].items() if f['city'] == 'ember']
     assert all(got[u] == 0 for u in war['f'] if war['f'][u]['city'] == 'tide')
-    assert sum(got[u] for u in reds) <= prize and sum(got[u] for u in reds) > 0
-    avg = prize / float(len([u for u in reds if got[u] > 0]))
+    chest = h['chest']
+    assert chest == min(CWm.WAR_CHEST_MAX, CWm.WAR_CHEST_PER * len(war['f'])), (chest, len(war['f']))
+    assert sum(got[u] for u in reds) <= prize + chest and sum(got[u] for u in reds) > 0
+    avg = (prize + chest) / float(len([u for u in reds if got[u] > 0]))
     assert max(got[u] for u in reds) <= 3 * avg + 1
-    assert mint_total() == m0 and balanced()
+    assert m0 - mint_total() <= chest and balanced(), (m0 - mint_total(), chest)
     assert all(S.live_of(u) is None or S.live_of(u).area != 'hollow' for u in war['f'])
-    return 'winner\'s fighters split 30%% of the loser\'s treasury above the floor (%d Emblems); nothing minted; everyone back in town' % prize
+    return 'winner\'s fighters split 30%% of the loser\'s treasury above the floor (%d Emblems) plus a %d-Emblem war chest; only the chest is new; everyone back in town' % (prize, chest)
+
+
+def t_small_war_still_pays():
+    """At today's player counts the treasuries are small: the war chest alone must still pay the winners."""
+    w, war = {'f': {}}, None
+    a, b, c, d = reg(age_days=30), reg(age_days=30), reg(age_days=30), reg(age_days=3)
+    war = {'start': S.now(), 'f': {}}
+    for x, city, pts in ((a, 'ember', 30), (b, 'ember', 10), (c, 'tide', 5), (d, 'tide', 5)):
+        f = CWm._fighter(x['uid'], city)
+        f['secs'] = CWm.PAY_MIN_SECS + 5
+        f['pts'] = pts
+        war['f'][x['uid']] = f
+    chest = CWm.war_chest(war)
+    assert chest == 3 * CWm.WAR_CHEST_PER, chest          # the 3-day-old account does not count
+    b0 = {x['uid']: x['balance'] for x in (a, b)}
+    m0 = mint_total()
+    paid = CWm.payout(1, war, 'ember', 'tide', 0, chest)
+    got = sum(x['balance'] - b0[x['uid']] for x in (a, b))
+    assert chest - 2 <= got <= chest and m0 - mint_total() == got and balanced() and len(paid) == 2, (got, paid)
+    return 'an empty treasury still pays: %d new Emblems split between 2 winners' % chest
 
 
 def t_split_math():
@@ -469,7 +491,7 @@ for n, f in [('placement + device', t_placement), ('launch split', t_launch_spli
              ('tithe', t_tithe), ('donate, no withdraw', t_donate_no_withdraw), ('dig + cap', t_dig),
              ('War Call', t_war_call), ('duel + combat', t_duel_and_combat), ('reserve rotates', t_reserve_rotates),
              ('crystal + idle', t_scoring_and_idle), ('leaving = KO', t_leave_counts_as_ko), ('payout', t_payout),
-             ('split math', t_split_math), ('payout rules', t_new_accounts_not_paid), ('streak', t_streak_cut),
+             ('small war pays', t_small_war_still_pays), ('split math', t_split_math), ('payout rules', t_new_accounts_not_paid), ('streak', t_streak_cut),
              ('forfeit + no-war', t_forfeit_and_nowar), ('war-day trades', t_war_day_trades),
              ('Hollow locked', t_hollow_locked), ('perfect-rate flag', t_perfect_flag), ('views', t_views)]:
     check(n, f)

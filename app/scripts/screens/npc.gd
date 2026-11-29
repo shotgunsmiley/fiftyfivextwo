@@ -320,6 +320,38 @@ func _foreman(st: Dictionary) -> void:
 			var c := UI.add_card(body)
 			_bar(c, "Mining level %d" % int(s["level"]), float(s["xp"]) - float(s["floor"]), maxf(1.0, float(s["next"]) - float(s["floor"])), UI.AMBER)
 	UI.add_button(body, "GO MINING", "amber").pressed.connect(func(): M.go("mine"))
+	_buyback()
+
+
+# 1.5: Gutch buys spare ore for a few Emblems a day.
+func _buyback() -> void:
+	var c := UI.add_card(body, "teal")
+	UI.add_label(c, "SELL SPARE ORE", 22, UI.GOLD)
+	var st := UI.add_label(c, "Asking Gutch...", 18, UI.MUTED)
+	var r: Dictionary = await M.api.get_json("/foreman")
+	if not is_instance_valid(st):
+		return
+	if not r.get("ok", false):
+		st.text = str(r.get("message", "Gutch is busy."))
+		return
+	var left := int(r.get("left_today", 0))
+	st.text = "He pays %d more Emblems today (up to %d a day)." % [left, int(r.get("day_cap", 10))]
+	st.add_theme_color_override("font_color", UI.CREAM)
+	var rates: Dictionary = r.get("rates", {})
+	var ore: Dictionary = r.get("ore", {})
+	for k in ["coal", "iron", "crystal", "void"]:
+		var kind: String = k
+		var rate := int(rates.get(kind, 0))
+		var have := int(ore.get(kind, 0))
+		var can := mini(left, have / maxi(1, rate))
+		var row := UI.add_row(c, 8)
+		var l := UI.add_label(row, "%s: %s for 1 Emblem  (you have %s)" % [UI.ore_name(kind), UI.n(rate), UI.n(have)], 17, UI.CREAM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var b := UI.add_button(row, ("SELL FOR %d" % can) if can > 0 else "SELL", "amber", 50, 16)
+		b.custom_minimum_size.x = 150
+		b.disabled = can <= 0
+		b.pressed.connect(func(): _act("/foreman/sell", {"ore": kind}, "Gutch pays you %d Emblems." % can))
 
 
 func _cook(st: Dictionary) -> void:

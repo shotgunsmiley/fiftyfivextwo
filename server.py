@@ -1843,6 +1843,8 @@ DAILY_UNIT_CAP = int(os.environ.get('FIFTYFIVEXTWO_DAILY_UNIT_CAP', '240'))     
 EPOCH_EMISSION_CAP = int(os.environ.get('FIFTYFIVEXTWO_EPOCH_CAP_EMBLEMS', '2000'))   # PLACEHOLDER: max Emblems paid to ALL nodes per HOUR (pro-rata above it);
                                                                           # each payout period gets its share of it
 MAX_NODES_PER_USER = 3
+SKILL_BONUS = 0.5                # 1.5: all-perfect swinging earns up to 50% more node units (inside the daily cap)
+SKILL_BONUS_MIN_SWINGS = 10      # need this many recent swings before the bonus counts
 NODE_SESSION_TTL = 1800
 CHALLENGE_TTL = 60
 ADMIN_TOKEN = os.environ.get('FIFTYFIVEXTWO_ADMIN_TOKEN', '').strip()     # set on Render; never in code
@@ -1963,12 +1965,22 @@ def h_node_heartbeat(u, b):
     if counted and used_today >= DAILY_UNIT_CAP:
         counted, reason = False, 'daily node limit reached'
     if counted:
+        # 1.5: clean swings fill the day faster. Each counted heartbeat adds 1 unit, plus up to half a
+        # unit more for the share of perfect strikes in your last 40 swings (still inside the daily cap).
+        add = 1
+        rq = u.get('recent_q') or []
+        if len(rq) >= SKILL_BONUS_MIN_SWINGS:
+            u['skill_carry'] = u.get('skill_carry', 0.0) + SKILL_BONUS * rq.count('perfect') / float(len(rq))
+            if u['skill_carry'] >= 1.0 and used_today + 2 <= DAILY_UNIT_CAP:
+                u['skill_carry'] -= 1.0
+                add = 2
+                u['skill_units'] = u.get('skill_units', 0) + 1
         ep = str(epoch_of(now()))
-        node['units_epoch'][ep] = node['units_epoch'].get(ep, 0) + 1
-        node['units_total'] += 1
-        node['day_units'] += 1
+        node['units_epoch'][ep] = node['units_epoch'].get(ep, 0) + add
+        node['units_total'] += add
+        node['day_units'] += add
         node['last_counted'] = now()
-        used_today += 1
+        used_today += add
     save()
     return {'ok': True, 'counted': counted, 'reason': reason, 'units_today': used_today, 'daily_cap': DAILY_UNIT_CAP,
             'units_this_hour': node['units_epoch'].get(str(epoch_of(now())), 0), 'policy': NODE_POLICY}
@@ -7809,6 +7821,11 @@ mod_tools.install(globals())
 # ---------------------------------------------------------------- City War (city_war.py)
 import city_war
 city_war.install(globals())
+
+
+# ---------------------------------------------------------------- 1.5 economy (economy.py)
+import economy
+economy.install(globals())
 
 
 # ---------------------------------------------------------------------------
