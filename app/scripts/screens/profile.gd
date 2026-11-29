@@ -334,6 +334,10 @@ func _settings() -> void:
 		var wb := UI.add_button(c, "WORLD: %s  (SWITCH)" % ("World %d" % M.live.world if M.live.world != 0 else "none"), "teal", 60, 22)
 		wb.pressed.connect(func(): M.choose_world())
 		UI.add_label(c, "Two worlds share one map and your account. Switch to play with a different crowd.", 15, UI.MUTED)
+	if M.is_mod:
+		var mb := UI.add_button(c, "MODERATOR TOOLS", "amber", 60, 22)
+		mb.pressed.connect(func(): M.open_panel("mod"))
+		UI.add_label(c, "Reports, mute, kick, ban, announcements and the mod log.", 15, UI.MUTED)
 	var lay := UI.add_button(c, "MENU LAYOUT", "amber", 60, 22)
 	lay.pressed.connect(func(): M.open_panel("layout"))
 	UI.add_label(c, "Pick what sits on the bottom bar, which side the X is on, and how tall each menu opens.", 15, UI.MUTED)

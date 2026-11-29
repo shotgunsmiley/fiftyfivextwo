@@ -23,6 +23,7 @@ const SCREENS := {
 	"expedition": preload("res://scripts/screens/expedition.gd"),
 	"fishing": preload("res://scripts/screens/fishing.gd"),
 	"cabin": preload("res://scripts/screens/cabin.gd"),
+	"mod": preload("res://scripts/screens/mod_panel.gd"),
 	"market": preload("res://scripts/screens/market.gd"),
 	"network": preload("res://scripts/screens/network.gd"),
 	"boss": preload("res://scripts/screens/boss_panel.gd"),
@@ -122,6 +123,9 @@ var audio    # audio.gd: ambience and music
 # 1.4 worlds + live players
 var live                      # live.gd
 var overlay_soft := false     # the open overlay is a menu that back / CLOSE may shut
+var is_mod := false           # the server lists this account as a moderator (MOD panel)
+var mod_target := ""          # the player the MOD panel should open on
+var announce_seen := ""
 var follow_name := ""         # FOLLOW: the player your adventurer is walking after
 var follow_t := 0.0
 var friends_t := 0.0
@@ -313,6 +317,7 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 	go("town")
 	api.post("/heartbeat", {})
 	node.start_session(str(prof.get("uid", "")))
+	_check_staff(me)
 	var ev: Dictionary = me.get("events", {})
 	if ev.has("season"):
 		world.set_season(str(ev["season"]))
@@ -646,6 +651,8 @@ func refresh_profile() -> void:
 	if r.get("ok", false):
 		profile = r["profile"]
 		update_hud()
+		is_mod = r.get("mod", false) == true
+		_show_announce(r.get("announce"))
 
 
 # ---------------------------------------------------------------- travel + panels
@@ -1588,6 +1595,17 @@ func _on_player_tapped(nm: String) -> void:
 	var wave := UI.add_button(r2, "WAVE", "stone", 58, 20)
 	for b in [add, duel, fol, wave]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var r3 := UI.add_row(box, 8)
+	var rep := UI.add_button(r3, "REPORT", "stone", 50, 18)
+	rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rep.pressed.connect(func(): _report_player(nm))
+	if is_mod:
+		var mb := UI.add_button(r3, "MOD", "amber", 50, 18)
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.pressed.connect(func():
+			_close_overlay()
+			mod_target = nm
+			open_panel("mod"))
 	UI.add_button(box, "CLOSE", "stone", 50, 20).pressed.connect(_close_overlay)
 	add.pressed.connect(func():
 		var rr: Dictionary = await api.post("/friend/request", {"username": nm})
@@ -1636,6 +1654,47 @@ func _on_player_tapped(nm: String) -> void:
 	if p.get("friend", false):
 		add.text = "FRIENDS"
 		add.disabled = true
+	if p.get("staff", false):
+		info.text += "\nMODERATOR"
+
+
+# ---------------------------------------------------------------- moderators + reports
+func _check_staff(me: Dictionary = {}) -> void:
+	if me.is_empty():
+		me = await api.get_json("/me")
+	is_mod = me.get("mod", false) == true
+	_show_announce(me.get("announce"))
+	if me.get("muted") != null:
+		log_msg("A moderator muted your chat %s." % str(me["muted"]), UI.RED)
+
+
+func _show_announce(a) -> void:
+	if typeof(a) != TYPE_DICTIONARY:
+		return
+	var text := str(a.get("text", ""))
+	if text == "" or text == announce_seen:
+		return
+	announce_seen = text
+	toast("ANNOUNCEMENT: " + text, UI.GOLD)
+	log_msg("ANNOUNCEMENT: " + text, UI.GOLD)
+
+
+func _report_player(nm: String) -> void:
+	var cover := _show_overlay()
+	overlay_soft = true
+	var box := UI.add_card(cover, "deep")
+	UI.add_title(box, "REPORT %s" % nm.to_upper(), "A moderator will look at it. False reports can get you muted.")
+	var note := UI.add_input(box, "What happened? (optional)")
+	for pair in [["cheating", "CHEATING OR BOTTING"], ["abuse", "ABUSE OR HARASSMENT"], ["spam", "SPAM"], ["name", "BAD NAME"], ["other", "SOMETHING ELSE"]]:
+		var why: String = pair[0]
+		UI.add_button(box, pair[1], "stone", 52, 18).pressed.connect(func():
+			var rr: Dictionary = await api.post("/report", {"name": nm, "reason": why, "note": note.text})
+			_close_overlay()
+			if rr.get("ok", false):
+				toast("Thanks. Your report was sent.", UI.TEAL_L)
+			else:
+				error_toast(rr))
+	UI.add_button(box, "CANCEL", "stone", 50, 20).pressed.connect(_close_overlay)
 
 
 func _follow_tick(delta: float) -> void:
