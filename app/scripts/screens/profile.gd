@@ -330,6 +330,9 @@ func _devnet_card() -> void:
 
 func _settings() -> void:
 	var c := UI.add_card(body, "dark")
+	var lay := UI.add_button(c, "MENU LAYOUT", "amber", 60, 22)
+	lay.pressed.connect(func(): M.open_panel("layout"))
+	UI.add_label(c, "Pick what sits on the bottom bar, which side the X is on, and how tall each menu opens.", 15, UI.MUTED)
 	var snd := UI.add_button(c, "SOUND: %s" % ("ON" if M.settings.get("sound", true) else "OFF"), "teal" if M.settings.get("sound", true) else "stone", 60, 22)
 	snd.pressed.connect(func():
 		M.settings["sound"] = not M.settings.get("sound", true)

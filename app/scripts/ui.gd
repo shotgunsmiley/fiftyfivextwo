@@ -92,20 +92,32 @@ static func style_button(b: Button, kind: String = "amber") -> void:
 	var c: Array = BTN.get(kind, BTN["amber"])
 	var fill: Color = c[0]
 	var text: Color = c[1]
-	b.add_theme_stylebox_override("normal", box(fill, OUTLINE, 4, 5))
-	b.add_theme_stylebox_override("hover", box(fill, OUTLINE, 4, 5))
-	b.add_theme_stylebox_override("pressed", box(fill.darkened(0.2), OUTLINE, 4, 1))
-	b.add_theme_stylebox_override("disabled", box(Color("#55585e"), OUTLINE, 4, 2))
+	b.add_theme_stylebox_override("normal", _slim(box(fill, OUTLINE, 4, 5)))
+	b.add_theme_stylebox_override("hover", _slim(box(fill, OUTLINE, 4, 5)))
+	b.add_theme_stylebox_override("pressed", _slim(box(fill.darkened(0.2), OUTLINE, 4, 1)))
+	b.add_theme_stylebox_override("disabled", _slim(box(Color("#55585e"), OUTLINE, 4, 2)))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, text)
 	b.add_theme_color_override("font_disabled_color", Color("#9a9a9a"))
 
 
+# 1.3 menu layout: buttons keep their text size but lose height (64 -> 51, 54 -> 44), never under 44.
+static func slim_h(h: int) -> int:
+	return maxi(44, int(round(h * 0.8)))
+
+
+# buttons: less padding above and below the text, so they can be slimmer without smaller text
+static func _slim(sb: StyleBox) -> StyleBox:
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 6
+	return sb
+
+
 static func add_button(parent: Node, text: String, kind: String = "amber", h: int = 64, font: int = 24) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, h)
+	b.custom_minimum_size = Vector2(0, slim_h(h))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size", font)
 	b.clip_text = true
@@ -185,7 +197,7 @@ static func add_input(parent: Node, placeholder: String, secret: bool = false) -
 	var e := LineEdit.new()
 	e.placeholder_text = placeholder
 	e.secret = secret
-	e.custom_minimum_size = Vector2(0, 62)
+	e.custom_minimum_size = Vector2(0, 52)
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e.add_theme_font_size_override("font_size", 24)
 	parent.add_child(e)
@@ -246,12 +258,30 @@ static func add_space(parent: Node, h: int) -> Control:
 
 
 # A row of tab buttons. on_pick is called with the tab key.
+# Up to 4 tabs share the width. More than 4 keep their whole names and the row scrolls sideways.
 static func add_tabs(parent: Node, keys: Array, labels: Array, on_pick: Callable) -> Dictionary:
-	var row := add_row(parent, 6)
+	var row: HBoxContainer
+	var wide := keys.size() > 4
+	if wide:
+		var sc := ScrollContainer.new()
+		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.custom_minimum_size = Vector2(0, 44)
+		parent.add_child(sc)
+		row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(row)
+	else:
+		row = add_row(parent, 6)
 	var out := {}
 	for i in range(keys.size()):
 		var key: String = keys[i]
 		var b := add_button(row, labels[i], "stone", 54, 20)
+		if wide:
+			b.clip_text = false
+			b.custom_minimum_size = Vector2(118, 44)
 		b.pressed.connect(func(): on_pick.call(key))
 		out[key] = b
 	return out

@@ -12,6 +12,7 @@ signal arrived(place: String)
 signal intro_finished
 signal examined(text: String)          # long-press on something: a line for the game log
 signal photo_tapped
+signal tapped_away                      # 1.3: a tap on the world above a short menu closes the menu
 
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
@@ -83,6 +84,7 @@ var _touches := {}
 var _pinch_d0 := 0.0
 var _pinch_z0 := 0.0
 var low_frame := false     # true while a panel covers the bottom of the screen
+var tap_closes := false    # 1.3: set by main.gd while a short menu is open
 var closeup := false       # 1.3 Wardrobe / Tailor try-on: the camera frames the hero up close
 var mannequins: Array = []           # 1.3 the Tailor's five mannequins (hero.gd, display only)
 var mannequin_sets: Array = []       # today's sets from /tailor
@@ -1441,7 +1443,9 @@ func _unhandled_input(event) -> void:
 			_press_ms = Time.get_ticks_msec()
 		else:
 			if _pressed and not _dragged:
-				if Time.get_ticks_msec() - _press_ms >= 450:
+				if tap_closes and not photo_mode:
+					tapped_away.emit()
+				elif Time.get_ticks_msec() - _press_ms >= 450:
 					_examine(event.position)
 				else:
 					_tap(event.position)
