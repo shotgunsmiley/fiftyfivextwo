@@ -50,6 +50,11 @@ var wear_views := []
 var wear_nodes := []
 var wear_title := ""
 var wear_glow := ""
+const SIT_THIGH := 85.0
+const SIT_KNEE := 85.0
+const SIT_ARM := 25.0
+const SIT_ELBOW := 40.0
+var seated := false          # 1.4 town life: sitting on a bench
 var still := false           # mannequins: no idle sway
 var show_title := true
 var pick_mesh: MeshInstance3D = null
@@ -372,6 +377,8 @@ func _cur_arms() -> Vector4:
 # speed in metres per second: under 3 m/s is a walk, faster is a run. The cycle length follows the
 # speed so the planted foot keeps pace with the ground.
 func set_walking(on: bool, speed: float = 1.6) -> void:
+	if on and seated:
+		sit(false)
 	walking = on
 	move_speed = speed
 	if on and parts.has("torso"):
@@ -460,6 +467,27 @@ func _process(delta: float) -> void:
 	_arms(6.0 + b * 2.0, 6.0 - b * 2.0, 14.0 + b * 2.0, 14.0 - b * 2.0)
 	_legs(0, 0, 2, 2)
 	_stance()
+
+
+# 1.4 town life: sit down on a bench (seat_y = seat height above the hero's feet), or get up
+func sit(on: bool, seat_y: float = 0.5) -> void:
+	if not parts.has("torso"):
+		return
+	seated = on
+	stance = on
+	if not on:
+		_rest_pose()
+		return
+	for k in ["pelvis", "torso", "head"]:
+		parts[k].rotation = Vector3.ZERO
+	_legs(SIT_THIGH, SIT_THIGH, SIT_KNEE, SIT_KNEE)
+	parts["thigh_l"].rotation.z = deg_to_rad(-4)
+	parts["thigh_r"].rotation.z = deg_to_rad(4)
+	parts["pelvis"].position.y = seat_y / maxf(0.01, scale.y) + 0.06
+	parts["torso"].position.y = torso_y
+	_arms(SIT_ARM, SIT_ARM, SIT_ELBOW, SIT_ELBOW)
+	parts["uparm_r"].rotation.z = deg_to_rad(10)
+	parts["uparm_l"].rotation.z = deg_to_rad(-10)
 
 
 # ------------------------------------------------------------------ mining

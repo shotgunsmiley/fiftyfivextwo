@@ -54,7 +54,7 @@ func _process(_d: float) -> bool:
 		world.show_area("town")
 		world.build_hero({}, "starter")
 		for n in world.npcs:
-			n["busy"] = true
+			n["wait"] = 1e9
 		cur = 0
 		_setup(0)
 		return false

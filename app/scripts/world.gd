@@ -94,6 +94,14 @@ var mannequins: Array = []           # 1.3 the Tailor's five mannequins (hero.gd
 var mannequin_sets: Array = []       # today's sets from /tailor
 var last_mannequin := -1             # the mannequin tapped last (the Tailor opens on its set)
 var walking_tween: Tween = null
+# 1.4 solid people: everyone (townsfolk, clerks, the merchant, mannequins, you) blocks paths.
+const BODY_GAP := 0.7      # how close a walker's centre may come to another person's
+const BUMP_GAP := 0.45     # someone this close, in front of you, makes you go around
+const SOFT_GAP := 0.6      # other live players: walk through them, but never stop on one
+var soft_bodies: Array = []          # Node3D of other live players (add_player_body)
+var _hero_walk := {}                 # the hero's walk: {"n", "pts", "goal", "speed", "hold", "cd"}
+var _walk_serial := 0
+signal walk_ended
 const CELL := 0.5          # walk grid resolution (metres)
 const HERO_PAD := 0.35     # how close a body may get to a solid object
 const WALK_SPEED := 2.0    # v1.2: metres per second for short walks
@@ -458,6 +466,7 @@ func _vec(a: Array) -> Vector3:
 func _place_hero(spot: Dictionary) -> void:
 	if walking_tween:
 		walking_tween.kill()
+	_stop_hero_walk()
 	hero.position = _vec(spot["p"])
 	_face(_vec(spot["look"]))
 	cam_yaw = hero.rotation.y
@@ -591,37 +600,32 @@ func _spawn_townsfolk() -> void:
 
 
 func _npc_step(npc: Dictionary, delta: float) -> void:
+	var n: Node3D = npc["n"]
 	if npc["busy"]:
+		# 1.4: townsfolk step along their path each frame and give way to anyone in front
+		if _step_walker(npc, delta, false):
+			npc["busy"] = false
+			npc["wait"] = randf_range(2.0, 7.0)
+			n.set_walking(false)
+			if randf() < 0.3:
+				n.emote(["wave", "laugh", "flex"][randi() % 3])
 		return
 	npc["wait"] = float(npc["wait"]) - delta
 	if npc["wait"] > 0.0:
 		return
-	npc["busy"] = true
-	var n: Node3D = npc["n"]
 	var w: Array = MD.WANDER[randi() % MD.WANDER.size()]
-	var pts := _path_between(Vector2(n.position.x, n.position.z), Vector2(w[0], w[2]))
+	var pts := _path_between(Vector2(n.position.x, n.position.z), Vector2(w[0], w[2]), n)
 	if pts.is_empty():
-		npc["busy"] = false
 		npc["wait"] = 2.0
 		return
+	npc["busy"] = true
+	npc["pts"] = pts
+	npc["goal"] = pts[pts.size() - 1]
+	npc["speed"] = 1.6
+	npc["hold"] = 0.0
+	npc["cd"] = 0.0
+	npc["paused"] = false
 	n.set_walking(true)
-	var tw := n.create_tween()
-	var prev: Vector3 = n.position
-	for q in pts:
-		var p3 := Vector3(q.x, 0, q.y)
-		var d: float = prev.distance_to(p3)
-		if d < 0.05:
-			continue
-		tw.tween_callback(_face.bind(p3, n))
-		tw.tween_property(n, "position", p3, d / 1.6)
-		prev = p3
-	tw.tween_callback(func():
-		if is_instance_valid(n):
-			n.set_walking(false)
-			if randf() < 0.3:
-				n.emote(["wave", "laugh", "flex"][randi() % 3])
-		npc["busy"] = false
-		npc["wait"] = randf_range(2.0, 7.0))
 
 
 func _spawn_birds() -> void:
@@ -1173,9 +1177,11 @@ func _cell_of(p: Vector2) -> Vector2i:
 	return Vector2i(clampi(c.x, 0, grid_n - 1), clampi(c.y, 0, grid_nz - 1))
 
 
-# Nearest walkable cell (searching outward in rings).
-func _free_cell(c: Vector2i) -> Vector2i:
-	if not astar.is_point_solid(c):
+# Nearest walkable cell (searching outward in rings). With toward, ties go to the side
+# nearest that point (so you stop on your side of a person, not behind them); soft also
+# keeps clear of other live players.
+func _free_cell(c: Vector2i, toward = null, soft: bool = false) -> Vector2i:
+	if not astar.is_point_solid(c) and not (soft and _near_soft(_cell_pos(c))):
 		return c
 	for r in range(1, 24):
 		var best := Vector2i(-1, -1)
@@ -1187,7 +1193,11 @@ func _free_cell(c: Vector2i) -> Vector2i:
 				var q := c + Vector2i(i, k)
 				if q.x < 0 or q.y < 0 or q.x >= grid_n or q.y >= grid_nz or astar.is_point_solid(q):
 					continue
+				if soft and _near_soft(_cell_pos(q)):
+					continue
 				var d := Vector2(i, k).length()
+				if toward != null:
+					d += 0.12 * _cell_pos(q).distance_to(toward)
 				if d < best_d:
 					best_d = d
 					best = q
@@ -1206,17 +1216,27 @@ func _clear_line(a: Vector2, b: Vector2) -> bool:
 	return true
 
 
-# Waypoints (x/z) from start to target, going around anything solid.
-func _path_between(start: Vector2, target: Vector2) -> Array:
+# Waypoints (x/z) from start to target, going around anything solid. 1.4: people count as
+# solid too. walker is who is walking (they do not block themselves).
+func _path_between(start: Vector2, target: Vector2, walker: Node3D = null) -> Array:
+	var marked := _mark_people(start, walker)
+	var out := _path_cells(start, target, walker == hero)
+	for q in marked:
+		astar.set_point_solid(q, false)
+	return out
+
+
+func _path_cells(start: Vector2, target: Vector2, soft: bool) -> Array:
 	var goal := target
-	var goal_cell := _free_cell(_cell_of(goal))
-	if _blocked(goal) or not _walkable(goal):
+	var goal_cell := _cell_of(goal)
+	if astar.is_point_solid(goal_cell) or _blocked(goal) or not _walkable(goal) or (soft and _near_soft(goal)):
+		goal_cell = _free_cell(goal_cell, start, soft)
 		goal = _cell_pos(goal_cell)
 	if _clear_line(start, goal):
 		return [goal]
 	var ids: Array = astar.get_id_path(_free_cell(_cell_of(start)), goal_cell)
 	if ids.is_empty():
-		return [goal] if not _blocked(goal) else []
+		return [goal] if not _blocked(goal) and not astar.is_point_solid(goal_cell) else []
 	var pts: Array = []
 	for c in ids:
 		pts.append(_cell_pos(c))
@@ -1234,15 +1254,149 @@ func _path_between(start: Vector2, target: Vector2) -> Array:
 	return out
 
 
+# Everyone who stands in the way: townsfolk, district folk (clerks, healer, duellists,
+# mannequins), the merchant, and the hero. Other live players are soft and not in here.
+func _people(except: Node3D) -> Array:
+	var out: Array = []
+	for n in district_folk:
+		if is_instance_valid(n) and n != except:
+			out.append(Vector2(n.position.x, n.position.z))
+	for npc in npcs:
+		var n = npc["n"]
+		if is_instance_valid(n) and n != except:
+			out.append(Vector2(n.position.x, n.position.z))
+	if merchant != null and is_instance_valid(merchant) and merchant != except:
+		out.append(Vector2(merchant.position.x, merchant.position.z))
+	if hero != null and hero != except:
+		out.append(Vector2(hero.position.x, hero.position.z))
+	return out
+
+
+# Blocks the walk-grid cells around each person for one path search; returns them so the
+# caller can free them again. Cells right by the walker's own feet stay open.
+func _mark_people(start: Vector2, walker: Node3D) -> Array:
+	var marked: Array = []
+	if astar == null:
+		return marked
+	for p in _people(walker):
+		var a := _cell_of(p - Vector2(BODY_GAP, BODY_GAP))
+		var b := _cell_of(p + Vector2(BODY_GAP, BODY_GAP))
+		for i in range(a.x, b.x + 1):
+			for k in range(a.y, b.y + 1):
+				var q := Vector2i(i, k)
+				var cp := _cell_pos(q)
+				if astar.is_point_solid(q) or cp.distance_to(p) >= BODY_GAP or cp.distance_to(start) < 0.45:
+					continue
+				astar.set_point_solid(q, true)
+				marked.append(q)
+	return marked
+
+
+func _near_soft(p: Vector2) -> bool:
+	for n in soft_bodies:
+		if is_instance_valid(n) and p.distance_to(Vector2(n.position.x, n.position.z)) < SOFT_GAP:
+			return true
+	for nm in fighters:
+		var n = fighters[nm]["n"]
+		if is_instance_valid(n) and p.distance_to(Vector2(n.position.x, n.position.z)) < SOFT_GAP:
+			return true
+	return false
+
+
+# Other live players (1.4 worlds): you can walk through them, but a tap never leaves you
+# standing inside one. Call with each player's Node3D when it appears.
+func add_player_body(n: Node3D) -> void:
+	if not soft_bodies.has(n):
+		soft_bodies.append(n)
+
+
+func remove_player_body(n: Node3D) -> void:
+	soft_bodies.erase(n)
+
+
+# Is a person standing right in front of this walker, on the way to next?
+func _someone_ahead(n: Node3D, at: Vector2, next: Vector2) -> bool:
+	var dir := next - at
+	if dir.length() < 0.01:
+		return false
+	dir = dir.normalized()
+	for p in _people(n):
+		var v: Vector2 = p - at
+		var l := v.length()
+		if l < BUMP_GAP and v.dot(dir) > 0.3 * l:
+			return true
+	return false
+
+
+# Moves one walker along its waypoints for this frame. If someone steps in front, the hero
+# goes around them; townsfolk wait a moment first (they give way to you), then go around.
+# Returns true when the walk is over (arrived, or boxed in for too long).
+func _step_walker(w: Dictionary, delta: float, is_hero: bool) -> bool:
+	var n: Node3D = w["n"]
+	var pts: Array = w["pts"]
+	if pts.is_empty() or not is_instance_valid(n):
+		return true
+	var at := Vector2(n.position.x, n.position.z)
+	w["cd"] = float(w["cd"]) - delta
+	if _someone_ahead(n, at, pts[0]):
+		w["hold"] = float(w["hold"]) + delta
+		if float(w["cd"]) <= 0.0 and (is_hero or float(w["hold"]) > 1.2):
+			w["cd"] = 0.5
+			var np := _path_between(at, w["goal"], n)
+			if not np.is_empty() and not _someone_ahead(n, at, np[0]):
+				w["pts"] = np
+				pts = np
+				w["hold"] = 0.0
+				if is_hero:
+					hero_moved.emit(np.duplicate(), float(w["speed"]))   # 1.4: others see the new way round
+		if float(w["hold"]) > 0.0:
+			if not w.get("paused", false):
+				w["paused"] = true
+				n.set_walking(false)
+			return float(w["hold"]) > (3.0 if is_hero else 4.0)
+	else:
+		w["hold"] = 0.0
+	if w.get("paused", false):
+		w["paused"] = false
+		n.set_walking(true, float(w["speed"]))
+	var step := float(w["speed"]) * delta
+	while step > 0.0 and not pts.is_empty():
+		var q: Vector2 = pts[0]
+		var d := at.distance_to(q)
+		if d > 0.05:
+			_face(Vector3(q.x, 0, q.y), n)
+		if d <= step:
+			at = q
+			step -= d
+			pts.pop_front()
+		else:
+			at += (q - at) / d * step
+			step = 0.0
+	n.position = Vector3(at.x, 0, at.y)
+	return pts.is_empty()
+
+
+func _stop_hero_walk() -> void:
+	_walk_serial += 1
+	if not _hero_walk.is_empty():
+		_hero_walk = {}
+		if hero != null:
+			hero.set_walking(false)
+		walk_ended.emit()
+
+
 func _path_to(target: Vector2) -> Array:
-	return _path_between(Vector2(hero.position.x, hero.position.z), target)
+	return _path_between(Vector2(hero.position.x, hero.position.z), target, hero)
 
 
-func _walk_path(points: Array) -> void:
+# Returns true when the hero got there, false when another walk (or a jump) cut it short.
+func _walk_path(points: Array) -> bool:
 	if walking_tween:
 		walking_tween.kill()
+	_stop_hero_walk()
+	var my := _walk_serial
 	if points.is_empty():
-		return
+		return true
 	# v1.2: short hops are a walk, anything longer is a run. The speeds match the stride of the
 	# walk and run cycles in hero.gd so the feet do not slide.
 	var total := 0.0
@@ -1253,33 +1407,30 @@ func _walk_path(points: Array) -> void:
 	var run_speed := WALK_SPEED if total < RUN_AFTER else RUN_SPEED
 	hero_moved.emit(points, run_speed)
 	hero.set_walking(true, run_speed)
-	walking_tween = create_tween()
-	var prev: Vector3 = hero.position
-	for q in points:
-		var p3 := Vector3(q.x, 0, q.y)
-		var d: float = prev.distance_to(p3)
-		if d < 0.05:
-			continue
-		walking_tween.tween_callback(_face.bind(p3, null))
-		walking_tween.tween_property(hero, "position", p3, clampf(d / run_speed, 0.08, 6.0))
-		prev = p3
-	walking_tween.tween_interval(0.01)
-	await walking_tween.finished
-	hero.set_walking(false)
+	# 1.4: the hero steps along the path each frame (see _step_walker), so it can go around
+	# townsfolk who wander into the way instead of walking through them.
+	_hero_walk = {"n": hero, "pts": points.duplicate(), "goal": points[points.size() - 1],
+		"speed": run_speed, "hold": 0.0, "cd": 0.0}
+	await walk_ended
+	return _walk_serial == my
 
 
 # Walk to a spot, then face what it looks at. Emits arrived(tag) at the end.
 func walk_to(spot_d: Dictionary, tag: String = "") -> void:
 	var target := _vec(spot_d["p"])
 	if hero.position.distance_to(target) > 0.1:
-		await _walk_path(_path_to(Vector2(target.x, target.z)))
+		if not await _walk_path(_path_to(Vector2(target.x, target.z))):
+			return
 	_face(_vec(spot_d["look"]))
 	cam_yaw = hero.rotation.y
 	arrived.emit(tag)
 
 
 func walk_to_point(p: Vector3) -> void:
-	await _walk_path(_path_to(Vector2(p.x, p.z)))
+	if await _walk_path(_path_to(Vector2(p.x, p.z))):
+		# 1.4: tapped on a person (or a spot taken): you stop beside it, so turn to face it
+		if Vector2(hero.position.x - p.x, hero.position.z - p.z).length() > 0.3:
+			_face(p)
 
 
 func _cam_target() -> Vector3:
@@ -1312,10 +1463,50 @@ func _cam_raw() -> Vector3:
 		var ec := Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1]))
 		return ec + Vector3(1.4, 6.4, 5.2)
 	if low_frame:
-		var y := cam_yaw + 0.8
+		var y := cam_yaw + _clear_side()
 		var side := Vector3(sin(y), 0, cos(y))
+		if _in_exchange():
+			# under the Exchange hall's roof: stay low and close so you see the booths, not the roof
+			return hero.position + side * 3.4 + Vector3(0, 2.0, 0)
 		return hero.position + side * (5.4 if area != "cabin" else 4.0) + Vector3(0, 4.0 if area != "cabin" else 2.8, 0)
 	return hero.position + Vector3(0, 1.0, 0) + back * (cam_zoom * cos(cam_pitch)) + Vector3(0, cam_zoom * sin(cam_pitch), 0)
+
+
+# 1.4: with a panel open the camera looks at you from the side. In a tight spot (a clerk's counter,
+# the healer's hall) that side can be inside a building, so try other sides until one is clear.
+var _side_key := Vector3(INF, 0, 0)
+var _side_val := 0.8
+
+
+func _in_exchange() -> bool:
+	if area != "town":
+		return false
+	var hc := Vector2(float(MD.EXCH_C[0]), float(MD.EXCH_C[1]) - 3.0)
+	return Vector2(hero.position.x, hero.position.z).distance_to(hc) < 6.5
+
+
+func _clear_side() -> float:
+	if area != "town":
+		return 0.8
+	var key := Vector3(snappedf(hero.position.x, 0.5), snappedf(hero.position.z, 0.5), snappedf(cam_yaw, 0.1))
+	if key == _side_key:
+		return _side_val
+	_side_key = key
+	_side_val = 0.8
+	for off in [0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 0.0, PI]:
+		var y: float = cam_yaw + off
+		var dir := Vector2(sin(y), cos(y))
+		var clear := true
+		var d := 0.8
+		while d <= 5.4:
+			if _blocked(Vector2(hero.position.x, hero.position.z) + dir * d, 0.2):
+				clear = false
+				break
+			d += 0.4
+		if clear:
+			_side_val = off
+			break
+	return _side_val
 
 
 func _look_point() -> Vector3:
@@ -1327,6 +1518,8 @@ func _look_point() -> Vector3:
 		return hero.position + Vector3(0, -0.25, 0)
 	if low_frame and _at_green():
 		return Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1])) + Vector3(0.0, -2.2, 13.0)
+	if low_frame and _in_exchange():
+		return hero.position + fwd * 0.6 + Vector3(0, -0.3, 0)
 	if low_frame:
 		return hero.position + fwd * 1.1 + Vector3(0, -1.5, 0)
 	return hero.position + Vector3(0, 1.0, 0)
@@ -1395,6 +1588,10 @@ func _process(delta: float) -> void:
 	if sky_timer <= 0.0:
 		sky_timer = 5.0
 		_update_sky()
+	if not _hero_walk.is_empty() and _step_walker(_hero_walk, delta, true):
+		_hero_walk = {}
+		hero.set_walking(false)
+		walk_ended.emit()
 	for npc in npcs:
 		if is_instance_valid(npc["n"]):
 			_npc_step(npc, delta)

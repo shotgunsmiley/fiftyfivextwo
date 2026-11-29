@@ -6638,7 +6638,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen
 import item_gen as IG
 import theme_sets as TS
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 WEAR_SLOTS = ['head', 'back', 'neck', 'body', 'waist', 'hands', 'feet', 'tool']
 SLOT_NAMES = {'head': 'Head', 'back': 'Back', 'neck': 'Neck', 'body': 'Body', 'waist': 'Waist', 'hands': 'Hands',
               'feet': 'Feet', 'tool': 'Pickaxe look'}
@@ -7786,6 +7786,15 @@ for _p in ('/wardrobe/wear', '/profile/appearance', '/title', '/crew/color', '/c
 GET_PUBLIC.update({'/worlds': h_worlds})
 GET_AUTH.update({'/player': h_player, '/friends': h_friends_live, '/me': h_me_live})
 POST_AUTH.update({'/live/poll': h_live_poll, '/live/leave': h_live_leave, '/chat/send': h_send_live, '/emote': h_emote_live})
+
+
+# ---------------------------------------------------------------- 1.5 living town (town_life.py)
+import town_life
+town_life.install(globals())
+import town_collect
+town_collect.install(globals(), town_life)
+import town_world
+town_world.install(globals(), town_life, town_collect)
 
 
 # ---------------------------------------------------------------------------

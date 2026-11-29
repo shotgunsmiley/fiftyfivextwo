@@ -22,6 +22,7 @@ var play_box: VBoxContainer
 var trip := {}
 var busy := false
 var open := false
+var hollow_next := false
 
 
 func init(m) -> void:
@@ -86,6 +87,12 @@ func _render(e, r: Dictionary = {}) -> void:
 		UI.add_label(c, "Deepest floor so far: %s" % UI.n(r.get("deepest", M.profile.get("deepest", 0))), 19, UI.GOLD)
 		var go_b := UI.add_button(start_box, "LIGHT THE LAMP (6 coal)", "amber", 70, 24)
 		go_b.pressed.connect(_start)
+		# 1.7: the Hollow, the sealed lowest level, once chapter 4 of the Sundered Map opens it
+		if M.town != null and bool(M.town.state.get("world", {}).get("hollow", false)):
+			var hb := UI.add_button(start_box, "ENTER THE HOLLOW (best floor %d)" % int(M.town.state["world"].get("hollow_best", 0)), "void", 64, 22)
+			hb.pressed.connect(func():
+				hollow_next = true
+				_start())
 		var back := UI.add_button(start_box, "BACK TO THE MINE", "stone", 56, 20)
 		back.pressed.connect(func(): M.go("mine"))
 		return
@@ -114,7 +121,8 @@ func _render(e, r: Dictionary = {}) -> void:
 
 
 func _start() -> void:
-	var r: Dictionary = await M.api.post("/expedition/start", {})
+	var r: Dictionary = await M.api.post("/expedition/start", {"hollow": hollow_next})
+	hollow_next = false
 	if not r.get("ok", false):
 		M.error_toast(r)
 		return
