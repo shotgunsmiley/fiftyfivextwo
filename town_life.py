@@ -472,7 +472,7 @@ def brief(u):
     lt = L(u)
     return {'surge': max(0, int(t['surge_until'] - now())), 'wish': max(0, int(t['wish_until'] - now())),
             'lantern': max(0, int(t['lantern_until'] - now())), 'total_level': total_level(u),
-            'buffs': {k: buff_left(u, k) for k in ('rested', 'meal', 'second_wind') if buff_left(u, k)},
+            'buffs': {k: buff_left(u, k) for k in ('rested', 'meal', 'second_wind', 'bread') if buff_left(u, k)},
             'tonics': lt['tonics'], 'xp_mult': round(xp_mult(u), 2)}
 
 

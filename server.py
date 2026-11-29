@@ -7191,6 +7191,8 @@ import town_life
 town_life.install(globals())
 import town_collect
 town_collect.install(globals(), town_life)
+import town_world
+town_world.install(globals(), town_life, town_collect)
 
 
 # ---------------------------------------------------------------------------
