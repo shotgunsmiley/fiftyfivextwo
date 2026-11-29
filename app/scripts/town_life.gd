@@ -274,7 +274,7 @@ func go(place: String) -> void:
 			M.close_panel()
 			M.open_panel("npc")
 			return
-		target = n.position
+		target = n.global_position
 		_hold(key)
 	elif place.begins_with("proj:") or place == "street":
 		current = place
@@ -300,10 +300,27 @@ func go(place: String) -> void:
 	if away.length() < 0.1:
 		away = Vector3(0, 0, 1)
 	var stand := target + away.normalized() * 1.35
+	# someone who stands still (a clerk at a counter, the healer by her hall): talk to them from the
+	# front, where there's room, so the camera behind you isn't stuck inside a wall
+	if n != null and is_instance_valid(n) and not _wanders(n):
+		var f := -n.global_transform.basis.z
+		f.y = 0.0
+		if f.length() > 0.1:
+			var front := target + f.normalized() * 1.35
+			var f2 := Vector2(front.x, front.z)
+			if world._walkable(f2) and not world._blocked(f2, 0.3):
+				stand = front
 	await world.walk_to({"p": [stand.x, 0, stand.z], "look": [target.x, 0, target.z]}, "")
 	if n != null and is_instance_valid(n):
 		world._face(world.hero.position, n)
 	M.open_panel("npc")
+
+
+func _wanders(n: Node3D) -> bool:
+	for d in world.npcs:
+		if d["n"] == n:
+			return true
+	return false
 
 
 # The nearest spot to p that you can walk up to (some cottages sit at the edge of the town).

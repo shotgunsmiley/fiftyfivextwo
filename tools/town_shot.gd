@@ -55,6 +55,19 @@ func _process(delta: float) -> bool:
 			[46.5, func(): main.close_panel(); main.go("town")],
 			[56.0, func(): _snap("w08_town")],
 		]
+	elif mode == "front":    # people who stand still: you talk to them from the front
+		plan = [
+			[10.0, func(): main.go("npc:odo")],
+			[30.0, func(): _snap("f01_clerk")],
+			[30.5, func(): main.go("npc:healer")],
+			[52.0, func(): _snap("f02_healer")],
+			[52.5, func(): main.go("npc:dorran")],
+			[60.0, func(): _snap("f03_sparring")],
+			[60.5, func(): main.go("npc:varga")],
+			[75.0, func(): _snap("f04_champion")],
+			[75.5, func(): main.go("npc:merchant")],
+			[95.0, func(): _snap("f05_merchant")],
+		]
 	elif mode == "bench":
 		plan = [
 			[10.0, func(): main.go("bench")],

@@ -284,7 +284,8 @@ def _talk_lines(u, npc, out):
         lines.append("This week I need: %s. %s Work the anvil first, then bring it, and your name goes on my wall." % (
             ', '.join('%d %s' % (n, o) for o, n in cm['need'].items()), cm['why']))
     elif k == 'riddle':
-        lines.append(riddle()['q'] if S.is_weekend() else "I'm only in town at weekends. Come back Saturday for a riddle.")
+        lines.append("A riddle for a traveller! Guess right and there's a satchel in it for you." if S.is_weekend()
+                     else "I'm only in town at weekends. Come back Saturday for a riddle.")
     elif npc == 'nettle':
         lines.append("I also make legend bait: 2 crystal a pot. Fish with it in the right hour and something old might bite. "
                      "And bring me petals from your pots: 3 petals make a tonic too.")

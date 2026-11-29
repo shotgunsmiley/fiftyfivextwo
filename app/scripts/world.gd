@@ -1463,10 +1463,50 @@ func _cam_raw() -> Vector3:
 		var ec := Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1]))
 		return ec + Vector3(1.4, 6.4, 5.2)
 	if low_frame:
-		var y := cam_yaw + 0.8
+		var y := cam_yaw + _clear_side()
 		var side := Vector3(sin(y), 0, cos(y))
+		if _in_exchange():
+			# under the Exchange hall's roof: stay low and close so you see the booths, not the roof
+			return hero.position + side * 3.4 + Vector3(0, 2.0, 0)
 		return hero.position + side * (5.4 if area != "cabin" else 4.0) + Vector3(0, 4.0 if area != "cabin" else 2.8, 0)
 	return hero.position + Vector3(0, 1.0, 0) + back * (cam_zoom * cos(cam_pitch)) + Vector3(0, cam_zoom * sin(cam_pitch), 0)
+
+
+# 1.4: with a panel open the camera looks at you from the side. In a tight spot (a clerk's counter,
+# the healer's hall) that side can be inside a building, so try other sides until one is clear.
+var _side_key := Vector3(INF, 0, 0)
+var _side_val := 0.8
+
+
+func _in_exchange() -> bool:
+	if area != "town":
+		return false
+	var hc := Vector2(float(MD.EXCH_C[0]), float(MD.EXCH_C[1]) - 3.0)
+	return Vector2(hero.position.x, hero.position.z).distance_to(hc) < 6.5
+
+
+func _clear_side() -> float:
+	if area != "town":
+		return 0.8
+	var key := Vector3(snappedf(hero.position.x, 0.5), snappedf(hero.position.z, 0.5), snappedf(cam_yaw, 0.1))
+	if key == _side_key:
+		return _side_val
+	_side_key = key
+	_side_val = 0.8
+	for off in [0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 0.0, PI]:
+		var y: float = cam_yaw + off
+		var dir := Vector2(sin(y), cos(y))
+		var clear := true
+		var d := 0.8
+		while d <= 5.4:
+			if _blocked(Vector2(hero.position.x, hero.position.z) + dir * d, 0.2):
+				clear = false
+				break
+			d += 0.4
+		if clear:
+			_side_val = off
+			break
+	return _side_val
 
 
 func _look_point() -> Vector3:
@@ -1478,6 +1518,8 @@ func _look_point() -> Vector3:
 		return hero.position + Vector3(0, -0.25, 0)
 	if low_frame and _at_green():
 		return Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1])) + Vector3(0.0, -2.2, 13.0)
+	if low_frame and _in_exchange():
+		return hero.position + fwd * 0.6 + Vector3(0, -0.3, 0)
 	if low_frame:
 		return hero.position + fwd * 1.1 + Vector3(0, -1.5, 0)
 	return hero.position + Vector3(0, 1.0, 0)
