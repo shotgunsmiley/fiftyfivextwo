@@ -21,6 +21,7 @@ const ABOUT := {"quickdraw": "Reaction. Tap the moment the pad turns green. 5 ro
 const SHORT := {"quickdraw": "QUICK", "sequence": "RUNES", "sniper": "SNIPER", "strikeoff": "STRIKE", "tempo": "TEMPO",
 	"cartrun": "CART", "oresort": "SORT", "stack": "STACK"}
 const DuelView = preload("res://scripts/duel_view.gd")
+const FlowerGames = preload("res://scripts/screens/flowers.gd")
 # The Training Knight: the sparring partner in practice and cups.
 const KNIGHT_LOOK := {"skin": 0, "hair_style": 0, "hair_color": 4, "shirt": 0, "pants": 3, "accent": 1, "face": 4}
 const EMOTE_TEXT := {"cheer": "Cheer", "wow": "Wow", "laugh": "Ha!", "gg": "GG", "fire": "Fire", "salute": "Salute"}
@@ -50,7 +51,9 @@ func init(m) -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(shell)
 	UI.add_title(shell, "SAND DUEL", "Pure skill. Same challenge for both players. No gear bonuses.")
-	tabs = UI.add_tabs(shell, ["practice", "duels", "tournaments", "more"], ["PRACTICE", "DUELS", "CUPS", "MORE"], _set_tab)
+	tabs = UI.add_tabs(shell, ["practice", "duels", "tournaments", "flowers", "more"], ["PRACTICE", "DUELS", "CUPS", "FLOWERS", "MORE"], _set_tab)
+	for k in tabs.keys():
+		tabs[k].add_theme_font_size_override("font_size", 17)
 	body = UI.add_scroll(shell)
 	UI.set_tab(tabs, tab)
 
@@ -65,6 +68,12 @@ func on_open() -> void:
 
 func on_close() -> void:
 	open = false
+
+
+# While a skill game or a sword fight is on screen, the close button hides and Android back
+# is ignored, so a stray tap cannot walk you out of a staked duel.
+func blocks_close() -> bool:
+	return playing
 
 
 func prefill_challenge(username: String) -> void:
@@ -99,6 +108,11 @@ func _refresh() -> void:
 			_render_duels()
 	elif tab == "more":
 		await _render_more()
+	elif tab == "flowers":
+		UI.clear(body)
+		var fg = FlowerGames.new()
+		body.add_child(fg)
+		fg.init(M)
 	else:
 		var r2: Dictionary = await M.api.get_json("/tournaments")
 		if r2.get("ok", false) and tab == "tournaments" and not playing:

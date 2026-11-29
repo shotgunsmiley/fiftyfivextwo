@@ -12,13 +12,21 @@ var tab := "buy"
 var body: VBoxContainer
 var sell_kind := "ore"
 var sell_item := "coal"
+# The Ultimate Exchange (exchange.gd) reuses this screen with its own title and tabs.
+var title_text := "THE MARKET"
+var sub_text := "Trade with other miners. 5% of every sale is burned."
+var tab_keys := ["buy", "sell", "mine", "rent"]
+var tab_labels := ["BUY", "SELL", "MY OFFERS", "RENTAL"]
 
 
 func init(m) -> void:
 	M = m
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	UI.add_title(self, "THE MARKET", "Trade with other miners. 5% of every sale is burned.")
-	tabs = UI.add_tabs(self, ["buy", "sell", "rent"], ["BUY", "SELL", "GEAR RENTAL"], _set_tab)
+	UI.add_title(self, title_text, sub_text)
+	tabs = UI.add_tabs(self, tab_keys, tab_labels, _set_tab)
+	if tab_keys.size() > 3:
+		for k in tabs.keys():
+			tabs[k].add_theme_font_size_override("font_size", 17)
 	body = UI.add_scroll(self)
 
 
@@ -47,6 +55,8 @@ func _refresh() -> void:
 		return
 	if tab == "buy":
 		_render_buy(r["listings"])
+	elif tab == "mine":
+		_render_mine(r["listings"])
 	else:
 		_render_sell(r["listings"])
 
@@ -142,24 +152,33 @@ func _render_sell(listings: Array) -> void:
 	go_b.pressed.connect(func():
 		var rr: Dictionary = await M.api.post("/market/sell", {"kind": sell_kind, "item": sell_item, "qty": int(qty.text), "price": int(price.text)})
 		if rr.get("ok", false):
-			M.toast("Listed!", UI.GOLD)
+			M.toast("Listed! Other players can buy it now.", UI.GOLD)
 			M.play("coin")
 			M.refresh_profile()
 		else:
 			M.error_toast(rr)
 		_refresh())
+	var n_mine := listings.filter(func(x): return x["mine"]).size()
+	if n_mine > 0:
+		UI.add_label(body, "You have %d item%s for sale. See them on MY OFFERS." % [n_mine, "" if n_mine == 1 else "s"], 17, UI.MUTED)
+
+
+func _render_mine(listings: Array) -> void:
 	var mine := listings.filter(func(x): return x["mine"])
-	if not mine.is_empty():
-		UI.add_label(body, "YOUR LISTINGS", 20, UI.AMBER)
+	if mine.is_empty():
+		UI.add_label(body, "You have nothing for sale. List something on the SELL tab.", 19, UI.MUTED)
+		return
+	UI.add_label(body, "Unsold items come back to you after 3 days. Cancel any time to get them back now.", 16, UI.MUTED)
 	for x in mine:
-		var row := UI.add_row(body, 6)
-		UI.add_label(row, "%s x %s for %s Emblems" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"]), UI.n(x["price"])], 18)
+		var c := UI.add_card(body, "dark")
+		var row := UI.add_row(c, 6)
+		UI.add_label(row, "%s x %s" % [UI.n(x["qty"]), _item_name(x["kind"], x["item"])], 20, UI.TEAL_L)
+		UI.add_label(row, "%s Emblems" % UI.n(x["price"]), 20, UI.GOLD)
 		var id: String = x["id"]
-		var cb := UI.add_button(row, "CANCEL", "red", 44, 16)
-		cb.custom_minimum_size = Vector2(130, 44)
-		cb.size_flags_horizontal = Control.SIZE_SHRINK_END
+		var cb := UI.add_button(c, "CANCEL AND TAKE BACK", "red", 46, 16)
 		cb.pressed.connect(func():
 			await M.api.post("/market/cancel", {"id": id})
+			M.toast("Taken back.", UI.CREAM)
 			M.refresh_profile()
 			_refresh())
 

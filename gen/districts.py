@@ -613,7 +613,7 @@ def build(g):
         'town_arena': {'p': [dx, 0, dz + 1.2], 'look': [dx, 0, dz + 6.0]},
         'town_exchange': {'p': [ex, 0, ez + 9.6], 'look': [ex, 0, ez + 12.0]},
         'duel_heal': {'p': [dx, 0, dz - 3.6], 'look': [dx, 0, dz - 9.0]},
-        'exchange_trade': {'p': [ex, 0, ez + 4.0], 'look': [ex, 0, ez - 3.0]},
+        'exchange_trade': {'p': [ex - 1.17, 0, ez + 2.9], 'look': [ex, 0, ez - 3.0]},   # between two columns, so the camera behind you sees in
     }
     wander = [[dx + 6, 0, dz - 2], [dx - 6, 0, dz - 2], [dx + 12, 0, dz - 8], [ex - 6, 0, ez + 8], [ex + 6, 0, ez + 8],
               [ex + 10, 0, ez - 2], [ex - 10, 0, ez - 2], [-22, 0, 0.5], [22, 0, -0.5]]

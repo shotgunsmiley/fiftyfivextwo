@@ -27,8 +27,8 @@ const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Sand
 const EXAMINE := {
 	"mine": "The way down to the Deep Veins. Warm air drifts up the shaft.",
 	"forge": "The smithy. Ore and a few Emblems become a pickaxe here.",
-	"arena": "Sand Duel. Hot sand, sandstone walls and a healer next door. Duels are fair here - gear stays outside.",
-	"exchange": "The Ultimate Exchange. Plant a seed, read the flowers: Hot/Cold and Flower Poker. A trading post is coming.",
+	"arena": "Sand Duel. Hot sand, sandstone walls and a healer next door. Skill duels, cups and the flower games.",
+	"exchange": "The Ultimate Exchange. The trading post: buy and sell ore, gems and fish with other players.",
 	"heal": "The healing hall. The healer patches up duellists for free.",
 	"hall": "The Hall of Chance. Provably fair, still a gamble.",
 	"tavern": "Warm, loud, smells of stew. Miners swap news and challenges here.",
@@ -43,7 +43,7 @@ const EXAMINE := {
 	"ground": "Packed earth. Nothing interesting.",
 }
 
-const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall", "exchange": "town_exchange",
+const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall", "exchange": "exchange_trade",
 	"tavern": "town_tavern", "board": "town_board", "market": "town_market", "network": "town_network"}
 const PLACE_MODELS := {"mine_entrance": "mine", "forge": "forge", "scoreboard": "arena", "duel_gate": "arena", "gambit_hall": "hall",
 	"exchange_hall": "exchange", "name_board": "exchange",
