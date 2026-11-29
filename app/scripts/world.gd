@@ -83,6 +83,7 @@ var _touches := {}
 var _pinch_d0 := 0.0
 var _pinch_z0 := 0.0
 var low_frame := false     # true while a panel covers the bottom of the screen
+var menu_frame := false    # 1.3: a menu covers the bottom half; tilt the camera so the hero shows above it
 var closeup := false       # 1.3 Wardrobe / Tailor try-on: the camera frames the hero up close
 var mannequins: Array = []           # 1.3 the Tailor's five mannequins (hero.gd, display only)
 var mannequin_sets: Array = []       # today's sets from /tailor
@@ -1312,6 +1313,8 @@ func _look_point() -> Vector3:
 	var fwd := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
 	if closeup:
 		return hero.position + Vector3(0, -0.25, 0)
+	if menu_frame and not _boss_cam():
+		return hero.position + Vector3(0, -1.9, 0) - Vector3(sin(cam_yaw), 0, cos(cam_yaw)) * 1.2
 	if low_frame and _at_green():
 		return Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1])) + Vector3(0.0, -2.2, 13.0)
 	if low_frame:

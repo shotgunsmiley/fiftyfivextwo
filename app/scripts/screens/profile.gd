@@ -373,6 +373,14 @@ func _settings() -> void:
 		M.world.set_brightness(float(levels[nb][1]))
 		_set_tab("settings"))
 	UI.add_label(c, "Brighter picture for dark screens or night time.", 15, UI.MUTED)
+	var si := clampi(int(M.settings.get("ui_size", 0)), 0, M.UI_SIZES.size() - 1)
+	var szb := UI.add_button(c, "MENU SIZE: %s" % M.UI_SIZES[si][0], "teal" if si == 0 else "stone", 60, 22)
+	szb.pressed.connect(func():
+		M.settings["ui_size"] = (si + 1) % M.UI_SIZES.size()
+		M.save_settings()
+		M.apply_ui_size()
+		_set_tab("settings"))
+	UI.add_label(c, "How big buttons and menus are drawn. Small keeps more of the world in view.", 15, UI.MUTED)
 	UI.add_label(c, "CAMERA", 18, UI.GOLD)
 	UI.add_label(c, "Drag to turn and tilt. Pinch to zoom. Tap the minimap to face north, hold it to reset the view.", 15, UI.MUTED)
 	for opt in [["cam_tall", "HIGH CAMERA"], ["cam_far", "EXTRA ZOOM"], ["cam_inv_yaw", "INVERT LEFT/RIGHT"], ["cam_inv_pitch", "INVERT UP/DOWN"]]:
