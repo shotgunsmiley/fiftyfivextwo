@@ -10,6 +10,7 @@ for k in list(os.environ):
         del os.environ[k]
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_WORLDS_OPEN'] = '1,2'   # World 2 is closed in the live game but its code is still tested
 os.environ['FIFTYFIVEXTWO_RATE_BURST'] = '400'
 os.environ['FIFTYFIVEXTWO_MAX_CONNECTIONS'] = '16'   # fewer request workers than phones: live sockets must not hold them
 os.environ.pop('DATABASE_URL', None)

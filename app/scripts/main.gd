@@ -1455,7 +1455,20 @@ func _poll_boss_book() -> void:
 
 # ================================================================== 1.4 worlds + live players
 # Two worlds share one map, one account and one bag; only the crowd differs.
+# World 2 is closed for now (2026-11-29): everyone plays on World 1 and the picker stays hidden.
+# Set this back to true (and open World 2 on the server) to bring the picker back.
+const WORLD_PICKER := false
+
+
 func choose_world(first: bool = false) -> void:
+	if not WORLD_PICKER:
+		if first or live.world == 0:
+			settings["world"] = 1
+			save_settings()
+			_join_world(1)
+		else:
+			toast("Everyone plays on one world for now.", UI.TEAL_L)
+		return
 	var cover := _show_overlay()
 	overlay_soft = not first
 	var shade := overlay
@@ -1517,7 +1530,7 @@ func _on_live_welcome(wid: int, _worlds: Array) -> void:
 	save_settings()
 	_update_world_badge()
 	_refresh_friend_names()
-	log_msg("You are on World %d. Tap another player to say hello." % wid, UI.TEAL_L)
+	log_msg(("You are on World %d. Tap another player to say hello." % wid) if WORLD_PICKER else "Other players are in town with you. Tap one to say hello.", UI.TEAL_L)
 
 
 func _on_live_tick(p: Dictionary) -> void:
@@ -1543,7 +1556,7 @@ func _update_world_badge() -> void:
 		UI.style_button(b, "stone")
 		return
 	var n: int = world.others.count() + 1
-	b.text = "W%d  %d" % [live.world, n]
+	b.text = ("W%d  %d" % [live.world, n]) if WORLD_PICKER else ("%d HERE" % n)
 	UI.style_button(b, "teal" if live.mode == "live" else ("amber" if live.mode == "poll" else "stone"))
 
 

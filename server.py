@@ -7202,6 +7202,9 @@ import base64 as _lb64
 
 WORLDS = {1: 'World 1', 2: 'World 2'}
 WORLD_DEFAULT = 1
+# Worlds players can pick. World 2 stays in the code but is closed for now (Gage, 2026-11-29).
+# To open it again set FIFTYFIVEXTWO_WORLDS_OPEN=1,2 on the server.
+WORLDS_OPEN = tuple(w for w in (to_int(x, 0) for x in os.environ.get('FIFTYFIVEXTWO_WORLDS_OPEN', '1').split(',')) if w in WORLDS) or (WORLD_DEFAULT,)
 WORLD_CAP = int(os.environ.get('FIFTYFIVEXTWO_WORLD_CAP', '150'))
 LIVE_AREAS = ('town', 'mine', 'lake')
 LIVE_TICK = 0.6
@@ -7219,7 +7222,7 @@ LIVE = {}                    # uid -> LiveConn
 
 def _wid(v):
     w = to_int(v, WORLD_DEFAULT)
-    return w if w in WORLDS else WORLD_DEFAULT
+    return w if w in WORLDS_OPEN else WORLDS_OPEN[0]
 
 
 def _num(v, lo=-LIVE_BOUND, hi=LIVE_BOUND):
@@ -7294,7 +7297,7 @@ def worlds_view(u=None):
     n = world_counts()
     mine = (u or {}).get('world', WORLD_DEFAULT)
     return [{'id': w, 'name': nm, 'players': n.get(w, 0), 'cap': WORLD_CAP, 'default': w == WORLD_DEFAULT,
-             'full': n.get(w, 0) >= WORLD_CAP, 'last': w == mine} for w, nm in WORLDS.items()]
+             'full': n.get(w, 0) >= WORLD_CAP, 'last': w == mine} for w, nm in WORLDS.items() if w in WORLDS_OPEN]
 
 
 def h_worlds(q):
@@ -7316,7 +7319,7 @@ def live_join(u, b, kind):
         if old is not None and old.alive and old.world == w:
             n[w] -= 1
         if n.get(w, 0) >= WORLD_CAP:
-            raise ApiError('world_full', '%s is full. Try the other world.' % WORLDS[w], 403)
+            raise ApiError('world_full', ('%s is full. Try the other world.' if len(WORLDS_OPEN) > 1 else '%s is full right now. Try again in a minute.') % WORLDS[w], 403)
         if sum(1 for c in LIVE.values() if c.alive) >= LIVE_MAX and old is None:
             raise ApiError('live_full', 'The worlds are full right now. Try again in a minute.', 503)
         c = LiveConn(u, w, kind)
@@ -7725,7 +7728,7 @@ Handler.do_GET = _v14_do_GET_w
 # ---- chat is per world, and what you say in it shows over your head
 def _v14_world_of(u):
     c = live_of(u['uid']) if u else None
-    return c.world if c else (u or {}).get('world', WORLD_DEFAULT)
+    return c.world if c else _wid((u or {}).get('world', WORLD_DEFAULT))
 
 _v14_real_channel = real_channel
 def real_channel(u, channel):
@@ -7764,7 +7767,7 @@ _v14_me = GET_AUTH['/me']
 def h_me_live(u, q):
     out = _v14_me(u, q)
     out['worlds'] = worlds_view(u)
-    out['world'] = u.get('world', WORLD_DEFAULT)
+    out['world'] = _wid(u.get('world', WORLD_DEFAULT))
     return out
 
 
@@ -7795,6 +7798,11 @@ import town_collect
 town_collect.install(globals(), town_life)
 import town_world
 town_world.install(globals(), town_life, town_collect)
+
+
+# ---------------------------------------------------------------- moderator tools (mod_tools.py)
+import mod_tools
+mod_tools.install(globals())
 
 
 # ---------------------------------------------------------------------------
