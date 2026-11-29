@@ -59,7 +59,7 @@ func redraw() -> void:
 	UI.clear(body)
 	var st: Dictionary = M.town.state
 	if st.is_empty():
-		UI.add_label(body, "Loading the town...", 22, UI.MUTED)
+		UI.add_label(body, "Town Life arrives with the next server update. Until then the townsfolk have nothing to say." if M.town.server_old else "Loading the town...", 22, UI.MUTED, true)
 		return
 	var brief: Dictionary = st.get("brief", {})
 	# the town's shared goals

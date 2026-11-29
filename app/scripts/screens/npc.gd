@@ -69,10 +69,20 @@ func on_close() -> void:
 	if sitting:
 		sitting = false
 		M.api.post("/town/rest", {"phase": "up"})
+	M.town.stand_up()
 
 
 func _process(delta: float) -> void:
 	if not sitting:
+		return
+	if not M.world.hero.seated:
+		# walked off the bench before the rest was done
+		sitting = false
+		M.api.post("/town/rest", {"phase": "up"})
+		M.town.stand_up()
+		if sit_label != null and is_instance_valid(sit_label):
+			sit_label.text = "You got up too soon."
+		redraw()
 		return
 	sit_left -= delta
 	if sit_label != null and is_instance_valid(sit_label):
@@ -88,6 +98,9 @@ func redraw() -> void:
 	UI.clear(body)
 	var st: Dictionary = M.town.state
 	var k := _key()
+	if M.town.server_old:
+		UI.add_label(body, "Town Life arrives with the next server update. Until then the townsfolk have nothing to say.", 20, UI.MUTED, true)
+		return
 	if not lines.is_empty():
 		var c := UI.add_card(body, "parch")
 		for l in lines:
@@ -198,17 +211,27 @@ func _bench() -> void:
 	if buffs.has("rested"):
 		sit_label.text = "You're Well Rested for %s." % _left(buffs["rested"])
 	b.pressed.connect(func():
+		b.disabled = true
 		var r: Dictionary = await M.api.post("/town/rest", {"phase": "sit"})
 		if r.get("ok", false):
 			sitting = true
 			sit_left = float(r.get("need", 25)) + 0.5
-			b.disabled = true)
+			sit_label.text = "Resting... %d" % ceili(sit_left)
+			M.town.sit_down()
+		else:
+			b.disabled = false
+			M.error_toast(r))
 
 
 func _stand() -> void:
 	var r: Dictionary = await M.api.post("/town/rest", {"phase": "up"})
+	M.town.stand_up()
 	if r.get("rested", false):
 		M.toast("Well Rested: +10% XP for 10 minutes.", UI.TEAL_L)
+	elif not r.get("ok", false):
+		M.error_toast(r)
+	else:
+		M.toast(str(r.get("message", "You get up.")), UI.MUTED)
 	await M.town.refresh()
 	redraw()
 

@@ -76,6 +76,8 @@ def install(g, tl, tc):
     global S, TL, TC
     TL, TC = tl, tc
     S = tl._NS(g)
+    for i, f in enumerate(S.FISH[:len(MARSH_FISH)]):
+        TL.FISH_ALIASES[MARSH_FISH[i]] = f[0]
     t = TL.T()
     for k, v in (('projects', {}), ('street', [])):
         t.setdefault(k, v)

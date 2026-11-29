@@ -605,6 +605,8 @@ def h_predict(u, b):
         raise S.ApiError('own_duel', 'You can\'t call your own duel.')
     if pick not in m['players']:
         raise S.ApiError('bad_pick')
+    if any(S.linked(u, S.DB['users'][x]) for x in m['players'] if x in S.DB['users']):
+        raise S.ApiError('own_duel', 'You can\'t call a duel you\'re tied to.')
     c = C(u)
     day = S.day_key()
     c['preds'] = {day: c['preds'].get(day, 0)}
@@ -656,7 +658,8 @@ def _apprentice(u, tot):
             c['app'].append(need)
             mentor = S.DB['users'][mid]
             S.W(mentor)
-            if mentor['satchels'] < S.SATCHEL_MAX:
+            # a mentor and an apprentice on the same phone or network are one person: no satchel
+            if mentor['satchels'] < S.SATCHEL_MAX and not S.linked(u, mentor):
                 mentor['satchels'] += 1
             u['ore']['iron'] += need
             S.push_inbox(mentor, {'kind': 'news', 'text': 'Your apprentice %s reached total level %d. A satchel for you.' % (u['username'], need)})

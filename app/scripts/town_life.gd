@@ -53,6 +53,7 @@ var folk := {}             # npc key -> Node3D
 var picks := []            # pickables we added (wanderers move, so their spots follow them)
 var built_root: Node = null
 var retry_t := 0.0
+var server_old := false     # the server has no town routes yet (app is newer than the server)
 var current := ""          # the npc (or "well" / "bench") the panel is showing
 var heard_treasure := {}   # place -> true, today's treasure rumours we heard
 var crier_label: Label3D = null
@@ -84,7 +85,7 @@ func _process(delta: float) -> void:
 		if n != null and is_instance_valid(n):
 			p["pos"] = n.position + Vector3(0, 1.3, 0)
 	# the first /town load waits for sign-in; keep trying until the town's state is here
-	if state.is_empty() and not loading:
+	if state.is_empty() and not loading and not server_old:
 		retry_t -= delta
 		if retry_t <= 0.0:
 			retry_t = 2.0
@@ -237,6 +238,7 @@ func refresh() -> void:
 	loading = true
 	var r: Dictionary = await M.api.get_json("/town")
 	loading = false
+	server_old = str(r.get("error", "")) == "not_found"
 	if r.get("ok", false):
 		state = r
 		_update_plaque()
@@ -317,6 +319,50 @@ func reach(p: Vector3) -> Vector3:
 			if world._walkable(q) and not world._blocked(q, 0.6):
 				return Vector3(q.x, p.y, q.y)
 	return p
+
+
+# ------------------------------------------------------------------ benches
+var sit_from := Vector3.ZERO
+var seated := false
+
+
+# Sit the hero down on the nearest bench: on the seat, facing out, legs over the edge.
+func sit_down() -> void:
+	var best = null
+	var bd := 1e9
+	for item in MD.TOWN:
+		if str(item["m"]) != "bench":
+			continue
+		var at := Vector3(float(item["p"][0]), 0, float(item["p"][2]))
+		var d: float = world.hero.position.distance_to(at)
+		if d < bd:
+			bd = d
+			best = item
+	if best == null or bd > 4.0:
+		return
+	var at := Vector3(float(best["p"][0]), 0, float(best["p"][2]))
+	var r := deg_to_rad(float(best["r"]))
+	var front := Vector3(sin(r), 0, cos(r))
+	# sit on whichever side of the seat you walked up from
+	if (world.hero.position - at).dot(front) < 0.0:
+		front = -front
+	sit_from = world.hero.position
+	world.hero.set_walking(false)
+	world.hero.position = at + front * 0.12
+	world._face(world.hero.position + front * 3.0)
+	world.hero.sit(true, 0.5)
+	seated = true
+
+
+func stand_up() -> void:
+	if not seated:
+		return
+	seated = false
+	if not world.hero.seated:
+		return          # already walked off (tapping elsewhere gets you up)
+	world.hero.sit(false)
+	if sit_from != Vector3.ZERO:
+		world.hero.position = sit_from
 
 
 # a wandering townsperson stops for a chat

@@ -271,6 +271,7 @@ def _skilled(fn, path):
 
     def w(u, b):
         xp0 = u.get('xp', 0)
+        L(u)['sit'] = 0          # working gets you up off the bench
         out = fn(u, b)
         if not isinstance(out, dict) or out.get('ok') is False:
             return out
@@ -677,14 +678,22 @@ def h_rest(u, b):
     return {'ok': True, 'rested': True, 'secs': REST_SECS, 'brief': brief(u)}
 
 
+FISH_ALIASES = {}            # other fishing grounds' fish -> the lake fish of the same rank (town_world fills it)
+
+
+def fish_rank(name):
+    names = [f[0] for f in S.FISH]
+    name = FISH_ALIASES.get(name, name)
+    return names.index(name) if name in names else 0
+
+
 def h_cook(u, b):
     fish = str(b.get('fish', ''))
     have = (u.get('fish') or {}).get(fish, 0)
     if have < 1:
         raise S.ApiError('no_fish', "You don't have that fish.")
     u['fish'][fish] -= 1
-    names = [f[0] for f in S.FISH]
-    rank = names.index(fish) if fish in names else 0
+    rank = fish_rank(fish)
     secs = MEAL_SECS + rank * 5 * 60
     give_buff(u, 'meal', secs)
     L(u)['meals'] += 1

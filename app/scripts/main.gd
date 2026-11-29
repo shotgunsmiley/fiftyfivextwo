@@ -1084,6 +1084,11 @@ func end_photo_mode() -> void:
 
 
 func error_toast(r: Dictionary) -> void:
+	if str(r.get("error", "")) == "not_found":
+		# the server hasn't been updated to this version of the app yet
+		toast("That isn't on the server yet - it arrives with the next server update.", UI.RED)
+		play("buzz")
+		return
 	toast(str(r.get("message", r.get("error", "Something went wrong."))), UI.RED)
 	play("buzz")
 

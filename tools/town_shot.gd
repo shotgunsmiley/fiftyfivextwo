@@ -55,6 +55,16 @@ func _process(delta: float) -> bool:
 			[46.5, func(): main.close_panel(); main.go("town")],
 			[56.0, func(): _snap("w08_town")],
 		]
+	elif mode == "bench":
+		plan = [
+			[10.0, func(): main.go("bench")],
+			[20.0, func(): _snap("b01_bench_panel")],
+			[20.5, func(): main.screens["npc"].body.get_child(0).emit_signal("pressed")],
+			[23.0, func(): _snap("b02_sitting")],
+			[47.5, func(): _snap("b03_rested")],
+			[49.0, func(): main.close_panel(); main.open_panel("life")],
+			[51.0, func(): _snap("b04_buff_in_life")],
+		]
 	elif mode == "w17done":    # everything built, chapter 3 read
 		plan = [
 			[9.0, func(): _snap("d01_town_built")],
