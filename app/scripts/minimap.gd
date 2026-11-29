@@ -6,7 +6,7 @@ extends Control
 const UI = preload("res://scripts/ui.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const R := 74.0                        # radius in pixels
-const SHORT := {"mine": "M", "forge": "F", "arena": "A", "hall": "H", "tavern": "T", "board": "B", "market": "$", "network": "*"}
+const SHORT := {"mine": "M", "forge": "F", "arena": "D", "exchange": "X", "hall": "H", "tavern": "T", "board": "B", "market": "$", "network": "*"}
 const ORE := {1: Color("#8a8580"), 2: Color("#c07a50"), 3: Color("#3fd0bd"), 4: Color("#a77cf0")}
 
 var M
@@ -29,7 +29,7 @@ func _process(delta: float) -> void:
 
 func _view_radius() -> float:
 	var a: String = M.world.area
-	return {"town": 17.0, "cabin": 5.0}.get(a, 11.0)
+	return {"town": 20.0, "cabin": 5.0}.get(a, 11.0)
 
 
 func _to_map(p: Vector3, hero_p: Vector3, yaw: float, scale_k: float) -> Vector2:
@@ -69,6 +69,15 @@ func _draw() -> void:
 				draw_circle(lc, 4.6 * k, Color("#2a6f86"))
 	elif w.area == "town":
 		draw_circle(_to_map(Vector3.ZERO, hp, yaw, k), 3.0 * k, Color("#8a7a5c"))   # the square
+		# v1.1: the roads, the Sand Duel desert and the Exchange square (clipped to the map circle)
+		for zone in [[-30.0, -2.0, 30.0, 2.0, Color("#7a6446")], [-60.0, -15.0, -24.0, 15.0, Color("#cdb27e")],
+				[26.0, -15.0, 58.0, 17.0, Color("#a8a294")]]:
+			var poly := PackedVector2Array()
+			for corner in [Vector3(zone[0], 0, zone[1]), Vector3(zone[2], 0, zone[1]), Vector3(zone[2], 0, zone[3]), Vector3(zone[0], 0, zone[3])]:
+				poly.append(_to_map(corner, hp, yaw, k))
+			var clipped := Geometry2D.intersect_polygons(poly, _circle_poly(c, R))
+			for cp in clipped:
+				draw_colored_polygon(cp, zone[4])
 	var f := PixelFont.font()
 	for p in w.pickables:
 		if p["kind"] == "boss":
@@ -113,3 +122,10 @@ func _draw() -> void:
 	draw_polyline(PackedVector2Array([tip, l, r, tip]), Color.BLACK, 1.5)
 	# north-ish marker: the way the camera looks is always up
 	draw_arc(c, R + 2, 0, TAU, 48, UI.AMBER, 3.0)
+
+
+func _circle_poly(c: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(32):
+		out.append(c + Vector2(cos(TAU * i / 32.0), sin(TAU * i / 32.0)) * r)
+	return out

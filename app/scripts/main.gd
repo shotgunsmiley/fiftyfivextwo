@@ -14,6 +14,7 @@ const SCREENS := {
 	"forge": preload("res://scripts/screens/forge.gd"),
 	"arena": preload("res://scripts/screens/arena.gd"),
 	"hall": preload("res://scripts/screens/hall.gd"),
+	"exchange": preload("res://scripts/screens/exchange.gd"),
 	"tavern": preload("res://scripts/screens/tavern.gd"),
 	"board": preload("res://scripts/screens/board.gd"),
 	"profile": preload("res://scripts/screens/profile.gd"),
@@ -27,7 +28,7 @@ const SCREENS := {
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
-const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
+const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "exchange"]
 const TIER_PITCH := {1: 0.85, 2: 1.0, 3: 1.25, 4: 0.7}
 const BADGE_NAMES := {"founding": "Founding Miner", "first_vein": "First Crack", "veins_100": "Seasoned Miner",
 	"veins_1000": "Mountain Mover", "streak_10": "On Fire", "streak_25": "Inferno", "node_1h": "Node Online",
@@ -38,7 +39,7 @@ const BADGE_NAMES := {"founding": "Founding Miner", "first_vein": "First Crack",
 const SOUNDS := ["clink", "thud", "coin", "rare", "levelup", "rune0", "rune1", "rune2", "rune3", "buzz", "go",
 	"anvil", "click", "flip", "roll", "boom", "win", "lose", "payday", "chime", "horn", "roar", "mhit", "victory", "escape"]
 const NAV := [["town", "house", "TOWN"], ["mine", "pickaxe", "MINE"], ["forge", "anvil", "FORGE"],
-	["arena", "swords", "ARENA"], ["hall", "dice", "HALL"], ["tavern", "bubble", "TAVERN"], ["board", "scroll", "BOARD"]]
+	["arena", "swords", "DUEL"], ["hall", "dice", "HALL"], ["exchange", "coin", "TRADE"], ["tavern", "bubble", "TAVERN"], ["board", "scroll", "BOARD"]]
 const SETTINGS_PATH := "user://fiftyfivextwo_settings.json"
 const SESSION_PATH := "user://fiftyfivextwo_session.json"
 
@@ -347,7 +348,7 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 	p.add_child(v)
 	var ic := UI.add_icon(v, icon_name, 40)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := UI.add_label(v, label, 15, UI.WHITE, true)
+	var l := UI.add_label(v, label, 13, UI.WHITE, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b := Button.new()
 	b.flat = true

@@ -308,7 +308,7 @@ class Mesh:
 # --------------------------------------------------------------------------- models
 M = {}
 
-HERO_STYLE = os.environ.get('HERO_STYLE', 'A')
+HERO_STYLE = os.environ.get('HERO_STYLE', 'R')   # R = the shipped classic faceted character
 HS = {   # body proportions per style (A: classic chunky, B: same but faceted, C: chunky with beard and jaw)
     'A': dict(smooth=True, sides=8, head=(0.155, 0.175, 0.165), chest=0.29, waist=0.21, depth=0.165, arm=0.098, hand=0.078,
               leg=0.125, hip=0.8, shoulder=0.34, beard=False),
@@ -461,7 +461,7 @@ APPEARANCE = {
     'pick': {'starter': '#8d8d8d', 'iron': '#9aa0a4', 'crystal': '#2A9D8F', 'void': '#6a3fa8'},
 }
 
-PATH_ANGLES = (0, 52, 105, 160, 255, 308)
+PATH_ANGLES = (0, 50, 140, 205, 310)   # v1.1: roads run east (90) and west (270) to the new districts
 
 def town_height(x, z):
     """Flat where people walk, rolling hills beyond the buildings."""
@@ -729,13 +729,18 @@ else:
     m_hero()
 m_town_props(); m_buildings(); m_mine()
 
+# v1.1: the bigger town (Sand Duel to the west, the Ultimate Exchange to the east)
+import sys as _sys, districts
+D_LAYOUT, D_LIGHTS, D_SPOTS, D_WANDER, D_FOOT = districts.build(_sys.modules[__name__])
+ROAD_ANGLES = (90, 270)
+
 # --------------------------------------------------------------------------- scene layouts
 def ring(r, deg):
     a = math.radians(deg)
     return [round(r * math.sin(a), 2), 0, round(-r * math.cos(a), 2)]
 
 TOWN_BUILDINGS = {   # name -> angle around the plaza (0 = north, away from the camera)
-    'mine': 0, 'gambit_hall': 52, 'tavern': 105, 'board': 160, 'arena': 255, 'forge': 308,
+    'mine': 0, 'gambit_hall': 50, 'tavern': 140, 'board': 205, 'forge': 310,
 }
 TOWN = [{'m': 'town_ground', 'p': [0, 0, 0], 'r': 0}, {'m': 'monument', 'p': [0, 0, 0], 'r': 0}]
 SPOTS = {}
@@ -751,23 +756,29 @@ for i in range(30):
     deg = i * 12 + rnd.uniform(-4, 4)
     if any(abs((deg - d + 180) % 360 - 180) < 16 for d in TOWN_BUILDINGS.values()):
         continue
+    if any(abs((deg - d + 180) % 360 - 180) < 24 for d in ROAD_ANGLES):
+        continue
     p = ring(17 + rnd.uniform(0, 5), deg)
     p[1] = round(town_height(p[0], p[2]) - 0.15, 2)
     TOWN.append({'m': ('tree', 'pine', 'oak', 'tree')[i % 4], 'p': p, 'r': rnd.uniform(0, 360), 's': round(0.85 + rnd.random() * 0.5, 2)})
 for i in range(26):     # a second, looser ring of trees up on the hills
     deg = i * 13.8 + rnd.uniform(-5, 5)
+    if any(abs((deg - d + 180) % 360 - 180) < 40 for d in ROAD_ANGLES):
+        continue
     p = ring(23 + rnd.uniform(0, 5), deg)
     p[1] = round(town_height(p[0], p[2]) - 0.2, 2)
     TOWN.append({'m': ('oak', 'tree', 'pine')[i % 3], 'p': p, 'r': rnd.uniform(0, 360), 's': round(0.9 + rnd.random() * 0.5, 2)})
-for i, deg in enumerate((25, 80, 135, 205, 230, 285, 335)):
+for i, deg in enumerate((25, 70, 115, 165, 235, 295, 335)):
     TOWN.append({'m': 'lamp_post', 'p': ring(8.2, deg), 'r': 0})
 for i in range(8):
     deg = rnd.uniform(0, 360)
+    if any(abs((deg - d + 180) % 360 - 180) < 20 for d in ROAD_ANGLES):
+        deg += 45
     p = ring(15 + rnd.uniform(0, 3), deg)
     p[1] = round(town_height(p[0], p[2]) - 0.1, 2)
     TOWN.append({'m': 'rock%d' % (i % 3), 'p': p, 'r': rnd.uniform(0, 360)})
 SPOTS['town_spawn'] = {'p': [0, 0, 6.5], 'look': [0, 0, 0]}
-TOWN_LIGHTS = [{'p': ring(8.2, d)[:1] + [2.6] + ring(8.2, d)[2:], 'c': '#ffb35c', 'r': 7, 'e': 1.2} for d in (25, 80, 135, 205, 230, 285, 335)]
+TOWN_LIGHTS = [{'p': ring(8.2, d)[:1] + [2.6] + ring(8.2, d)[2:], 'c': '#ffb35c', 'r': 7, 'e': 1.2} for d in (25, 70, 115, 165, 235, 295, 335)]
 TOWN_LIGHTS.append({'p': [0, 3, 0], 'c': '#5fe0cf', 'r': 9, 'e': 1.6})
 
 VEIN_SPOTS = {1: (-6.0, -1.5), 2: (-2.6, -6.4), 3: (2.6, -6.4), 4: (6.0, -1.5)}
@@ -1003,16 +1014,16 @@ FOOTPRINTS.update({'well': [('c', 0, 0, 0.95)], 'stall0': [('b', 0, 0, 1.2, 0.55
 
 # town additions: a well, two market stalls, barrels, crates and benches between the buildings
 TOWN.extend([{'m': 'well', 'p': ring(5.6, 192), 'r': 0},
-             {'m': 'stall0', 'p': ring(10.0, 28), 'r': -28 + 180}, {'m': 'stall1', 'p': ring(10.2, 132), 'r': -132 + 180},
-             {'m': 'barrel', 'p': ring(10.8, 282), 'r': 0}, {'m': 'barrel', 'p': ring(11.5, 286), 'r': 40},
-             {'m': 'crates', 'p': ring(11.0, 78), 'r': 20}, {'m': 'bench', 'p': ring(6.2, 230), 'r': -230},
+             {'m': 'stall0', 'p': ring(10.0, 28), 'r': -28 + 180}, {'m': 'stall1', 'p': ring(10.2, 245), 'r': -245 + 180},
+             {'m': 'barrel', 'p': ring(10.8, 292), 'r': 0}, {'m': 'barrel', 'p': ring(11.5, 296), 'r': 40},
+             {'m': 'crates', 'p': ring(11.0, 64), 'r': 20}, {'m': 'bench', 'p': ring(6.2, 230), 'r': -230},
              {'m': 'bench', 'p': ring(6.2, 335), 'r': -335}])
 TOWN_LIGHTS.append({'p': [ring(5.6, 192)[0], 1.4, ring(5.6, 192)[2]], 'c': '#7fb8d0', 'r': 3, 'e': 0.4})
 SPOTS['town_market'] = {'p': ring(7.4, 28), 'look': ring(10.0, 28)}
 SPOTS['town_network'] = {'p': [0, 0, 3.0], 'look': [0, 0, 0]}
 # NPC wander points (open plaza ground) and bird circle centres
 WANDER = [ring(r, d) for r, d in ((6.5, 10), (7.5, 60), (6.8, 118), (7.2, 170), (6.9, 215), (7.4, 262), (6.6, 300), (7.0, 345),
-                                  (10.5, 230), (10.5, 340), (4.5, 90), (4.5, 270))]
+                                  (10.5, 230), (10.5, 340), (4.5, 90), (4.5, 270))] + D_WANDER
 
 CABIN = [{'m': 'cabin_room', 'p': [0, 0, 0], 'r': 0}, {'m': 'fireplace', 'p': [-2.4, 0, -4.15], 'r': 0},
          {'m': 'shelves', 'p': [1.9, 0, -4.3], 'r': 0}, {'m': 'rug', 'p': [0, 0, 0.2], 'r': 0},
@@ -1041,6 +1052,11 @@ EXPED_LIGHTS = [{'p': [0, 2.9, -3.4], 'c': '#ffb35c', 'r': 7, 'e': 1.2}]
 SPOTS.update({'exped_spawn': {'p': [0, 0, 3.0], 'look': [0, 0, -1]}, 'exped_vein': {'p': [0, 0, 0.6], 'look': [0, 0, -1.4]}})
 EXPED_VEIN = [0, 0, -1.4]
 
+TOWN.extend(D_LAYOUT)
+TOWN_LIGHTS.extend(D_LIGHTS)
+SPOTS.update(D_SPOTS)
+FOOTPRINTS.update(D_FOOT)
+TOWN_WALK = districts.TOWN_WALK
 TOWN_SOLIDS = solids(TOWN)
 MINE_SOLIDS = solids(MINE)
 CABIN_SOLIDS = solids(CABIN)
@@ -1076,6 +1092,9 @@ def export(path):
              'const APPEARANCE = %s' % gd_value(APPEARANCE),
              'const TOWN = %s' % gd_value(TOWN),
              'const TOWN_LIGHTS = %s' % gd_value(TOWN_LIGHTS),
+             'const TOWN_WALK = %s' % gd_value(TOWN_WALK),
+             'const DUEL_C = %s' % gd_value(list(districts.DUEL_C)),
+             'const EXCH_C = %s' % gd_value(list(districts.EXCH_C)),
              'const MINE = %s' % gd_value(MINE),
              'const MINE_LIGHTS = %s' % gd_value(MINE_LIGHTS),
              'const SPOTS = %s' % gd_value(SPOTS),

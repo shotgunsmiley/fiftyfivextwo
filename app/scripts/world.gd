@@ -21,13 +21,15 @@ const SKY_SHADER = preload("res://shaders/sky.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
 const CLOUDS = preload("res://textures/clouds.png")
 const PixelFont = preload("res://scripts/pixel_font.gd")
-const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Arena", "hall": "Hall of Chance",
+const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Sand Duel", "hall": "Hall of Chance", "exchange": "Ultimate Exchange",
 	"tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal"}
 # long-press "examine" lines
 const EXAMINE := {
 	"mine": "The way down to the Deep Veins. Warm air drifts up the shaft.",
 	"forge": "The smithy. Ore and a few Emblems become a pickaxe here.",
-	"arena": "Sand, banners and old sword scratches. Duels are fair here - gear stays outside.",
+	"arena": "Sand Duel. Hot sand, sandstone walls and a healer next door. Duels are fair here - gear stays outside.",
+	"exchange": "The Ultimate Exchange. Plant a seed, read the flowers: Hot/Cold and Flower Poker. A trading post is coming.",
+	"heal": "The healing hall. The healer patches up duellists for free.",
 	"hall": "The Hall of Chance. Provably fair, still a gamble.",
 	"tavern": "Warm, loud, smells of stew. Miners swap news and challenges here.",
 	"board": "Notices, bounties and the week's cup.",
@@ -41,9 +43,10 @@ const EXAMINE := {
 	"ground": "Packed earth. Nothing interesting.",
 }
 
-const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall",
+const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall", "exchange": "town_exchange",
 	"tavern": "town_tavern", "board": "town_board", "market": "town_market", "network": "town_network"}
-const PLACE_MODELS := {"mine_entrance": "mine", "forge": "forge", "arena": "arena", "gambit_hall": "hall",
+const PLACE_MODELS := {"mine_entrance": "mine", "forge": "forge", "scoreboard": "arena", "duel_gate": "arena", "gambit_hall": "hall",
+	"exchange_hall": "exchange", "name_board": "exchange",
 	"tavern": "tavern", "notice_board": "board", "stall0": "market", "stall1": "market", "monument": "network"}
 const VEIN_MODELS := {1: "vein_coal", 2: "vein_iron", 3: "vein_crystal", 4: "vein_void"}
 const ORE_COLORS := {1: Color("#2c2b2a"), 2: Color("#8a5536"), 3: Color("#3fd0bd"), 4: Color("#8a5cd0")}
@@ -68,6 +71,10 @@ const HERO_PAD := 0.35     # how close a body may get to a solid object
 var astar: AStarGrid2D = null
 var grid_half := 15.0
 var grid_n := 0
+var grid_min := Vector2(-15, -15)   # v1.1: the walk grid is a rectangle (the town is wide, not round)
+var grid_nz := 0
+var walk_shapes: Array = []         # town: MD.TOWN_WALK (circles + boxes); others: one circle or square
+var walk_limit := 14.5
 var solids: Array = []
 var input_enabled := true
 var _press_pos := Vector2.ZERO
@@ -130,6 +137,10 @@ var boss_tag: Label3D = null
 var fighters := {}          # username -> {"n": hero, "next": float}
 var boss_focus := false     # the fight panel is open: frame the monster
 var my_name := ""
+# v1.1 districts
+var flower_nodes: Array = []
+var district_folk: Array = []
+var spar_gen := 0
 
 
 func _ready() -> void:
@@ -179,6 +190,9 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		area_root.remove_child(c)
 		c.queue_free()
 	pickables.clear()
+	flower_nodes.clear()
+	district_folk.clear()
+	spar_gen += 1
 	flickers.clear()
 	vein_nodes.clear()
 	vein_cracks.clear()
@@ -232,6 +246,8 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		area_root.add_child(mi)
 		if town and PLACE_MODELS.has(item["m"]):
 			pickables.append({"pos": mi.position + Vector3(0, 1.5, 0), "kind": "place", "id": PLACE_MODELS[item["m"]]})
+		if town and item["m"] in ["name_board", "duel_gate"]:
+			_name_plate(mi, item["m"])
 		if item.has("vein"):
 			pickables.append({"pos": mi.position + Vector3(0, 1.0, 0), "kind": "vein", "id": int(item["vein"])})
 			vein_nodes[int(item["vein"])] = mi
@@ -266,11 +282,13 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 	cam_height = 5.2
 	if town:
 		env.background_mode = Environment.BG_SKY
-		env.fog_depth_begin = 30.0
-		env.fog_depth_end = 70.0
-		env.fog_depth_curve = 1.4
+		# v1.1: a clearer, sunnier town - the haze starts further out over the bigger map
+		env.fog_depth_begin = 42.0
+		env.fog_depth_end = 95.0
+		env.fog_depth_curve = 1.6
 		_update_sky(true)
 		_spawn_townsfolk()
+		_spawn_district_folk()
 		_spawn_birds()
 		MB.set_snow(0.75 if season == "winter" else 0.0)
 	else:
@@ -319,8 +337,8 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		area_root.add_child(shaft)
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.12 if town else 1.05
+	env.adjustment_contrast = 1.03 if town else 1.06
+	env.adjustment_saturation = 1.2 if town else 1.05
 	if town:
 		_build_signs()
 		_build_leaders()
@@ -354,6 +372,26 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		pet.position = hero.position + Vector3(0.8, 0, 0.8)
 	if town and boss_state != "":
 		_apply_boss("", false)
+
+
+# v1.1: carved names on the Ultimate Exchange board and over the Sand Duel gate
+func _name_plate(mi: Node3D, model: String) -> void:
+	var l := Label3D.new()
+	l.font_size = 64
+	l.outline_size = 10
+	l.modulate = Color("#f4d27a")
+	l.outline_modulate = Color("#1a120a")
+	l.double_sided = true
+	if model == "name_board":
+		l.text = "ULTIMATE EXCHANGE"
+		l.pixel_size = 0.0062
+		l.position = Vector3(0, 2.3, 0.1)
+	else:
+		l.text = "SAND DUEL"
+		l.pixel_size = 0.0075
+		l.position = Vector3(0.6, 3.55, 0)
+		l.rotation.y = PI / 2
+	mi.add_child(l)
 
 
 func _vec(a: Array) -> Vector3:
@@ -405,8 +443,8 @@ func _update_sky(force: bool = false) -> void:
 	night = 1.0 - clampf(elev * 4.0 + 0.6, 0.0, 1.0)
 	var dusk := clampf(1.0 - absf(elev) * 4.0, 0.0, 1.0)
 	# v5.5.1: a bright moonlit night - still clearly night, but everything stays easy to see on a phone
-	var zen := Color("#22305a").lerp(Color("#5b86b8"), day)
-	var hor := Color("#3d4c72").lerp(Color("#a9bccb"), day).lerp(Color("#e0956a"), dusk * 0.55)
+	var zen := Color("#22305a").lerp(Color("#4f8ad0"), day)
+	var hor := Color("#3d4c72").lerp(Color("#b8d0e0"), day).lerp(Color("#e0956a"), dusk * 0.55)
 	sky_mat.set_shader_parameter("zenith", zen)
 	sky_mat.set_shader_parameter("horizon", hor)
 	sky_mat.set_shader_parameter("ground", hor.darkened(0.45))
@@ -423,8 +461,9 @@ func _update_sky(force: bool = false) -> void:
 	var moon_e := 0.75 * night
 	sun.light_energy = maxf(sun_e, moon_e)
 	sun.light_color = Color("#ffb070").lerp(Color("#fff0d6"), clampf(elev * 3.0, 0.0, 1.0)) if sun_e >= moon_e else Color("#b8c8f0")
-	env.ambient_light_color = Color("#8a98c4").lerp(Color("#c4c2b4"), day)
-	env.ambient_light_energy = lerpf(1.0, 0.95, day)
+	# v1.1: high, warm ambient light so the shaded sides stay bright (the classic flat-lit look)
+	env.ambient_light_color = Color("#8a98c4").lerp(Color("#d8d2bc"), day)
+	env.ambient_light_energy = lerpf(1.0, 1.15, day)
 	env.tonemap_exposure = (1.0 + 0.2 * night) * brightness
 	env.fog_light_color = hor
 	for f in flickers:
@@ -1006,29 +1045,75 @@ func _blocked(p: Vector2, pad: float = HERO_PAD) -> bool:
 
 
 func _build_grid(limit: float) -> void:
-	grid_half = limit + 1.0
-	grid_n = int(ceil(grid_half * 2.0 / CELL)) + 1
+	walk_limit = limit
+	if area == "town":
+		walk_shapes = MD.TOWN_WALK
+	elif area == "cabin":
+		walk_shapes = [["b", -limit, -limit, limit, limit]]
+	else:
+		walk_shapes = [["c", 0.0, 0.0, limit]]
+	var lo := Vector2(1e9, 1e9)
+	var hi := Vector2(-1e9, -1e9)
+	for sh in walk_shapes:
+		if sh[0] == "c":
+			lo = lo.min(Vector2(float(sh[1]) - float(sh[3]), float(sh[2]) - float(sh[3])))
+			hi = hi.max(Vector2(float(sh[1]) + float(sh[3]), float(sh[2]) + float(sh[3])))
+		else:
+			lo = lo.min(Vector2(float(sh[1]), float(sh[2])))
+			hi = hi.max(Vector2(float(sh[3]), float(sh[4])))
+	grid_min = lo - Vector2.ONE
+	grid_half = maxf(hi.x - lo.x, hi.y - lo.y) * 0.5 + 1.0
+	grid_n = int(ceil((hi.x - lo.x + 2.0) / CELL)) + 1
+	grid_nz = int(ceil((hi.y - lo.y + 2.0) / CELL)) + 1
 	astar = AStarGrid2D.new()
-	astar.region = Rect2i(0, 0, grid_n, grid_n)
+	astar.region = Rect2i(0, 0, grid_n, grid_nz)
 	astar.cell_size = Vector2(CELL, CELL)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()
-	var square := area == "cabin"
 	for i in range(grid_n):
-		for k in range(grid_n):
-			var p := _cell_pos(Vector2i(i, k))
-			var out := (absf(p.x) > limit or absf(p.y) > limit) if square else p.length() > limit
-			if out or _blocked(p):
+		for k in range(grid_nz):
+			if not _walkable(_cell_pos(Vector2i(i, k))):
 				astar.set_point_solid(Vector2i(i, k), true)
+	# solid objects: only test the cells under each object's bounding square (fast on phones)
+	for s in solids:
+		var c := Vector2(float(s[0]), float(s[1]))
+		var rad: float = (float(s[2]) if s.size() == 3 else Vector2(float(s[2]), float(s[3])).length()) + HERO_PAD + CELL
+		var a := _cell_of(c - Vector2(rad, rad))
+		var b := _cell_of(c + Vector2(rad, rad))
+		for i in range(a.x, b.x + 1):
+			for k in range(a.y, b.y + 1):
+				var q := Vector2i(i, k)
+				if not astar.is_point_solid(q) and _blocked_by(s, _cell_pos(q), HERO_PAD):
+					astar.set_point_solid(q, true)
+
+
+func _walkable(p: Vector2) -> bool:
+	for sh in walk_shapes:
+		if sh[0] == "c":
+			if p.distance_to(Vector2(float(sh[1]), float(sh[2]))) <= float(sh[3]):
+				return true
+		elif p.x >= float(sh[1]) and p.x <= float(sh[3]) and p.y >= float(sh[2]) and p.y <= float(sh[4]):
+			return true
+	return false
+
+
+func _blocked_by(s: Array, p: Vector2, pad: float) -> bool:
+	var d := p - Vector2(float(s[0]), float(s[1]))
+	if s.size() == 3:
+		return d.length() < float(s[2]) + pad
+	var r := float(s[4])
+	var lx := d.x * cos(r) - d.y * sin(r)
+	var lz := d.x * sin(r) + d.y * cos(r)
+	return absf(lx) < float(s[2]) + pad and absf(lz) < float(s[3]) + pad
 
 
 func _cell_pos(c: Vector2i) -> Vector2:
-	return Vector2(-grid_half + c.x * CELL, -grid_half + c.y * CELL)
+	return grid_min + Vector2(c.x * CELL, c.y * CELL)
 
 
 func _cell_of(p: Vector2) -> Vector2i:
-	var c := Vector2i(roundi((p.x + grid_half) / CELL), roundi((p.y + grid_half) / CELL))
-	return Vector2i(clampi(c.x, 0, grid_n - 1), clampi(c.y, 0, grid_n - 1))
+	var c := Vector2i(roundi((p.x - grid_min.x) / CELL), roundi((p.y - grid_min.y) / CELL))
+	return Vector2i(clampi(c.x, 0, grid_n - 1), clampi(c.y, 0, grid_nz - 1))
 
 
 # Nearest walkable cell (searching outward in rings).
@@ -1043,7 +1128,7 @@ func _free_cell(c: Vector2i) -> Vector2i:
 				if maxi(absi(i), absi(k)) != r:
 					continue
 				var q := c + Vector2i(i, k)
-				if q.x < 0 or q.y < 0 or q.x >= grid_n or q.y >= grid_n or astar.is_point_solid(q):
+				if q.x < 0 or q.y < 0 or q.x >= grid_n or q.y >= grid_nz or astar.is_point_solid(q):
 					continue
 				var d := Vector2(i, k).length()
 				if d < best_d:
@@ -1058,7 +1143,8 @@ func _clear_line(a: Vector2, b: Vector2) -> bool:
 	var steps := int(ceil(a.distance_to(b) / 0.2))
 	for i in range(1, steps + 1):
 		var p := a.lerp(b, float(i) / float(steps))
-		if p.length() > grid_half - 1.0 or _blocked(p, HERO_PAD * 0.9):
+		# v1.1: test the walk grid (solids already padded) instead of every object: fast on phones
+		if not _walkable(p) or astar.is_point_solid(_cell_of(p)):
 			return false
 	return true
 
@@ -1067,7 +1153,7 @@ func _clear_line(a: Vector2, b: Vector2) -> bool:
 func _path_between(start: Vector2, target: Vector2) -> Array:
 	var goal := target
 	var goal_cell := _free_cell(_cell_of(goal))
-	if _blocked(goal) or goal.length() > grid_half - 1.0:
+	if _blocked(goal) or not _walkable(goal):
 		goal = _cell_pos(goal_cell)
 	if _clear_line(start, goal):
 		return [goal]
@@ -1101,6 +1187,13 @@ func _walk_path(points: Array) -> void:
 	if points.is_empty():
 		return
 	hero.set_walking(true)
+	# v1.1: the town is three times wider, so long trips are a jog instead of a walk
+	var total := 0.0
+	var at: Vector2 = Vector2(hero.position.x, hero.position.z)
+	for q in points:
+		total += at.distance_to(q)
+		at = q
+	var run_speed := 4.2 if total < 14.0 else 6.8
 	walking_tween = create_tween()
 	var prev: Vector3 = hero.position
 	for q in points:
@@ -1109,7 +1202,7 @@ func _walk_path(points: Array) -> void:
 		if d < 0.05:
 			continue
 		walking_tween.tween_callback(_face.bind(p3, null))
-		walking_tween.tween_property(hero, "position", p3, clampf(d / 4.2, 0.08, 4.0))
+		walking_tween.tween_property(hero, "position", p3, clampf(d / run_speed, 0.08, 6.0))
 		prev = p3
 	walking_tween.tween_interval(0.01)
 	await walking_tween.finished
@@ -1127,11 +1220,7 @@ func walk_to(spot_d: Dictionary, tag: String = "") -> void:
 
 
 func walk_to_point(p: Vector3) -> void:
-	var lim: float = {"town": 14.0, "cabin": 3.8}.get(area, 8.0)
-	var flat := Vector2(p.x, p.z)
-	if flat.length() > lim:
-		flat = flat.normalized() * lim
-	await _walk_path(_path_to(flat))
+	await _walk_path(_path_to(Vector2(p.x, p.z)))
 
 
 func _cam_target() -> Vector3:
@@ -1157,6 +1246,10 @@ func _cam_raw() -> Vector3:
 		var side := d.cross(Vector3.UP)
 		return hero.position + d * 5.6 + side * 2.6 + Vector3(0, 5.2 if low_frame else 3.6, 0)
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
+	if low_frame and _at_green():
+		# v1.1 flower games: look over your shoulder at the planting green (panel covers the bottom)
+		var ec := Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1]))
+		return ec + Vector3(1.4, 6.4, 5.2)
 	if low_frame:
 		var y := cam_yaw + 0.8
 		var side := Vector3(sin(y), 0, cos(y))
@@ -1169,6 +1262,8 @@ func _look_point() -> Vector3:
 		# aim low so the monster sits in the half of the screen above the fight panel
 		return BOSS_POS.lerp(hero.position, 0.2) + Vector3(0, -0.4 if low_frame else 1.6, 0)
 	var fwd := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
+	if low_frame and _at_green():
+		return Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1])) + Vector3(0.0, -2.2, 13.0)
 	if low_frame:
 		return hero.position + fwd * 1.1 + Vector3(0, -1.5, 0)
 	return hero.position + Vector3(0, 1.0, 0)
@@ -1962,3 +2057,115 @@ func set_brightness(b: float) -> void:
 		_update_sky(true)
 	else:
 		env.tonemap_exposure = (1.0 if area == "cabin" else 1.25) * brightness
+
+
+# ===================================================================== v1.1 DISTRICTS
+# People who live in Sand Duel and at the Ultimate Exchange: a healer at the hall door,
+# two sparring duellists in the middle pit, a flower host on the green, clerks in the booths.
+func _folk(look: Dictionary, at: Vector3, face: Vector3, tool := "") -> Node3D:
+	var n = HeroScript.new()
+	area_root.add_child(n)
+	n.build(look, "starter")
+	n.position = at
+	_face(face, n)
+	if tool != "":
+		n.set_tool(tool)
+	district_folk.append(n)
+	return n
+
+
+func _spawn_district_folk() -> void:
+	var dc := Vector3(float(MD.DUEL_C[0]), 0, float(MD.DUEL_C[1]))
+	var ec := Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1]))
+	# the healer: white robe, red trim, by the hall door
+	_folk({"skin": 1, "hair_style": 1, "hair_color": 4, "shirt": 9, "pants": 2, "accent": 2, "face": 0},
+		dc + Vector3(1.3, 0, -4.4), dc + Vector3(1.3, 0, 2.0))
+	# two duellists sparring in the middle pit
+	var a = _folk({"skin": 2, "hair_style": 0, "hair_color": 1, "shirt": 4, "pants": 1, "accent": 1, "face": 3},
+		dc + Vector3(-1.1, 0, 6.0), dc + Vector3(1.1, 0, 6.0), "sword")
+	var b = _folk({"skin": 0, "hair_style": 2, "hair_color": 2, "shirt": 3, "pants": 0, "accent": 3, "face": 1},
+		dc + Vector3(1.1, 0, 6.0), dc + Vector3(-1.1, 0, 6.0), "sword")
+	_spar(a, b, spar_gen)
+	# a watcher at the rail of each outer pit
+	_folk(HeroScript.random_look(_rng(11)), dc + Vector3(-9.6, 0, 2.2), dc + Vector3(-9.6, 0, 6.0))
+	_folk(HeroScript.random_look(_rng(12)), dc + Vector3(9.0, 0, 2.2), dc + Vector3(9.6, 0, 6.0))
+	# the flower host stands across the green from you; clerks behind two booths
+	_folk({"skin": 3, "hair_style": 1, "hair_color": 0, "shirt": 7, "pants": 3, "accent": 1, "face": 2},
+		ec + Vector3(0, 0, 14.6), ec + Vector3(0, 0, 9.6))
+	for i in [1, 6]:
+		var ang := TAU * (float(i) + 0.5) / 8.0
+		var at := ec + Vector3(0, 0, -3.0) + Vector3(cos(ang), 0, sin(ang)) * 2.55
+		_folk(HeroScript.random_look(_rng(20 + i)), at, at + Vector3(cos(ang), 0, sin(ang)) * 3.0)
+
+
+func _rng(seed_v: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_v
+	return r
+
+
+func _spar(a, b, gen: int) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(a) or not is_instance_valid(b):
+		return
+	a.home_yaw = a.rotation.y
+	b.home_yaw = b.rotation.y
+	a.en_garde()
+	b.en_garde()
+	var home_a: Vector3 = a.position
+	var home_b: Vector3 = b.position
+	var turn := 0
+	while gen == spar_gen and is_instance_valid(a) and is_instance_valid(b):
+		await get_tree().create_timer(randf_range(1.6, 3.2)).timeout
+		if gen != spar_gen or not is_instance_valid(a) or not is_instance_valid(b):
+			return
+		var att = a if turn % 2 == 0 else b
+		var home: Vector3 = home_a if turn % 2 == 0 else home_b
+		turn += 1
+		await att.lunge(0.7)
+		if gen != spar_gen or not is_instance_valid(att):
+			return
+		await get_tree().create_timer(0.35).timeout
+		if gen != spar_gen or not is_instance_valid(att):
+			return
+		await att.return_to(home)
+
+
+# Flower games: plant the flowers on the green in front of the hero, one after another.
+# mine = the player's colours (one for Hot/Cold, five for Flower Poker); house = the host's.
+func plant_flowers(mine: Array, house: Array) -> void:
+	clear_flowers()
+	if area != "town":
+		return
+	var ec := Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1]))
+	var rows := [[mine, 11.3], [house, 13.4]]
+	for row in rows:
+		var cols: Array = row[0]
+		var n := cols.size()
+		for i in range(n):
+			var x := (float(i) - float(n - 1) / 2.0) * 0.85
+			var f := MB.instance("flower_" + str(cols[i]))
+			f.position = ec + Vector3(x, 0.13, float(row[1]))
+			f.rotation.y = randf() * TAU
+			f.scale = Vector3.ONE * 0.05
+			area_root.add_child(f)
+			flower_nodes.append(f)
+			_burst(f.position + Vector3(0, 0.1, 0), Color("#5a3f26"), 10, 1.6, 0.06, false, 0.5)
+			var tw := create_tween()
+			tw.tween_property(f, "scale", Vector3.ONE * 1.25, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			await get_tree().create_timer(0.22).timeout
+		await get_tree().create_timer(0.25).timeout
+
+
+func clear_flowers() -> void:
+	for f in flower_nodes:
+		if is_instance_valid(f):
+			f.queue_free()
+	flower_nodes.clear()
+
+
+func _at_green() -> bool:
+	if area != "town":
+		return false
+	var sp: Array = MD.SPOTS["town_exchange"]["p"]
+	return Vector2(hero.position.x - float(sp[0]), hero.position.z - float(sp[2])).length() < 3.0

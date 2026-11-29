@@ -193,7 +193,7 @@ def t_http_admin():
         st, r = call('/cashout/status', tok=r['token'])
         assert st == 200 and r['available'] is False and r['reason'] == 'cashout_off', r
         st, h = call('/health')
-        assert set(h) == {'ok', 'service', 'version', 'uptime', 'storage'} and h['version'] == '1.0.0', h
+        assert set(h) == {'ok', 'service', 'version', 'uptime', 'storage'} and h['version'] == '1.1.0', h
     finally:
         p.terminate()
         try:
