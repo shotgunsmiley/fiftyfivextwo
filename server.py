@@ -7186,6 +7186,11 @@ for _skill, (_n, _routes, _c, _m) in COMMIT_SKILLS.items():
             POST_AUTH[_p] = _timed(POST_AUTH[_p], _skill)
 
 
+# ---------------------------------------------------------------- 1.5 living town (town_life.py)
+import town_life
+town_life.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
