@@ -7398,6 +7398,7 @@ def live_handle(c, msg):
             c.ver['m'] += 1
         elif t == 'at':
             _live_place(c, msg)
+            c.known = {}       # the phone just (re)built this area and cleared its players: send everyone again
         elif t == 'busy':
             b = str(msg.get('b', ''))[:20]
             b = b if re.match(r'^[a-z_]*$', b) else ''

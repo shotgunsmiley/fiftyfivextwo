@@ -10,6 +10,7 @@ const WorldScript = preload("res://scripts/world.gd")
 const NodeScript = preload("res://scripts/node_client.gd")
 const LoginScript = preload("res://scripts/screens/login.gd")
 const LiveScript = preload("res://scripts/live.gd")
+const WarScript = preload("res://scripts/war.gd")
 const SCREENS := {
 	"mine": preload("res://scripts/screens/mine_panel.gd"),
 	"forge": preload("res://scripts/screens/forge.gd"),
@@ -24,6 +25,7 @@ const SCREENS := {
 	"fishing": preload("res://scripts/screens/fishing.gd"),
 	"cabin": preload("res://scripts/screens/cabin.gd"),
 	"mod": preload("res://scripts/screens/mod_panel.gd"),
+	"city": preload("res://scripts/screens/city.gd"),
 	"market": preload("res://scripts/screens/market.gd"),
 	"network": preload("res://scripts/screens/network.gd"),
 	"boss": preload("res://scripts/screens/boss_panel.gd"),
@@ -52,8 +54,8 @@ const DEST := {"town": ["house", "TOWN"], "mine": ["pickaxe", "MINE"], "forge": 
 	"hall": ["dice", "HALL"], "exchange": ["coin", "TRADE"], "tavern": ["bubble", "TAVERN"], "board": ["scroll", "BOARD"],
 	"garden": ["flower", "GARDEN"], "market": ["stall", "MARKET"], "tailor": ["scissors", "TAILOR"], "wardrobe": ["hanger", "WARDROBE"],
 	"network": ["emblem_crystal", "CRYSTAL"], "cabin": ["house", "HOME"], "settings": ["gear", "SETTINGS"], "layout": ["layout", "LAYOUT"],
-	"life": ["star", "TOWN LIFE"]}
-const DEST_ORDER := ["town", "life", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
+	"life": ["star", "TOWN LIFE"], "city": ["banner", "CITY WAR"]}
+const DEST_ORDER := ["town", "city", "life", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
 	"network", "cabin", "settings", "layout"]
 const BAR_DEFAULT := ["town", "mine", "exchange", "tavern"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
@@ -123,6 +125,11 @@ var audio    # audio.gd: ambience and music
 # 1.4 worlds + live players
 var live                      # live.gd
 var overlay_soft := false     # the open overlay is a menu that back / CLOSE may shut
+var war_ctl                   # war.gd: City War battles
+var city_signed := false
+var city := {}                # the latest /city answer
+var war_banner: PanelContainer = null
+var war_banner_label: Label = null
 var is_mod := false           # the server lists this account as a moderator (MOD panel)
 var mod_target := ""          # the player the MOD panel should open on
 var announce_seen := ""
@@ -172,6 +179,9 @@ func _ready() -> void:
 	world.hero_moved.connect(live.on_hero_moved)
 	world.area_ready.connect(live.on_area)
 	world.player_tapped.connect(_on_player_tapped)
+	war_ctl = WarScript.new()
+	war_ctl.setup(self)
+	add_child(war_ctl)
 	world.ground_tapped.connect(func(): follow_name = "")
 	live.ticked.connect(_on_live_tick)
 	live.welcomed.connect(_on_live_welcome)
@@ -318,6 +328,7 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 	api.post("/heartbeat", {})
 	node.start_session(str(prof.get("uid", "")))
 	_check_staff(me)
+	_city_hello()
 	var ev: Dictionary = me.get("events", {})
 	if ev.has("season"):
 		world.set_season(str(ev["season"]))
@@ -706,6 +717,8 @@ func go(place: String) -> void:
 
 
 func _on_vein_tapped(tier: int) -> void:
+	if world.area == "hollow":
+		return
 	if current != "mine":
 		open_panel("mine")
 	screens["mine"].select_tier(tier)
@@ -1579,6 +1592,13 @@ func _refresh_friend_names() -> void:
 
 # Tap another player: who they are, and what you can do together.
 func _on_player_tapped(nm: String) -> void:
+	if war_ctl != null and war_ctl.in_battle:
+		var mine := str(city.get("city", ""))
+		if world.others.city_of(nm) != "" and world.others.city_of(nm) == mine:
+			toast("%s is on your side." % nm, UI.TEAL_L)
+		else:
+			war_ctl.attack(nm)
+		return
 	play("click")
 	var cover := _show_overlay()
 	overlay_soft = true
@@ -1658,6 +1678,69 @@ func _on_player_tapped(nm: String) -> void:
 		info.text += "\nMODERATOR"
 
 
+# ---------------------------------------------------------------- City War
+func _city_hello() -> void:
+	var r: Dictionary = await api.post("/city/hello", {"dev": OS.get_unique_id()})
+	if not r.get("ok", false):
+		return
+	city = r
+	if not r.get("lore_seen", false):
+		_city_lore()
+
+
+func city_name(key: String) -> String:
+	return {"ember": "Emberhold", "tide": "Tidemark"}.get(key, key)
+
+
+func _city_lore() -> void:
+	var pages := [
+		["THE HEARTSEAM", "Long ago one kingdom stood over a glowing vein of ore called the Heartseam. When the old king died, his twin heirs split the land, and a great quake buried the vein deep beneath the hills."],
+		["TWO CITIES", "EMBERHOLD, the forge city, says the Heartseam is its birthright. TIDEMARK, the harbour city, says it belongs to whoever reaches it first. Every week both cities dig toward it."],
+		["THE HOLLOW DEEP", "On Saturday the tunnels break through into the Hollow Deep. Sign up at the War Call, hold the Crystal, and your city takes a share of the enemy treasury."]]
+	var mine := str(city.get("city", ""))
+	_lore_page(pages, 0, mine)
+
+
+func _lore_page(pages: Array, i: int, mine: String) -> void:
+	var cover := _show_overlay()
+	var box := UI.add_card(cover, "deep")
+	if i < pages.size():
+		UI.add_label(box, pages[i][0], 34, UI.GOLD, true)
+		var l := UI.add_label(box, pages[i][1], 20, UI.CREAM, true)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.add_button(box, "NEXT", "amber", 64, 24).pressed.connect(func(): _lore_page(pages, i + 1, mine))
+		return
+	UI.add_label(box, "WELCOME, CITIZEN OF", 22, UI.CREAM, true)
+	UI.add_label(box, city_name(mine).to_upper(), 40, Color("#ff7a66") if mine == "ember" else Color("#7ab0ff"), true)
+	var l2 := UI.add_label(box, "The game placed you here to keep the cities even. It's your city for good. Got a friend in the other city? You have 24 hours to use their name as a friend code (CITY WAR > MY CITY).", 18, UI.MUTED, true)
+	l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.add_button(box, "FOR %s!" % city_name(mine).to_upper(), "amber", 64, 24).pressed.connect(func():
+		_close_overlay()
+		play("horn")
+		api.post("/city/lore", {}))
+
+
+func set_war_banner(text: String) -> void:
+	if war_banner == null:
+		if layout == null:
+			return
+		war_banner = PanelContainer.new()
+		war_banner.add_theme_stylebox_override("panel", UI.box(Color("#1d2440"), Color("#ffd36b"), 3, 0))
+		layout.add_child(war_banner)
+		if boss_banner != null:
+			layout.move_child(war_banner, boss_banner.get_index() + 1)
+		var row := HBoxContainer.new()
+		war_banner.add_child(row)
+		war_banner_label = UI.add_label(row, "", 20, Color("#ffd36b"))
+		war_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		war_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var b := UI.add_button(row, "CITY", "amber", 52, 18)
+		b.custom_minimum_size = Vector2(110, 48)
+		b.pressed.connect(func(): open_panel("city"))
+	war_banner.visible = text != ""
+	war_banner_label.text = text
+
+
 # ---------------------------------------------------------------- moderators + reports
 func _check_staff(me: Dictionary = {}) -> void:
 	if me.is_empty():
@@ -1705,7 +1788,7 @@ func _follow_tick(delta: float) -> void:
 		return
 	follow_t = 1.2
 	var at = world.others.position_of(follow_name)
-	if at == null or world.area != "town" and not world.area in ["mine", "lake"]:
+	if at == null or world.area != "town" and not world.area in ["mine", "lake", "hollow"]:
 		toast("%s is not here any more." % follow_name, UI.MUTED)
 		follow_name = ""
 		return

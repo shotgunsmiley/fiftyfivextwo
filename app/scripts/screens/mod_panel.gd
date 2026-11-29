@@ -126,7 +126,8 @@ func _player() -> void:
 	if p.get("muted", false):
 		flags.append("MUTED")
 	if p.get("banned", false):
-		flags.append("BANNED (%s)" % str((p.get("ban") or {}).get("reason", "")))
+		var ban = p.get("ban", {})
+		flags.append("BANNED (%s)" % (str(ban.get("reason", "")) if ban is Dictionary else ""))
 	if p.get("flagged", false):
 		flags.append("ANTI-CHEAT FLAG")
 	if not flags.is_empty():

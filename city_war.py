@@ -31,8 +31,10 @@ import math, random, hashlib, datetime
 
 S = None
 
-CITIES = {'ember': {'name': 'Emberhold', 'color': 'red', 'gate': (-14.0, 0.0)},
-          'tide': {'name': 'Tidemark', 'color': 'blue', 'gate': (14.0, 0.0)}}
+# The Hollow Deep is the cavern under the mine (the phone draws the mine's rock with the war's
+# markers on it), so everything sits inside its 8.5 m radius, clear of the vein rocks.
+CITIES = {'ember': {'name': 'Emberhold', 'color': 'red', 'gate': (-7.0, 1.5)},
+          'tide': {'name': 'Tidemark', 'color': 'blue', 'gate': (7.0, 1.5)}}
 OTHER = {'ember': 'tide', 'tide': 'ember'}
 
 TITHE = 0.05
@@ -56,6 +58,7 @@ COUNTDOWN = 180
 BATTLE_SECS = 20 * 60
 LATE_JOIN = 5 * 60
 DUEL_SECS = 90
+SPAWN_IN = 1.5                          # metres inside your own gate where you stand
 EARLY_LEAD = 250
 RESPAWN = 15.0
 IDLE_KICK = 120.0
@@ -71,10 +74,10 @@ SWING_CD = 0.6
 REACH = 2.6
 BLOCK_SECS = 0.35
 BLOCK_CD = 1.2
-CRYSTAL = (0.0, 0.0)
-CRYSTAL_R = 4.0
-POSTS = [(0.0, 9.0), (0.0, -9.0), (-7.0, 6.0)]
-POST_R = 2.5
+CRYSTAL = (0.0, 1.5)
+CRYSTAL_R = 2.2
+POSTS = [(-4.5, 5.5), (4.5, 5.5), (0.0, -3.5)]
+POST_R = 1.5
 GATE_HP = 600
 GATE_DIG_BONUS = 200
 PTS = {'crystal': 3, 'post': 1, 'ko': 5, 'ko_crit': 3, 'gate': 40, 'gate_hit': 0}
@@ -506,11 +509,17 @@ def _start_battle(world, w, war):
         _pull_in(uid, war['f'][uid]['city'])
 
 
+def spawn(city):
+    """Where a fighter stands at the start and after a knockout: just inside their own gate."""
+    gx, gz = CITIES[city]['gate']
+    return (gx - SPAWN_IN if gx > 0 else gx + SPAWN_IN, gz)
+
+
 def _pull_in(uid, city):
     c = S.live_of(uid)
     if c is None:
         return
-    gx, gz = CITIES[city]['gate']
+    gx, gz = spawn(city)
     with S.LIVE_LOCK:
         c.area = 'hollow'
         c.x, c.z, c.path, c.speed, c.t0 = gx, gz, [], 0.0, S.now()
@@ -771,7 +780,7 @@ def h_strike(u, b):
         nm = S.DB['users'].get(rg['target'], {}).get('username', '')
         _event(war, 'ko', '%s > %s' % (u['username'], nm))
         out['ko'] = nm
-        gx, gz = CITIES[tf['city']]['gate']
+        gx, gz = spawn(tf['city'])
         c = S.live_of(rg['target'])
         if c is not None:
             with S.LIVE_LOCK:
@@ -908,6 +917,11 @@ def _marks(war, win):
 
 
 # ---------------------------------------------------------------- views
+def field():
+    return {'gates': {c: list(v['gate']) for c, v in CITIES.items()}, 'spawns': {c: list(spawn(c)) for c in CITIES}, 'crystal': list(CRYSTAL), 'crystal_r': CRYSTAL_R,
+            'posts': [list(p) for p in POSTS], 'post_r': POST_R, 'reach': REACH}
+
+
 def war_view(u):
     world = live_world(u)
     w = W(world)
@@ -928,6 +942,8 @@ def war_view(u):
             v['duel'] = max(0, int(war.get('duel_until', 0) - S.now())) if war.get('duel_until') else 0
             v['champs'] = {c: S.DB['users'].get(x, {}).get('username', '') for c, x in war.get('champs', {}).items()}
             v['events'] = war.get('events', [])[-8:]
+            v['field'] = field()
+            v['my_city'] = me
             f = war.get('f', {}).get(u['uid'])
             if f:
                 v['me'] = {'hp': f['hp'], 'state': f['state'], 'down': max(0, round(f['down_until'] - S.now(), 1)) if f['down_until'] else 0,
