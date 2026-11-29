@@ -127,6 +127,37 @@ func redraw() -> void:
 		var key: String = pair[0]
 		var bt := UI.add_button(grid, str(pair[1]).to_upper(), "dark", 52, 18)
 		bt.pressed.connect(func(): M.go(key if key == "stand" else "npc:" + key))
+	# 1.7 the season and the town's projects
+	var wv: Dictionary = st.get("world", {})
+	var sn: Dictionary = wv.get("season", {})
+	if not sn.is_empty():
+		var sc := UI.add_card(body, "gold")
+		UI.add_label(sc, "%s  -  tier %d/%d  (ends in %d days)" % [str(sn.get("name", "")).to_upper(), int(sn.get("tier", 0)), int(sn.get("tiers", 20)),
+			int(sn.get("ends_in", 0)) / 86400], 22, UI.GOLD)
+		var per := float(sn.get("per_tier", 400))
+		UI.add_bar(sc, (float(sn.get("xp", 0)) - per * float(sn.get("tier", 0))) / per if int(sn.get("tier", 0)) < int(sn.get("tiers", 20)) else 1.0, UI.GOLD, 18)
+		UI.add_label(sc, "Every XP in any skill climbs the season. Tier 20 is a cape you can only get this season.", 16, UI.MUTED)
+		var unclaimed := 0
+		for t in range(1, int(sn.get("tier", 0)) + 1):
+			if not t in sn.get("claimed", []):
+				unclaimed += 1
+		if unclaimed > 0:
+			UI.add_button(sc, "CLAIM %d SEASON REWARDS" % unclaimed, "green").pressed.connect(func(): _act("/world/season/claim"))
+	var pj := UI.add_card(body)
+	UI.add_label(pj, "TOWN PROJECTS (everyone builds)", 22, UI.GOLD)
+	for p in wv.get("projects", []):
+		var pid := str(p.get("id", ""))
+		var row := UI.add_row(pj, 8)
+		var l := UI.add_label(row, "%s  %s" % [str(p.get("name", "")), "DONE" if p.get("done", false) else "%d%%" % int(float(p.get("frac", 0)) * 100)], 18,
+			UI.GREEN if p.get("done", false) else UI.CREAM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var b := UI.add_button(row, "VIEW", "dark", 44, 16)
+		b.custom_minimum_size.x = 110
+		b.size_flags_horizontal = Control.SIZE_SHRINK_END
+		b.pressed.connect(func(): M.go("proj:" + pid))
+	var row2 := UI.add_row(pj, 8)
+	UI.add_button(row2, "THE SUNDERED MAP", "void", 48, 16).pressed.connect(func(): M.go("npc:gutch"))
+	UI.add_button(row2, "LANTERN ROW", "stone", 48, 16).pressed.connect(func(): M.go("street"))
 	# collections at a glance
 	var cl := UI.add_card(body)
 	UI.add_label(cl, "COLLECTIONS", 22, UI.GOLD)

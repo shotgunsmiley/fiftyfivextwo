@@ -625,9 +625,9 @@ func go(place: String) -> void:
 	if place == "boss":
 		open_boss()
 		return
-	if place.begins_with("npc:") or place == "well" or place == "bench" or place == "stand":
+	if place.begins_with("npc:") or place.begins_with("proj:") or place in ["well", "bench", "stand", "street"]:
 		pending_place = place
-		if world.area != "town":
+		if world.area != "town" and not town.has_here(place) and not place.begins_with("proj:") and place != "street":
 			close_panel()
 			world.show_area("town")
 			await get_tree().create_timer(0.4).timeout
@@ -1106,6 +1106,8 @@ func open_lake() -> void:
 	world.show_area("lake")
 	audio.set_area("lake")
 	open_panel("fishing")
+	if town != null and town.grows != null:
+		town.grows.on_lake_opened()
 
 
 func vibrate(ms: int) -> void:

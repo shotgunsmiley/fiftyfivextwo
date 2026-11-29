@@ -6,12 +6,15 @@ var out := "/tmp/town"
 var t := 0.0
 var step := 0
 var main
+var mode := ""
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out = args[0]
+	if args.size() > 1:
+		mode = args[1]
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(720, 1280)
 	main = load("res://main.tscn").instantiate()
@@ -25,7 +28,42 @@ func _snap(name: String) -> void:
 
 func _process(delta: float) -> bool:
 	t += delta
-	var plan := [
+	var plan := []
+	if mode == "w17":    # 1.7: projects, Lantern Row, the lake ferry, the story, seasons
+		plan = [
+			[9.0, func(): main.go("proj:bakery")],
+			[11.0, func(): _snap("w01_bakery_project")],
+			[11.5, func(): main.go("proj:ferry")],
+			[13.0, func(): _snap("w02_ferry_project")],
+			[13.5, func(): main.go("street")],
+			[15.0, func(): _snap("w03_lantern_row")],
+			[15.5, func(): main.go("npc:gutch")],
+			[27.0, func(): _snap("w04_story")],
+			[27.5, func(): main.go("life")],
+			[29.0, func(): main.screens["life"].body.get_parent().scroll_vertical = 0],
+			[29.5, func(): _snap("w05_life_top")],
+			[30.0, func(): main.close_panel(); main.open_lake()],
+			[38.0, func(): _snap("w06_lake")],
+			[38.5, func(): main.go("npc:ferryman")],
+			[46.0, func(): _snap("w07_ferryman")],
+			[46.5, func(): main.close_panel(); main.go("town")],
+			[56.0, func(): _snap("w08_town")],
+		]
+	elif mode == "w17done":    # everything built, chapter 3 read
+		plan = [
+			[9.0, func(): _snap("d01_town_built")],
+			[9.5, func(): main.go("npc:tilda")],
+			[22.0, func(): _snap("d02_baker")],
+			[22.5, func(): main.close_panel(); main.open_lake()],
+			[30.0, func(): _snap("d03_ferry_built")],
+			[30.5, func(): main.go("npc:ferryman")],
+			[38.0, func(): _snap("d04_ferryman")],
+			[38.5, func(): main.town.grows.sail(true)],
+			[47.0, func(): _snap("d05_saltmarsh")],
+			[47.5, func(): main.open_expedition()],
+			[51.0, func(): _snap("d06_hollow_button")],
+		]
+	if plan.is_empty(): plan = [
 		[9.0, func(): _snap("01_town")],
 		[9.5, func(): main.go("npc:hollis")],
 		[17.0, func(): _snap("02_crier")],

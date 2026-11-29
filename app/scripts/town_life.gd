@@ -17,12 +17,13 @@ const NAMES := {"wren": "Wren Ashby", "tobin": "Old Tobin", "mara": "Mara Flint"
 	"healer": "Sister Ilse", "dorran": "Dorran", "kestrel": "Kestrel", "vell": "Scout Vell", "brannoc": "Scout Brannoc",
 	"odo": "Clerk Odo", "fenna": "Clerk Fenna", "rosalind": "Rosalind", "gutch": "Foreman Gutch", "bram": "Bram",
 	"hollis": "Hollis", "ansel": "Ansel", "nettle": "Nettle", "varga": "Varga", "maren": "Maren", "odile": "Odile",
-	"haldor": "Haldor", "merchant": "Wandering Merchant"}
+	"haldor": "Haldor", "merchant": "Wandering Merchant", "tilda": "Tilda", "ferryman": "Bosun Pell"}
 const ROLES := {"wren": "Townsfolk", "tobin": "Townsfolk", "mara": "Townsfolk", "pip": "Townsfolk", "hesk": "Townsfolk",
 	"healer": "Healer", "dorran": "Sparring partner", "kestrel": "Sparring partner", "vell": "Rival scout",
 	"brannoc": "Rival scout", "odo": "Contracts", "fenna": "Contracts", "rosalind": "Flower host", "gutch": "Mine foreman",
 	"bram": "Tavern cook", "hollis": "Town crier", "ansel": "Lamplighter", "nettle": "Herbalist", "varga": "Retired champion",
-	"maren": "Cartographer", "odile": "Curio keeper", "haldor": "Smith", "merchant": "Weekend riddles"}
+	"maren": "Cartographer", "odile": "Curio keeper", "haldor": "Smith", "merchant": "Weekend riddles", "tilda": "Baker",
+	"ferryman": "Ferryman"}
 # where the new residents stand: [position, the point they face, look]
 const NEW_FOLK := {
 	"gutch": [Vector3(2.0, 0, -9.2), Vector3(0, 0, -6.0),
@@ -58,12 +59,16 @@ var plaque_label: Label3D = null
 var crier_i := 0
 var crier_t := 0.0
 var loading := false
+var grows = null           # 1.7 world_grows.gd
 
 
 func setup(m) -> void:
 	M = m
 	world = m.world
 	world.arrived.connect(_on_arrived)
+	grows = preload("res://scripts/world_grows.gd").new()
+	add_child(grows)
+	grows.setup(self)
 
 
 func _process(delta: float) -> void:
@@ -234,6 +239,14 @@ func refresh() -> void:
 				s.redraw()
 
 
+# is this person (or thing) in the area we're standing in right now?
+func has_here(place: String) -> bool:
+	if place.begins_with("npc:"):
+		var n = folk.get(place.substr(4))
+		return n != null and is_instance_valid(n) and n.is_inside_tree()
+	return world.area == "town"
+
+
 func npc_name(key: String) -> String:
 	return NAMES.get(key, key)
 
@@ -254,6 +267,11 @@ func go(place: String) -> void:
 			return
 		target = n.position
 		_hold(key)
+	elif place.begins_with("proj:") or place == "street":
+		current = place
+		M.close_panel()
+		M.open_panel("npc")
+		return
 	else:
 		var best = null
 		var bd := 1e9

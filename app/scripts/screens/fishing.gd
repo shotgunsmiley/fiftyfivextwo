@@ -15,13 +15,14 @@ var t0 := 0
 var bite_ms := 0
 var open := false
 var gen := 0
+var where: Label
 
 
 func init(m) -> void:
 	M = m
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var top := UI.add_row(self)
-	UI.add_label(top, "UNDERGROUND LAKE", 26, UI.TEAL_L)
+	where = UI.add_label(top, "UNDERGROUND LAKE", 26, UI.TEAL_L)
 	var back := UI.add_button(top, "BACK", "stone", 50, 18)
 	back.custom_minimum_size = Vector2(120, 50)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -37,6 +38,8 @@ func on_open() -> void:
 	open = true
 	state = "idle"
 	cast_btn.text = "CAST"
+	var marsh: bool = M.town != null and M.town.grows != null and M.town.grows.marsh_trip
+	where.text = "THE SALTMARSH" if marsh else "UNDERGROUND LAKE"
 	if M.world.area != "lake":
 		M.world.show_area("lake")
 	M.world.walk_to(M.world.spot("lake_fish"), "fish")

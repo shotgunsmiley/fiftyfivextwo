@@ -39,6 +39,13 @@ func on_open() -> void:
 		role.text = "Every Emblem tossed fills the pool. Overflow = WISH HOUR."
 		if M.town.heard_treasure.has("well"):
 			M.town.search("well")
+	elif k.begins_with("proj:"):
+		var pv := _project(M.town.state, k.substr(5))
+		title.text = str(pv.get("name", "A TOWN PROJECT")).to_upper()
+		role.text = str(pv.get("gives", ""))
+	elif k == "street":
+		title.text = "LANTERN ROW"
+		role.text = "A street of houses. Buy a deed and your home gets an address anyone can visit."
 	elif k == "stand":
 		title.text = "THE SPECTATOR STAND"
 		role.text = "Call the winner of a live duel. A right call pays 3 iron."
@@ -92,7 +99,14 @@ func redraw() -> void:
 			_bench()
 		"stand":
 			_stand_view()
+		"street":
+			_street_view()
+		"tilda":
+			_baker(st)
+		"ferryman":
+			_ferry(st)
 		"maren":
+			_story(st)
 			_maps(st)
 		"odile":
 			_curios(st)
@@ -114,6 +128,7 @@ func redraw() -> void:
 			_plot(st)
 			UI.add_button(body, "PLAY THE FLOWER GAMES", "amber").pressed.connect(func(): M.go("garden"))
 		"gutch":
+			_story(st)
 			_foreman(st)
 		"bram":
 			_cook(st)
@@ -124,6 +139,9 @@ func redraw() -> void:
 		"nettle":
 			_tonic(st)
 		_:
+			if k.begins_with("proj:"):
+				_project_view(st, k.substr(5))
+				return
 			if str(rumour.get("kind", "")) == "treasure":
 				var place := str(rumour.get("place", ""))
 				UI.add_label(body, "Go and look there today. You only get one search per hint.", 18, UI.MUTED)
@@ -467,3 +485,119 @@ func _stand_view() -> void:
 			var pick := str(uids[i])
 			var mid := str(d.get("id", ""))
 			UI.add_button(row, str(names[i]), "amber", 52, 20).pressed.connect(func(): _act("/town/predict", {"match": mid, "pick": pick}, "Called it. We'll see!"))
+
+
+# ------------------------------------------------------------------ 1.7 the world grows
+func _project(st: Dictionary, pid: String) -> Dictionary:
+	for p in st.get("world", {}).get("projects", []):
+		if str(p.get("id", "")) == pid:
+			return p
+	return {}
+
+
+func _project_view(st: Dictionary, pid: String) -> void:
+	var p := _project(st, pid)
+	if p.is_empty():
+		return
+	title.text = str(p.get("name", "A TOWN PROJECT")).to_upper()
+	role.text = str(p.get("gives", ""))
+	var c := UI.add_card(body, "gold")
+	if p.get("done", false):
+		UI.add_label(c, "FINISHED! Built by %d players." % int(p.get("n_donors", 0)), 22, UI.GREEN)
+	else:
+		UI.add_label(c, "Everyone in town builds this together. Give at least 2% and you get a satchel when it's done.", 18, UI.CREAM)
+		var needs: Dictionary = p.get("needs", {})
+		var have: Dictionary = p.get("have", {})
+		var mine: Dictionary = M.profile.get("ore", {})
+		for o in needs:
+			var ore := str(o)
+			var left := int(needs[o]) - int(have.get(o, 0))
+			_bar(c, UI.ore_name(ore), float(have.get(o, 0)), float(needs[o]), UI.AMBER)
+			if left <= 0:
+				continue
+			var row := UI.add_row(c)
+			for n in [10, 50, 250]:
+				var amt: int = mini(n, left)
+				var b := UI.add_button(row, "GIVE %d" % amt, "teal", 50, 18)
+				b.disabled = int(mine.get(ore, 0)) < amt
+				b.pressed.connect(func(): _act("/world/donate", {"project": pid, "ore": ore, "amount": amt}, "Thank you! Your name goes on the list."))
+	var d := UI.add_card(body, "stone")
+	UI.add_label(d, "BUILDERS", 20, UI.GOLD)
+	var names: Array = p.get("donors", [])
+	UI.add_label(d, ", ".join(PackedStringArray(names)) if not names.is_empty() else "Nobody yet. Be the first name on it.", 18, UI.CREAM)
+
+
+func _street_view() -> void:
+	var r: Dictionary = await M.api.get_json("/world/street")
+	if not r.get("ok", false) or M.current != "npc" or _key() != "street":
+		return
+	var mine = r.get("mine")
+	if mine == null:
+		var c := UI.add_card(body, "gold")
+		UI.add_label(c, "A house deed costs %d Emblems. The Emblems are gone for good, the house is yours for good." % int(r.get("price", 400)), 20, UI.CREAM)
+		var b := UI.add_button(c, "BUY A DEED (%d EMBLEMS)" % int(r.get("price", 400)), "amber")
+		b.disabled = int(M.profile.get("balance", 0)) < int(r.get("price", 400))
+		b.pressed.connect(func(): _act("/world/house/buy", {}, "Welcome home to Lantern Row!"))
+	else:
+		UI.add_label(body, "You live at No. %d %s. Decorate it from HOME." % [int(mine.get("no", 0)), str(mine.get("street", ""))], 20, UI.GREEN)
+	var houses: Array = r.get("houses", [])
+	if houses.is_empty():
+		UI.add_label(body, "The street is empty. Every house is for sale.", 18, UI.MUTED)
+	for h in houses:
+		var row := UI.add_row(body)
+		UI.add_label(row, "No. %d  %s" % [int(h.get("no", 0)), str(h.get("owner", ""))], 20, UI.CREAM)
+		var owner := str(h.get("owner", ""))
+		var vb := UI.add_button(row, "VISIT", "teal", 48, 18)
+		vb.custom_minimum_size.x = 120
+		vb.size_flags_horizontal = Control.SIZE_SHRINK_END
+		vb.pressed.connect(func():
+			M.go("cabin")
+			if M.screens.has("cabin"):
+				M.screens["cabin"].visit(owner)
+				M.screens["cabin"].on_open())
+
+
+func _baker(st: Dictionary) -> void:
+	var w: Dictionary = st.get("world", {})
+	if w.get("bread_ready", false):
+		UI.add_button(body, "TAKE TODAY'S LOAF", "amber").pressed.connect(func(): _act("/world/bread", {}, "Warm bread: +10% XP for 30 minutes."))
+	else:
+		UI.add_label(body, "Come back tomorrow for another loaf.", 20, UI.MUTED)
+
+
+func _ferry(st: Dictionary) -> void:
+	var w: Dictionary = st.get("world", {})
+	var p := _project(st, "ferry")
+	if not p.get("done", false):
+		_project_view(st, "ferry")
+		return
+	if w.get("marsh_open", false):
+		var row := UI.add_row(body)
+		UI.add_button(row, "SAIL TO THE SALTMARSH", "teal").pressed.connect(func(): M.town.grows.sail(true))
+		UI.add_button(row, "STAY AT THE LAKE", "stone").pressed.connect(func(): M.town.grows.sail(false))
+		UI.add_label(body, "The Saltmarsh has its own six fish, and The Grey Lady swims there.", 18, UI.MUTED)
+	else:
+		UI.add_label(body, "Finish chapter 3 of the Sundered Map (ask Foreman Gutch) and I'll take you across.", 20, UI.CREAM)
+
+
+func _story(st: Dictionary) -> void:
+	var sv: Dictionary = st.get("world", {}).get("story", {})
+	if sv.is_empty():
+		return
+	var c := UI.add_card(body, "void")
+	UI.add_label(c, "THE SUNDERED MAP  %d/%d" % [int(sv.get("done", 0)), int(sv.get("total", 5))], 22, UI.GOLD)
+	for ch in sv.get("chapters", []):
+		if ch.get("done", false):
+			UI.add_label(c, "Chapter %d: %s - done" % [int(ch["id"]), str(ch["title"])], 18, UI.GREEN)
+		elif ch.has("needs"):
+			UI.add_label(c, "Chapter %d: %s" % [int(ch["id"]), str(ch["title"])], 22, UI.WHITE)
+			UI.add_label(c, str(ch.get("story", "")), 18, UI.CREAM)
+			for n in ch["needs"]:
+				UI.add_label(c, "%s %s  %d/%d" % ["[x]" if n.get("ok", false) else "[ ]", str(n["text"]), int(n["have"]), int(n["need"])], 18,
+					UI.GREEN if n.get("ok", false) else UI.WHITE)
+			var b := UI.add_button(c, "FINISH THE CHAPTER", "amber", 56, 22)
+			b.disabled = not ch.get("ready", false)
+			b.pressed.connect(func(): _act("/world/chapter", {}, "Chapter finished!"))
+			return
+	if int(sv.get("done", 0)) >= int(sv.get("total", 5)):
+		UI.add_label(c, "You've walked the whole map. The valley is open.", 18, UI.TEAL_L)
