@@ -84,6 +84,9 @@ var low_frame := false     # true while a panel covers the bottom of the screen
 var walking_tween: Tween = null
 const CELL := 0.5          # walk grid resolution (metres)
 const HERO_PAD := 0.35     # how close a body may get to a solid object
+const WALK_SPEED := 2.0    # v1.2: metres per second for short walks
+const RUN_SPEED := 5.0     # and for runs (anything over RUN_AFTER metres)
+const RUN_AFTER := 5.0
 var astar: AStarGrid2D = null
 var grid_half := 15.0
 var grid_n := 0
@@ -1205,14 +1208,15 @@ func _walk_path(points: Array) -> void:
 		walking_tween.kill()
 	if points.is_empty():
 		return
-	hero.set_walking(true)
-	# v1.1: the town is three times wider, so long trips are a jog instead of a walk
+	# v1.2: short hops are a walk, anything longer is a run. The speeds match the stride of the
+	# walk and run cycles in hero.gd so the feet do not slide.
 	var total := 0.0
 	var at: Vector2 = Vector2(hero.position.x, hero.position.z)
 	for q in points:
 		total += at.distance_to(q)
 		at = q
-	var run_speed := 4.2 if total < 14.0 else 6.8
+	var run_speed := WALK_SPEED if total < RUN_AFTER else RUN_SPEED
+	hero.set_walking(true, run_speed)
 	walking_tween = create_tween()
 	var prev: Vector3 = hero.position
 	for q in points:

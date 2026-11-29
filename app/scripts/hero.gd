@@ -1,21 +1,39 @@
 extends Node3D
-# An adventurer (the player, a townsperson or a duel opponent). v5.1: a jointed body
-# (shoulder + elbow, hip + knee) built to 2007-era proportions.
-# Animations: idle breathing, walking with knee bend, pickaxe swing, cheer, stumble,
-# emotes, and for Quickdraw duels: draw sword, en-garde, lunge-strike, knocked down,
-# get up, victory.
+# An adventurer (the player, a townsperson or a duel opponent).
+# v1.2: built from the character kit (gen/hero_kit.py): sculpted faceted body parts, one rigid
+# bone each (pelvis, torso, head, arms, legs, feet), male or female, with swappable tops,
+# trousers or a skirt, hairstyles and facial hair.
+# Walking and running are 8-key cycles sampled at a stepped 15 fps; the legs (lower layer) and
+# the arms/torso (upper layer) are posed separately so a swing or emote can play over a walk.
+# Other animations: idle, pickaxe swing, cheer, stumble, emotes, and for Quickdraw duels:
+# draw sword, en-garde, lunge-strike, knocked down, get up, victory.
 
 signal impact
 
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
-const PARTS := ["torso", "head", "hair", "face", "uparm_l", "forearm_l", "uparm_r", "forearm_r", "thigh_l", "shin_l", "thigh_r", "shin_r", "pickaxe", "sword"]
+const KIT_SHADER = preload("res://shaders/hero.gdshader")
+const ANIM_FPS := 15.0
+# appearance slot -> kit piece. hair_style keeps its old meaning for 0-3 (crop, long, braid, mohawk).
+const HAIR_KIT := [2, 3, 7, 6, 0, 1, 4, 5]      # crop, long, braid, mohawk, swept, bald, ponytail, bun
+const FACE_KIT := [0, 5, 3, 1, 4, 2]            # plain, freckles, moustache, short beard, scar, grand beard
+const TOPS := ["tee", "long", "vest", "bodice"]
+const LEGS := ["trousers", "skirt"]
+# 8 keys per cycle for the left leg (the right leg runs 4 keys later). Degrees; lift in metres.
+const WALK := {"thigh": [30, 22, 6, -8, -22, -14, 12, 28], "knee": [4, 16, 8, 6, 12, 42, 50, 18],
+	"foot": [14, 0, 0, 0, -18, -30, 0, 10], "lift": [0, 0, 0, 0, 0, 0, 0, 0], "lean": -4.0, "arm": 0.8, "elbow": 14.0, "elbow_k": 0.5, "stride": 1.42}
+const RUN := {"thigh": [38, 20, -10, -32, -22, 20, 52, 48], "knee": [20, 42, 22, 40, 95, 105, 65, 30],
+	"foot": [8, 0, -25, -40, -20, 0, 10, 10], "lift": [0, 0, 0.02, 0.07, 0, 0, 0.02, 0.07], "lean": -12.0, "arm": 0.95, "elbow": 80.0, "elbow_k": 0.3, "stride": 2.0}
+const SOLE := [Vector3(0, -0.09, 0.07), Vector3(0, -0.09, -0.08)]   # heel and ball of each boot (foot space)
 
 var parts := {}
 var walking := false
 var swinging := false
 var acting := false
-var walk_t := 0.0
+var walk_t := 0.0           # seconds into the walk/run cycle
+var move_speed := 1.6       # metres per second while walking; picks walk or run and the cycle length
+var hip_y := 0.95           # pelvis height at rest
+var body := "m"
 var idle_t := 0.0
 var torso_y := 0.0
 var pick_light: OmniLight3D = null
@@ -27,6 +45,7 @@ var shadow: MeshInstance3D = null    # soft round shadow on the ground (stays fl
 var glow_light: OmniLight3D = null   # rhythm glow on the tool / duel win-streak glow on the sword
 const CREW_COLORS := ["#3f7a6e", "#b8902e", "#a8552a", "#6e4e9a", "#2e6fb0", "#b03a3a", "#3a8a3a", "#d0d0c8"]
 static var _shadow_mat: StandardMaterial3D = null
+static var _kit_mat: ShaderMaterial = null
 
 
 func build(appearance: Dictionary, tier: String) -> void:
@@ -49,31 +68,51 @@ func build(appearance: Dictionary, tier: String) -> void:
 		int(slots["accent"]): Color(CREW_COLORS[int(appearance["crew_color"])]) if int(appearance.get("crew_color", -1)) >= 0 and int(appearance.get("crew_color", -1)) < CREW_COLORS.size() else Color(A["accent"][_pick(appearance, "accent", A["accent"].size())]),
 		int(slots["pick"]): Color(picks.get(tier, picks["starter"])),
 	}
-	var rig: Dictionary = MD.HERO_RIG.duplicate(true)
-	rig["hair"] = ["hero_hair%d" % _pick(appearance, "hair_style", 4), "head", [0, 0, 0]]
-	var face := _pick(appearance, "face", MD.FACES)
-	if face > 0:
-		rig["face"] = ["hero_face%d" % face, "head", [0, 0, 0]]
-	for part in PARTS:
-		if not rig.has(part):
-			continue
+	body = "f" if int(appearance.get("body", 0)) == 1 else "m"
+	var top: String = TOPS[_pick(appearance, "top", TOPS.size())]
+	var legs: String = LEGS[_pick(appearance, "legs", LEGS.size())]
+	var rig: Dictionary = MD.KIT_RIG[body]
+	for part in rig:
 		var e: Array = rig[part]
+		var kind: String = e[0]
 		var pivot := Node3D.new()
 		pivot.name = part
 		var off: Array = e[2]
 		pivot.position = Vector3(off[0], off[1], off[2])
-		var parent_name: String = e[1]
-		if parent_name == "":
+		if e[1] == "":
 			add_child(pivot)
 		else:
-			parts[parent_name].add_child(pivot)
-		pivot.add_child(MB.instance(e[0], ov, true))
+			parts[e[1]].add_child(pivot)
 		parts[part] = pivot
+		var side: String = part.right(1) if part.ends_with("_l") or part.ends_with("_r") else ""
+		var model := ""
+		match kind:
+			"pelvis": model = "kit%s_pelvis_%s" % [body, legs]
+			"torso": model = "kit%s_torso_%s" % [body, top]
+			"head": model = "kit%s_head" % body
+			"hair": model = "kit_hair%d" % HAIR_KIT[_pick(appearance, "hair_style", HAIR_KIT.size())]
+			"beard": model = "kit_beard%d" % FACE_KIT[_pick(appearance, "face", FACE_KIT.size())]
+			"skirt": model = "kit%s_skirt_%s" % [body, part.right(1)] if legs == "skirt" else ""
+			"uparm", "forearm": model = "kit%s_%s_%s_%s" % [body, kind, top, side]
+			_: model = "kit%s_%s_%s" % [body, kind, side]
+		if model != "" and str(MD.MODELS[model]["c"]) != "":
+			var mi := MB.instance(model, ov, true)
+			mi.material_override = _kit_material()
+			pivot.add_child(mi)
+	# tools hang from the right fist (the old rig's tool models, unchanged)
+	for t in ["pickaxe", "sword"]:
+		var pv := Node3D.new()
+		pv.name = t
+		pv.position = Vector3(0, -0.31 if body == "m" else -0.295, -0.012)
+		parts["forearm_r"].add_child(pv)
+		pv.add_child(MB.instance("hero_" + t, ov, true))
+		parts[t] = pv
 	# names older code uses
 	parts["arm_r"] = parts["uparm_r"]
 	parts["arm_l"] = parts["uparm_l"]
 	parts["leg_l"] = parts["thigh_l"]
 	parts["leg_r"] = parts["thigh_r"]
+	hip_y = parts["pelvis"].position.y
 	torso_y = parts["torso"].position.y
 	if tier == "crystal" or tier == "void":
 		pick_light = OmniLight3D.new()
@@ -89,6 +128,13 @@ func build(appearance: Dictionary, tier: String) -> void:
 
 
 # A soft glow on the held tool: rhythm on the pickaxe, a win streak on the sword.
+static func _kit_material() -> ShaderMaterial:
+	if _kit_mat == null:
+		_kit_mat = ShaderMaterial.new()
+		_kit_mat.shader = KIT_SHADER
+	return _kit_mat
+
+
 func set_glow(on: bool, color: Color = Color("#ffd36b")) -> void:
 	var holder: String = "sword" if tool == "sword" else "pickaxe"
 	if not parts.has(holder):
@@ -178,17 +224,40 @@ func _legs(tl: float, tr: float, kl: float = 0.0, kr: float = 0.0) -> void:
 	parts["thigh_r"].rotation.x = deg_to_rad(tr)
 	parts["shin_l"].rotation.x = deg_to_rad(-kl)
 	parts["shin_r"].rotation.x = deg_to_rad(-kr)
+	# boots stay flat on the ground
+	parts["foot_l"].rotation.x = deg_to_rad(kl - tl)
+	parts["foot_r"].rotation.x = deg_to_rad(kr - tr)
+	_skirt()
 
 
 func _rest_pose() -> void:
 	if not parts.has("torso"):
 		return
-	for k in ["torso", "head", "uparm_l", "uparm_r", "forearm_l", "forearm_r", "thigh_l", "thigh_r", "shin_l", "shin_r"]:
+	for k in ["pelvis", "torso", "head", "uparm_l", "uparm_r", "forearm_l", "forearm_r", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r", "skirt_f", "skirt_b"]:
 		parts[k].rotation = Vector3.ZERO
+	parts["pelvis"].position.y = hip_y
 	parts["torso"].position.y = torso_y
-	_arms(6, 6)
-	parts["uparm_r"].rotation.z = deg_to_rad(-4)
-	parts["uparm_l"].rotation.z = deg_to_rad(4)
+	_arms(6, 6, 14, 14)
+	parts["uparm_r"].rotation.z = deg_to_rad(7)
+	parts["uparm_l"].rotation.z = deg_to_rad(-7)
+	_stance()
+
+
+# feet a little apart and turned out (the classic standing pose)
+func _stance() -> void:
+	parts["thigh_l"].rotation.z = deg_to_rad(-6)
+	parts["thigh_r"].rotation.z = deg_to_rad(6)
+	parts["foot_l"].rotation = Vector3(-parts["thigh_l"].rotation.x - parts["shin_l"].rotation.x, deg_to_rad(-12), deg_to_rad(6))
+	parts["foot_r"].rotation = Vector3(-parts["thigh_r"].rotation.x - parts["shin_r"].rotation.x, deg_to_rad(12), deg_to_rad(-6))
+	_skirt()
+
+
+# the skirt panels follow the leg that pushes them: the front one the leg furthest forward
+func _skirt() -> void:
+	var a: float = parts["thigh_l"].rotation.x
+	var b: float = parts["thigh_r"].rotation.x
+	parts["skirt_f"].rotation.x = maxf(0.0, maxf(a, b)) * 0.85
+	parts["skirt_b"].rotation.x = minf(0.0, minf(a, b)) * 0.85
 
 
 func _pose_v(v: Vector4) -> void:      # tween target: (shoulder r, shoulder l, elbow r, elbow l)
@@ -200,10 +269,68 @@ func _cur_arms() -> Vector4:
 		rad_to_deg(parts["forearm_r"].rotation.x), rad_to_deg(parts["forearm_l"].rotation.x))
 
 
-func set_walking(on: bool) -> void:
+# speed in metres per second: under 3 m/s is a walk, faster is a run. The cycle length follows the
+# speed so the planted foot keeps pace with the ground.
+func set_walking(on: bool, speed: float = 1.6) -> void:
 	walking = on
+	move_speed = speed
+	if on and parts.has("torso"):
+		for k in ["thigh_l", "thigh_r", "foot_l", "foot_r"]:
+			parts[k].rotation = Vector3.ZERO
 	if not on and parts.has("torso") and not swinging and not acting and not stance:
 		_rest_pose()
+
+
+static func _key(arr: Array, f: float) -> float:
+	var n := arr.size()
+	var i := int(floor(f)) % n
+	return lerpf(float(arr[i]), float(arr[(i + 1) % n]), f - floor(f))
+
+
+# One frame of the walk or run cycle. phase 0..1. upper = false leaves the arms/torso to an action.
+func _cycle_pose(C: Dictionary, phase: float, upper: bool) -> void:
+	var f := phase * 8.0
+	var fr := f + 4.0
+	var tl := _key(C["thigh"], f)
+	var tr := _key(C["thigh"], fr)
+	var kl := _key(C["knee"], f)
+	var kr := _key(C["knee"], fr)
+	parts["thigh_l"].rotation = Vector3(deg_to_rad(tl), 0, 0)
+	parts["thigh_r"].rotation = Vector3(deg_to_rad(tr), 0, 0)
+	parts["shin_l"].rotation = Vector3(deg_to_rad(-kl), 0, 0)
+	parts["shin_r"].rotation = Vector3(deg_to_rad(-kr), 0, 0)
+	parts["foot_l"].rotation = Vector3(deg_to_rad(_key(C["foot"], f) - (tl - kl)), 0, 0)
+	parts["foot_r"].rotation = Vector3(deg_to_rad(_key(C["foot"], fr) - (tr - kr)), 0, 0)
+	parts["pelvis"].rotation = Vector3(0, deg_to_rad(tl * 0.18), 0)
+	_skirt()
+	if upper:
+		var lean: float = C["lean"]
+		var al: float = tr * float(C["arm"])
+		var ar: float = tl * float(C["arm"])
+		parts["torso"].rotation = Vector3(deg_to_rad(lean), deg_to_rad(-tl * 0.3), 0)
+		parts["head"].rotation = Vector3(deg_to_rad(-lean * 0.7), deg_to_rad(tl * 0.12), 0)
+		parts["uparm_l"].rotation = Vector3(deg_to_rad(al), 0, deg_to_rad(-5))
+		parts["uparm_r"].rotation = Vector3(deg_to_rad(ar), 0, deg_to_rad(5))
+		parts["forearm_l"].rotation = Vector3(deg_to_rad(float(C["elbow"]) + maxf(0.0, al) * float(C["elbow_k"])), 0, 0)
+		parts["forearm_r"].rotation = Vector3(deg_to_rad(float(C["elbow"]) + maxf(0.0, ar) * float(C["elbow_k"])), 0, 0)
+	_ground(_key(C["lift"], f))
+
+
+# lowest sole touches the floor (plus a little lift for the run's airborne frames)
+func _ground(lift: float) -> void:
+	var pel: Node3D = parts["pelvis"]
+	pel.position.y = hip_y
+	var low := 1e9
+	for s in ["l", "r"]:
+		var n: Node3D = parts["foot_" + s]
+		var xf := n.transform
+		var p := n.get_parent()
+		while p != self:
+			xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		for q in SOLE:
+			low = minf(low, (xf * q).y)
+	pel.position.y = hip_y - low + lift
 
 
 func _process(delta: float) -> void:
@@ -213,15 +340,11 @@ func _process(delta: float) -> void:
 	if pick_light:
 		pick_light.light_energy = 0.7 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
 	if walking:
-		walk_t += delta * 8.5
-		var s := sin(walk_t)
-		var c := cos(walk_t)
-		# hips swing, knees bend on the back-swing, a little bounce each step
-		_legs(s * 32.0, -s * 32.0, maxf(0.0, -s) * 45.0 + 8.0, maxf(0.0, s) * 45.0 + 8.0)
-		parts["torso"].position.y = torso_y + absf(c) * 0.03
-		parts["torso"].rotation.y = s * 0.07
-		if not swinging and not acting:
-			_arms(-s * 26.0 + 4.0, s * 26.0 + 4.0, 18.0 + maxf(0.0, s) * 20.0, 18.0 + maxf(0.0, -s) * 20.0)
+		walk_t += delta
+		var C: Dictionary = RUN if move_speed >= 3.0 else WALK
+		var cycle: float = float(C["stride"]) / maxf(0.5, move_speed)
+		var stepped: float = floor(walk_t * ANIM_FPS) / ANIM_FPS      # held poses: the old-school choppy rhythm
+		_cycle_pose(C, fmod(stepped / cycle, 1.0), not swinging and not acting)
 		return
 	if swinging or acting or stance:
 		return
@@ -230,8 +353,9 @@ func _process(delta: float) -> void:
 	parts["torso"].position.y = torso_y + b * 0.006
 	parts["torso"].rotation.y = sin(idle_t * 0.5) * 0.03
 	parts["head"].rotation.y = sin(idle_t * 0.37) * 0.25 * clampf(sin(idle_t * 0.13) * 3.0, 0.0, 1.0)
-	_arms(6.0 + b * 2.0, 6.0 - b * 2.0, 12.0 + b * 2.0, 12.0 - b * 2.0)
-	_legs(0, 0, 3, 3)
+	_arms(6.0 + b * 2.0, 6.0 - b * 2.0, 14.0 + b * 2.0, 14.0 - b * 2.0)
+	_legs(0, 0, 2, 2)
+	_stance()
 
 
 # ------------------------------------------------------------------ mining
@@ -465,5 +589,13 @@ func victory() -> void:
 
 
 static func random_look(rng: RandomNumberGenerator) -> Dictionary:
-	return {"skin": rng.randi_range(0, 4), "hair_style": rng.randi_range(0, 3), "hair_color": rng.randi_range(0, 5),
-		"shirt": rng.randi_range(0, 5), "pants": rng.randi_range(0, 3), "accent": rng.randi_range(0, 3), "face": rng.randi_range(0, 5)}
+	var look := {"skin": rng.randi_range(0, 4), "hair_style": rng.randi_range(0, 7), "hair_color": rng.randi_range(0, 5),
+		"shirt": rng.randi_range(0, 5), "pants": rng.randi_range(0, 3), "accent": rng.randi_range(0, 3), "face": rng.randi_range(0, 5),
+		"body": rng.randi_range(0, 1), "top": rng.randi_range(0, 2), "legs": 0}
+	if look["body"] == 1:
+		look["face"] = [0, 1, 4][rng.randi_range(0, 2)]     # no beards on the women
+		look["top"] = rng.randi_range(0, 3)
+		look["legs"] = rng.randi_range(0, 1)
+		if look["hair_style"] == 5:
+			look["hair_style"] = 6
+	return look
