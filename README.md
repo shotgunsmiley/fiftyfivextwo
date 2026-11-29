@@ -2,7 +2,7 @@
 
 A free retro 3D mining, forging and duel game for Android. Your phone acts as a network node while you mine, and that node time earns **Emblems**, the in-game currency.
 
-**Download:** [fiftyfiveXtwo_v1.1.2.apk](https://shotgunsmiley.github.io/fiftyfivextwo/download/fiftyfiveXtwo_v1.1.2.apk) · **Website:** https://shotgunsmiley.github.io/fiftyfivextwo/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
+**Download:** [fiftyfiveXtwo_v1.2.0.apk](https://shotgunsmiley.github.io/fiftyfivextwo/download/fiftyfiveXtwo_v1.2.0.apk) · **Website:** https://shotgunsmiley.github.io/fiftyfivextwo/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
 
 > **Emblems have no cash value.** It can't be bought, sold, sent to other players or cashed out. Players must be 18 or older. The cash-out code in `server.py` is a safety layer only: every switch is off and nothing in it can move money. Nothing cash-related gets switched on without the owner's lawyer clearing it in writing.
 
