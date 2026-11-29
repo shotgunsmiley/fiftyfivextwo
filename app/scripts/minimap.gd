@@ -126,6 +126,15 @@ func _draw() -> void:
 			var q := _to_map(npc["n"].position, hp, yaw, k)
 			if (q - c).length() < R - 3:
 				draw_circle(q, 3.0, Color("#f0e6a0"))
+	# 1.4: other live players - white dots, friends in teal
+	if w.others != null:
+		for nm in w.others.others.keys():
+			var o: Dictionary = w.others.others[nm]
+			if is_instance_valid(o["n"]):
+				var q := _to_map(o["n"].position, hp, yaw, k)
+				if (q - c).length() < R - 3:
+					draw_circle(q, 3.6, Color("#1a1a1a"))
+					draw_circle(q, 2.7, Color("#7fe3d3") if w.others.friends.has(nm.to_lower()) else Color.WHITE)
 	# v5.5: the monster (or its summoning circle) - a glowing red mark, pinned to the rim when far away
 	if w.area == "town" and str(w.boss_state) in ["countdown", "live"]:
 		var bq := _to_map(w.BOSS_POS, hp, yaw, k)

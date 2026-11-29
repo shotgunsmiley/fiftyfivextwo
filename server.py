@@ -7522,6 +7522,9 @@ def live_loop():
 def h_live_poll(u, b):
     c = live_of(u['uid'])
     w = _wid(b.get('w'))
+    if c is not None and c.kind == 'ws' and c.world == w:
+        # this phone's WebSocket came back: a poll that was already on its way must not replace it
+        return {'ok': True, 'ticks': [], 'w': c.world, 'ws': True}
     if c is None or c.kind != 'poll' or c.world != w:
         c = live_join(u, b, 'poll')
     for m in (b.get('msgs') or [])[:20]:
