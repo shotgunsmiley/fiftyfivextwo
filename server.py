@@ -2113,6 +2113,10 @@ for _s in (20, 200, 500):                      # doubles for double-or-nothing r
 STAKES.sort()
 APPEARANCE_RANGES.update({'accent': 5, 'face': 6})
 FREE_OPTIONS.update({'face': {0, 1, 2, 3}})
+# v1.2 character kit: body, top and bottom are free choices; four new free hairstyles
+# (4 swept fringe, 5 bald, 6 ponytail, 7 bun). Styles 2 and 3 stay in the shop.
+APPEARANCE_RANGES.update({'body': 2, 'top': 4, 'legs': 2, 'hair_style': 8})
+FREE_OPTIONS.update({'body': {0, 1}, 'top': {0, 1, 2, 3}, 'legs': {0, 1}, 'hair_style': {0, 1, 4, 5, 6, 7}})
 SHOP.extend([
     {'id': 'face_4', 'slot': 'face', 'value': 4, 'name': 'Scarred Veteran', 'price': 90},
     {'id': 'face_5', 'slot': 'face', 'value': 5, 'name': 'Grand Beard', 'price': 140},

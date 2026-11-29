@@ -1088,6 +1088,7 @@ def export(path):
              'const PALETTE = %s' % gd_value([[h, g] for h, g in PALETTE]),
              'const SLOTS = %s' % gd_value({k: P[k] for k in ('skin', 'hair', 'shirt', 'pants', 'accent', 'pick')}),
              'const HERO_RIG = %s' % gd_value(HERO_RIG),
+             'const KIT_RIG = %s' % gd_value(KIT_RIG),
              'const POSES = %s' % gd_value(POSES),
              'const APPEARANCE = %s' % gd_value(APPEARANCE),
              'const TOWN = %s' % gd_value(TOWN),
@@ -1139,6 +1140,9 @@ def scene_tris(layout):
                 pts.append((it['p'][0] + x * c + z * sn, it['p'][1] + y, it['p'][2] - x * sn + z * c))
             out.append((pts, col))
     return out
+
+import hero_kit
+KIT_RIG = hero_kit.build(Mesh, M)     # v1.2 character kit (bodies, clothes, hair)
 
 if __name__ == '__main__':
     import sys

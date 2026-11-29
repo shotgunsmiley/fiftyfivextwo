@@ -4,9 +4,12 @@ extends VBoxContainer
 
 const UI = preload("res://scripts/ui.gd")
 const MD = preload("res://scripts/model_data.gd")
-const SLOTS := [["skin", "SKIN", 5], ["face", "FACE", 6], ["hair_style", "HAIR", 4], ["hair_color", "HAIR COLOUR", 6], ["shirt", "TUNIC", 12],
-	["pants", "TROUSERS", 4], ["accent", "TRIM", 5]]
-const FREE := {"skin": [0, 1, 2, 3, 4], "face": [0, 1, 2, 3], "hair_style": [0, 1], "hair_color": [0, 1, 2], "shirt": [0, 1], "pants": [0, 1], "accent": [0]}
+const SLOTS := [["body", "BODY", 2], ["skin", "SKIN", 5], ["face", "FACE", 6], ["hair_style", "HAIR", 8], ["hair_color", "HAIR COLOUR", 6],
+	["top", "TOP", 4], ["shirt", "TOP COLOUR", 12], ["legs", "BOTTOM", 2], ["pants", "BOTTOM COLOUR", 4], ["accent", "TRIM", 5]]
+const FREE := {"skin": [0, 1, 2, 3, 4], "face": [0, 1, 2, 3], "hair_style": [0, 1, 4, 5, 6, 7], "hair_color": [0, 1, 2], "shirt": [0, 1], "pants": [0, 1], "accent": [0],
+	"body": [0, 1], "top": [0, 1, 2, 3], "legs": [0, 1]}
+const NAMES := {"body": ["Male", "Female"], "top": ["Short-sleeve Shirt", "Long-sleeve Shirt", "Vest", "Bodice"], "legs": ["Trousers", "Long Skirt"],
+	"hair_style": ["Short Crop", "Long", "Braided Crest", "Miner Mohawk", "Swept Fringe", "Bald", "Ponytail", "Bun"]}
 const FACE_NAMES := ["Plain", "Freckles", "Moustache", "Short Beard", "Scarred Veteran", "Grand Beard"]
 const DYE_NAMES := ["Gold", "Teal", "Rose", "Bone White", "Coal Black", "Ember"]
 const TAUNTS := ["(none)", "May the faster hand win.", "I have been practising.", "Blink and you lose.", "Again? Fine.", "Steel never lies."]
@@ -110,6 +113,8 @@ func _look() -> void:
 		var shown := "%d / %d" % [v + 1, count]
 		if slot == "face":
 			shown = FACE_NAMES[clampi(v, 0, FACE_NAMES.size() - 1)]
+		elif NAMES.has(slot):
+			shown = NAMES[slot][clampi(v, 0, NAMES[slot].size() - 1)]
 		elif slot == "accent" and v == 4:
 			shown = "Lantern Trim"
 		elif slot == "shirt" and v >= 6:
