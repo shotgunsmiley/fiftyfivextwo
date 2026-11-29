@@ -114,6 +114,7 @@ func _ready() -> void:
 	add_child(node)
 	world = WorldScript.new()
 	world.brightness = [1.0, 1.2, 1.4][clampi(int(settings.get("brightness_i", 0)), 0, 2)]
+	apply_camera_settings()
 	add_child(world)
 	world.place_tapped.connect(go)
 	world.vein_tapped.connect(_on_vein_tapped)
@@ -838,6 +839,15 @@ func _check_payday() -> void:
 
 
 # ---------------------------------------------------------------- settings
+func apply_camera_settings() -> void:
+	world.cam_tall = bool(settings.get("cam_tall", false))
+	world.cam_far = bool(settings.get("cam_far", false))
+	world.cam_inv_yaw = bool(settings.get("cam_inv_yaw", false))
+	world.cam_inv_pitch = bool(settings.get("cam_inv_pitch", false))
+	world.set_pitch(world.cam_pitch)
+	world.set_zoom(world.cam_zoom)
+
+
 func _load_settings() -> void:
 	var s := _read_json(SETTINGS_PATH)
 	for k in s.keys():

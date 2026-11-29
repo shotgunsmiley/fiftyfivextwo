@@ -361,6 +361,18 @@ func _settings() -> void:
 		M.world.set_brightness(float(levels[nb][1]))
 		_set_tab("settings"))
 	UI.add_label(c, "Brighter picture for dark screens or night time.", 15, UI.MUTED)
+	UI.add_label(c, "CAMERA", 18, UI.GOLD)
+	UI.add_label(c, "Drag to turn and tilt. Pinch to zoom. Tap the minimap to face north, hold it to reset the view.", 15, UI.MUTED)
+	for opt in [["cam_tall", "HIGH CAMERA"], ["cam_far", "EXTRA ZOOM"], ["cam_inv_yaw", "INVERT LEFT/RIGHT"], ["cam_inv_pitch", "INVERT UP/DOWN"]]:
+		var key: String = opt[0]
+		var on: bool = M.settings.get(key, false)
+		var cb := UI.add_button(c, "%s: %s" % [opt[1], "ON" if on else "OFF"], "teal" if on else "stone", 60, 22)
+		cb.pressed.connect(func():
+			M.settings[key] = not M.settings.get(key, false)
+			M.save_settings()
+			M.apply_camera_settings()
+			_set_tab("settings"))
+	UI.add_label(c, "High camera lets you look almost straight down. Extra zoom lets you get closer and pull further out.", 15, UI.MUTED)
 	var ph := UI.add_button(c, "PHOTO MODE", "amber", 54, 20)
 	ph.pressed.connect(func(): M.photo_mode())
 	var intro := UI.add_button(c, "REPLAY THE INTRO", "stone", 54, 20)

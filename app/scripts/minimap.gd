@@ -2,6 +2,8 @@ extends Control
 # MINIMAP - a small round map in the top corner of the world view.
 # Shows the buildings (town) or the veins (mine), townsfolk, and you as an arrow.
 # It turns with the camera, so "up" on the map is the way you are looking.
+# v1.2: it is also the compass. The red N points north; tap the map to face north,
+# hold it to put the camera back to its normal tilt and zoom.
 
 const UI = preload("res://scripts/ui.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
@@ -17,8 +19,30 @@ func setup(m) -> void:
 	M = m
 	custom_minimum_size = Vector2(R * 2 + 8, R * 2 + 8)
 	size = custom_minimum_size
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+var _down_ms := -1
+
+
+func _gui_input(event) -> void:
+	if M == null or M.world == null:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.position.distance_to(Vector2(R + 4, R + 4)) > R + 6:
+			return
+		accept_event()
+		if event.pressed:
+			_down_ms = Time.get_ticks_msec()
+		elif _down_ms >= 0:
+			if Time.get_ticks_msec() - _down_ms >= 450:
+				M.world.reset_view()
+				M.toast("Camera reset", UI.TEAL_L)
+			else:
+				M.world.face_compass(0.0)
+			M.vibrate(20)
+			_down_ms = -1
 
 
 func _process(delta: float) -> void:
@@ -120,8 +144,13 @@ func _draw() -> void:
 	var r := c + face_s.rotated(-2.5) * 7.0
 	draw_colored_polygon(PackedVector2Array([tip, l, r]), Color.WHITE)
 	draw_polyline(PackedVector2Array([tip, l, r, tip]), Color.BLACK, 1.5)
-	# north-ish marker: the way the camera looks is always up
 	draw_arc(c, R + 2, 0, TAU, 48, UI.AMBER, 3.0)
+	# compass: north is -Z in the world; the camera looks "up" the map
+	var nd := Vector2(sin(yaw), -cos(yaw))
+	var np := c + nd * (R - 9.0)
+	draw_circle(np, 9.0, Color("#2b2724"))
+	draw_circle(np, 7.5, Color("#b8322a"))
+	draw_string(PixelFont.font(), np + Vector2(-4, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, PixelFont.SIZE, Color.WHITE)
 
 
 func _circle_poly(c: Vector2, r: float) -> PackedVector2Array:

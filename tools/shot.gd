@@ -14,6 +14,12 @@ var shots := [
 	["exchange_overview", 42.0, 20.0, 0.0, 14.0, 9.0],
 	["exchange_close", 42.0, 9.6, 0.0, 7.4, 5.2],
 	["road_west", -14.0, 0.0, -90.0, 7.4, 5.2],
+	# v1.2 classic camera: [.., pitch deg, zoom m]
+	["cam_default", 0.0, 6.5, 0.0, 0, 0, 30.0, 8.5],
+	["cam_low_close", 0.0, 6.5, 0.0, 0, 0, 22.5, 4.5],
+	["cam_high_far", 0.0, 6.5, 0.0, 0, 0, 67.5, 15.0],
+	["cam_tall_extra", 0.0, 6.5, 0.0, 0, 0, 86.0, 22.0],
+	["cam_east_exchange", 34.0, 9.6, -90.0, 0, 0, 40.0, 12.0],
 ]
 var cur := -1
 
@@ -34,8 +40,11 @@ func _setup(i: int) -> void:
 	world.hero.position = Vector3(s[1], 0, s[2])
 	world.cam_yaw = deg_to_rad(s[3])
 	world.hero.rotation.y = world.cam_yaw
-	world.cam_dist = s[4]
-	world.cam_height = s[5]
+	world.set_cam_offset(s[4], s[5])
+	if s.size() > 6:
+		world.cam_pitch = deg_to_rad(s[6])
+	if s.size() > 7:
+		world.cam_zoom = s[7]
 	world._snap_camera()
 
 

@@ -62,8 +62,24 @@ var env: Environment
 var sky_mat: ShaderMaterial
 var pickables := []        # [{"pos": Vector3, "kind": "place"/"vein", "id": ...}]
 var cam_yaw := 0.0
-var cam_dist := 7.4
-var cam_height := 5.2
+# v1.2 classic MMO camera: it orbits the hero on a pitch and a zoom the player sets.
+# Drag left/right turns it, drag up/down tilts it, pinch zooms. Tap the minimap to face north.
+const PITCH_LO := 22.5             # degrees above the ground
+const PITCH_HI := 67.5
+const PITCH_HI_TALL := 86.0        # "high camera" setting: look almost straight down
+const PITCH_DEFAULT := 30.0
+const ZOOM_DEFAULT := 8.5          # metres from the hero's chest
+var cam_pitch := deg_to_rad(PITCH_DEFAULT)
+var cam_zoom := ZOOM_DEFAULT
+var cam_tall := false              # settings: high camera
+var cam_far := false               # settings: extra zoom (closer and further)
+var cam_inv_yaw := false           # settings: invert left/right drag
+var cam_inv_pitch := false         # settings: invert up/down drag
+var _outdoor_zoom := ZOOM_DEFAULT
+var _yaw_goal = null               # float while turning to a compass point
+var _touches := {}
+var _pinch_d0 := 0.0
+var _pinch_z0 := 0.0
 var low_frame := false     # true while a panel covers the bottom of the screen
 var walking_tween: Tween = null
 const CELL := 0.5          # walk grid resolution (metres)
@@ -184,8 +200,15 @@ func build_hero(appearance: Dictionary, pick_tier: String) -> void:
 func show_area(area_name: String, opts: Dictionary = {}) -> void:
 	if area_name == area and opts == area_opts:
 		return
+	# the cabin is small: remember the outdoor zoom and use a close one inside
+	if area_name == "cabin" and area != "cabin":
+		_outdoor_zoom = cam_zoom
+		cam_zoom = 3.7
+	elif area_name != "cabin" and area == "cabin":
+		cam_zoom = _outdoor_zoom
 	area = area_name
 	area_opts = opts
+	set_zoom(cam_zoom)
 	for c in area_root.get_children():
 		area_root.remove_child(c)
 		c.queue_free()
@@ -278,8 +301,6 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 	env.fog_aerial_perspective = 0.0
 	env.fog_density = 1.0
 	env.fog_light_energy = 1.0
-	cam_dist = 7.4
-	cam_height = 5.2
 	if town:
 		env.background_mode = Environment.BG_SKY
 		# v1.1: a clearer, sunnier town - the haze starts further out over the bigger map
@@ -304,8 +325,6 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 			env.fog_depth_begin = 14.0
 			env.fog_depth_end = 30.0
 			env.fog_depth_curve = 1.0
-			cam_dist = 3.0
-			cam_height = 3.1
 		else:
 			var deep := float(opts.get("floor", 0))
 			# v5.2: lighter caves - the old values made the mine and lake hard to read on a phone
@@ -1254,7 +1273,7 @@ func _cam_raw() -> Vector3:
 		var y := cam_yaw + 0.8
 		var side := Vector3(sin(y), 0, cos(y))
 		return hero.position + side * (5.4 if area != "cabin" else 4.0) + Vector3(0, 4.0 if area != "cabin" else 2.8, 0)
-	return hero.position + back * cam_dist + Vector3(0, cam_height, 0)
+	return hero.position + Vector3(0, 1.0, 0) + back * (cam_zoom * cos(cam_pitch)) + Vector3(0, cam_zoom * sin(cam_pitch), 0)
 
 
 func _look_point() -> Vector3:
@@ -1272,6 +1291,44 @@ func _look_point() -> Vector3:
 func _snap_camera() -> void:
 	camera.position = _cam_target()
 	camera.look_at(_look_point(), Vector3.UP)
+
+
+func zoom_range() -> Vector2:
+	if area == "cabin":
+		return Vector2(2.4, 5.0)
+	return Vector2(3.0, 22.0) if cam_far else Vector2(4.5, 15.0)
+
+
+func pitch_range() -> Vector2:
+	return Vector2(deg_to_rad(PITCH_LO), deg_to_rad(PITCH_HI_TALL if cam_tall else PITCH_HI))
+
+
+func set_zoom(z: float) -> void:
+	var r := zoom_range()
+	cam_zoom = clampf(z, r.x, r.y)
+
+
+func set_pitch(p: float) -> void:
+	var r := pitch_range()
+	cam_pitch = clampf(p, r.x, r.y)
+
+
+# old-style "distance back, height up" framing (used by the screenshot tool)
+func set_cam_offset(back: float, up: float) -> void:
+	var rel := Vector2(back, up - 1.0)
+	cam_zoom = rel.length()
+	cam_pitch = atan2(rel.y, rel.x)
+
+
+# compass: turn to face north (or east/south/west), like clicking a compass
+func face_compass(dir_deg: float = 0.0) -> void:
+	_yaw_goal = -deg_to_rad(dir_deg)
+
+
+func reset_view() -> void:
+	cam_pitch = deg_to_rad(PITCH_DEFAULT)
+	set_zoom(ZOOM_DEFAULT if area != "cabin" else 3.7)
+	face_compass(0.0)
 
 
 func _process(delta: float) -> void:
@@ -1327,6 +1384,13 @@ func _process(delta: float) -> void:
 		line_mesh.surface_end()
 	if cinematic:
 		return
+	_cam_keys(delta)
+	if _yaw_goal != null:
+		var g := float(_yaw_goal)
+		cam_yaw = lerp_angle(cam_yaw, g, 1.0 - exp(-delta * 9.0))
+		if absf(angle_difference(cam_yaw, g)) < 0.002:
+			cam_yaw = g
+			_yaw_goal = null
 	var k := 1.0 - exp(-delta * 5.0)
 	camera.position = camera.position.lerp(_cam_target(), k)
 	camera.look_at(_look_point(), Vector3.UP)
@@ -1354,8 +1418,45 @@ func _unhandled_input(event) -> void:
 	elif event is InputEventMouseMotion and _pressed:
 		if event.position.distance_to(_press_pos) > 18.0:
 			_dragged = true
-		if _dragged:
-			cam_yaw -= event.relative.x * 0.008
+		if _dragged and _touches.size() < 2:
+			_yaw_goal = null
+			cam_yaw -= event.relative.x * 0.008 * (-1.0 if cam_inv_yaw else 1.0)
+			set_pitch(cam_pitch + event.relative.y * 0.005 * (-1.0 if cam_inv_pitch else 1.0))
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		set_zoom(cam_zoom * (0.9 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.1))
+	elif event is InputEventMagnifyGesture:
+		set_zoom(cam_zoom / maxf(0.2, event.factor))
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_touches[event.index] = event.position
+		else:
+			_touches.erase(event.index)
+		if _touches.size() == 2:
+			# a second finger starts a pinch; the press can no longer be a tap
+			_pressed = false
+			_dragged = true
+			var ps: Array = _touches.values()
+			_pinch_d0 = maxf(20.0, (ps[0] as Vector2).distance_to(ps[1]))
+			_pinch_z0 = cam_zoom
+	elif event is InputEventScreenDrag:
+		_touches[event.index] = event.position
+		if _touches.size() == 2:
+			var ps: Array = _touches.values()
+			var d := maxf(20.0, (ps[0] as Vector2).distance_to(ps[1]))
+			set_zoom(_pinch_z0 * _pinch_d0 / d)
+
+
+# arrow keys turn and tilt the camera (handy on a tablet keyboard or in testing)
+func _cam_keys(delta: float) -> void:
+	if not input_enabled:
+		return
+	var turn := float(Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_RIGHT))
+	var tilt := float(Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_DOWN))
+	if turn != 0.0:
+		_yaw_goal = null
+		cam_yaw += turn * delta * 2.2
+	if tilt != 0.0:
+		set_pitch(cam_pitch + tilt * delta * 1.4)
 
 
 func _tap(pos: Vector2) -> void:
