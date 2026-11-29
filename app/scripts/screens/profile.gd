@@ -28,7 +28,7 @@ func init(m) -> void:
 	M = m
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	UI.add_title(self, "YOUR PROFILE", "")
-	tabs = UI.add_tabs(self, ["look", "shop", "badges", "stats", "settings"], ["LOOK", "SHOP", "JOURNAL", "STATS", "MORE"], _set_tab)
+	tabs = UI.add_tabs(self, ["look", "shop", "badges", "stats", "settings"], ["LOOK", "WARDROBE", "JOURNAL", "STATS", "MORE"], _set_tab)
 	body = UI.add_scroll(self)
 
 
@@ -99,7 +99,7 @@ func _look() -> void:
 			_set_tab("look")
 		else:
 			M.error_toast(r))
-	UI.add_label(body, "Changes preview on your adventurer right away. Locked styles are in the SHOP; dyes are found while mining.", 18, UI.MUTED)
+	UI.add_label(body, "Changes preview on your adventurer right away. Locked styles are on the WARDROBE tab and at the Tailor; dyes are found while mining.", 18, UI.MUTED)
 	for s in SLOTS:
 		var slot: String = s[0]
 		var count: int = s[2]
@@ -147,7 +147,7 @@ func _preview() -> void:
 func _save_look() -> void:
 	for s in SLOTS:
 		if not _owned(s[0], int(draft.get(s[0], 0))):
-			M.toast("Buy the locked style in the SHOP first.", UI.AMBER)
+			M.toast("Buy the locked style on the WARDROBE tab first.", UI.AMBER)
 			return
 	var r: Dictionary = await M.api.post("/profile/appearance", {"appearance": draft})
 	if r.get("ok", false):
@@ -169,6 +169,13 @@ func _shop() -> void:
 		shop = r["items"]
 	if tab != "shop":
 		return
+	var wc := UI.add_card(body, "gold")
+	UI.add_label(wc, "WARDROBE", 22, UI.GOLD)
+	var ns := int(M.profile.get("satchels", 0))
+	UI.add_label(wc, "Hats, capes, armour, belts and pickaxe looks. Wear what you've found%s." % (" - and you have %d Lost Satchel%s to open" % [ns, "" if ns == 1 else "s"] if ns > 0 else ""), 17, UI.CREAM)
+	var wb := UI.add_button(wc, "OPEN WARDROBE", "amber", 60, 24)
+	wb.pressed.connect(func(): M.open_panel("wardrobe"))
+	UI.add_label(body, "STYLES", 20, UI.AMBER)
 	UI.add_label(body, "Cosmetics only - they never change how the game plays. Emblems spent here are burned.", 18, UI.MUTED)
 	var owned: Array = M.profile.get("cosmetics", [])
 	for item in shop:

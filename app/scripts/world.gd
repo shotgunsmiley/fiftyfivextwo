@@ -22,14 +22,15 @@ const WATER_SHADER = preload("res://shaders/water.gdshader")
 const CLOUDS = preload("res://textures/clouds.png")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Sand Duel", "hall": "Hall of Chance", "exchange": "Ultimate Exchange",
-	"garden": "Flower Garden", "tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal"}
+	"garden": "Flower Garden", "tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal", "tailor": "The Tailor"}
 # long-press "examine" lines
 const EXAMINE := {
 	"mine": "The way down to the Deep Veins. Warm air drifts up the shaft.",
 	"forge": "The smithy. Ore and a few Emblems become a pickaxe here.",
 	"arena": "Sand Duel. Hot sand, sandstone walls and a healer next door. Skill duels, cups and the flower games.",
-	"exchange": "The Ultimate Exchange. The trading post: buy and sell ore, gems and fish with other players.",
+	"exchange": "The Ultimate Exchange. The trading post: buy and sell ore, gems, fish and cosmetics with other players.",
 	"garden": "The Flower Garden. Plant a seed and read the flowers: Hot/Cold and Flower Poker.",
+	"tailor": "The Tailor. Five mannequins wear today's themed sets. Plain pieces for sale inside.",
 	"heal": "The healing hall. The healer patches up duellists for free.",
 	"hall": "The Hall of Chance. Provably fair, still a gamble.",
 	"tavern": "Warm, loud, smells of stew. Miners swap news and challenges here.",
@@ -45,10 +46,10 @@ const EXAMINE := {
 }
 
 const PLACES := {"mine": "town_mine", "forge": "town_forge", "arena": "town_arena", "hall": "town_gambit_hall", "exchange": "exchange_trade",
-	"garden": "town_exchange", "tavern": "town_tavern", "board": "town_board", "market": "town_market", "network": "town_network"}
+	"garden": "town_exchange", "tavern": "town_tavern", "board": "town_board", "market": "town_market", "network": "town_network", "tailor": "town_tailor"}
 const PLACE_MODELS := {"mine_entrance": "mine", "forge": "forge", "scoreboard": "arena", "duel_gate": "arena", "gambit_hall": "hall",
 	"exchange_hall": "exchange", "name_board": "exchange", "flower_green": "garden", "garden_sign": "garden",
-	"tavern": "tavern", "notice_board": "board", "stall0": "market", "stall1": "market", "monument": "network"}
+	"tavern": "tavern", "notice_board": "board", "stall0": "market", "stall1": "market", "monument": "network", "tailor_shop": "tailor"}
 const VEIN_MODELS := {1: "vein_coal", 2: "vein_iron", 3: "vein_crystal", 4: "vein_void"}
 const ORE_COLORS := {1: Color("#2c2b2a"), 2: Color("#8a5536"), 3: Color("#3fd0bd"), 4: Color("#8a5cd0")}
 const CHIP_COLORS := {1: Color("#55524c"), 2: Color("#77726a"), 3: Color("#3a322c"), 4: Color("#2a2420")}
@@ -82,6 +83,10 @@ var _touches := {}
 var _pinch_d0 := 0.0
 var _pinch_z0 := 0.0
 var low_frame := false     # true while a panel covers the bottom of the screen
+var closeup := false       # 1.3 Wardrobe / Tailor try-on: the camera frames the hero up close
+var mannequins: Array = []           # 1.3 the Tailor's five mannequins (hero.gd, display only)
+var mannequin_sets: Array = []       # today's sets from /tailor
+var last_mannequin := -1             # the mannequin tapped last (the Tailor opens on its set)
 var walking_tween: Tween = null
 const CELL := 0.5          # walk grid resolution (metres)
 const HERO_PAD := 0.35     # how close a body may get to a solid object
@@ -275,7 +280,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 			# the garden beds are tappable but only the garden sign gets a minimap letter
 			pickables.append({"pos": mi.position + Vector3(0, 1.5, 0), "kind": "place", "id": PLACE_MODELS[item["m"]],
 				"nomap": item["m"] == "flower_green"})
-		if town and item["m"] in ["name_board", "duel_gate", "garden_sign"]:
+		if town and item["m"] in ["name_board", "duel_gate", "garden_sign", "tailor_shop"]:
 			_name_plate(mi, item["m"])
 		if item.has("vein"):
 			pickables.append({"pos": mi.position + Vector3(0, 1.0, 0), "kind": "vein", "id": int(item["vein"])})
@@ -417,6 +422,11 @@ func _name_plate(mi: Node3D, model: String) -> void:
 		back.position = Vector3(0, 1.55, -0.08)
 		back.rotation.y = PI
 		mi.add_child(back)
+	elif model == "tailor_shop":
+		l.text = "TAILOR"
+		l.pixel_size = 0.0068
+		l.position = Vector3(0, 3.55, 2.29)
+		l.double_sided = false
 	elif model == "name_board":
 		l.text = "ULTIMATE EXCHANGE"
 		l.pixel_size = 0.0062
@@ -1282,6 +1292,8 @@ func _cam_raw() -> Vector3:
 		var side := d.cross(Vector3.UP)
 		return hero.position + d * 5.6 + side * 2.6 + Vector3(0, 5.2 if low_frame else 3.6, 0)
 	var back := Vector3(sin(cam_yaw), 0, cos(cam_yaw))
+	if closeup:
+		return hero.position + back * 6.4 + Vector3(0, 1.5, 0)
 	if low_frame and _at_green():
 		# v1.1 flower games: look over your shoulder at the planting green (panel covers the bottom)
 		var ec := Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1]))
@@ -1298,6 +1310,8 @@ func _look_point() -> Vector3:
 		# aim low so the monster sits in the half of the screen above the fight panel
 		return BOSS_POS.lerp(hero.position, 0.2) + Vector3(0, -0.4 if low_frame else 1.6, 0)
 	var fwd := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
+	if closeup:
+		return hero.position + Vector3(0, -0.25, 0)
 	if low_frame and _at_green():
 		return Vector3(float(MD.EXCH_C[0]), 0, float(MD.EXCH_C[1])) + Vector3(0.0, -2.2, 13.0)
 	if low_frame:
@@ -1497,6 +1511,7 @@ func _tap(pos: Vector2) -> void:
 			best = p
 	if best != null:
 		if best["kind"] == "place":
+			last_mannequin = int(best.get("mq", -1))
 			place_tapped.emit(best["id"])
 		elif best["kind"] == "boss":
 			place_tapped.emit("boss")
@@ -1608,7 +1623,7 @@ func _build_signs() -> void:
 			continue
 		seen[p["id"]] = true
 		var id: String = p["id"]
-		if id == "network":
+		if id == "network" or id == "tailor":       # the Tailor has its own sign over the awning
 			continue
 		var spot_d: Dictionary = MD.SPOTS.get(PLACES.get(id, ""), {})
 		if spot_d.is_empty():
@@ -2211,6 +2226,7 @@ func _spawn_district_folk() -> void:
 	_folk({"skin": 3, "hair_style": 1, "hair_color": 0, "shirt": 7, "pants": 3, "accent": 1, "face": 2},
 		ec + Vector3(0, 0, 14.6), ec + Vector3(0, 0, 9.6))
 	pickables.append({"pos": ec + Vector3(0, 1.5, 14.6), "kind": "place", "id": "garden", "nomap": true})
+	_spawn_mannequins()
 	for i in [1, 6]:
 		var ang := TAU * (float(i) + 0.5) / 8.0
 		var at := ec + Vector3(0, 0, -3.0) + Vector3(cos(ang), 0, sin(ang)) * 2.55
@@ -2288,3 +2304,28 @@ func _at_green() -> bool:
 		return false
 	var sp: Array = MD.SPOTS["town_exchange"]["p"]
 	return Vector2(hero.position.x - float(sp[0]), hero.position.z - float(sp[2])).length() < 3.0
+
+
+# ===================================================================== 1.3 THE TAILOR
+# Five mannequins on stands under the awning, each wearing one of today's themed sets.
+func _spawn_mannequins() -> void:
+	mannequins.clear()
+	var tc := Vector3(float(MD.TAILOR_C[0]), 0, float(MD.TAILOR_C[1]))
+	for k in range(5):
+		var at := tc + Vector3((k - 2) * 1.15, 0.3, 2.75)
+		var n = _folk({"skin": 0, "skin_col": "#c9a46c", "hair_style": 5, "face": 0, "body": k % 2, "top": 0, "legs": 0,
+			"shirt": 0, "pants": 0, "accent": 0, "mannequin": true}, at, at + Vector3(0, 0, 3), "none")
+		n.show_title = false
+		mannequins.append(n)
+		pickables.append({"pos": at + Vector3(0, 1.2, 0), "kind": "place", "id": "tailor", "nomap": true, "mq": k})
+	dress_mannequins(mannequin_sets)
+
+
+func dress_mannequins(sets: Array) -> void:
+	mannequin_sets = sets
+	for k in range(mannequins.size()):
+		var n = mannequins[k]
+		if not is_instance_valid(n) or k >= sets.size():
+			continue
+		var st: Dictionary = sets[k]
+		n.set_wear(st.get("pieces", []))

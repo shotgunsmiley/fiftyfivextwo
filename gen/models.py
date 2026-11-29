@@ -1096,6 +1096,7 @@ def export(path):
              'const TOWN_WALK = %s' % gd_value(TOWN_WALK),
              'const DUEL_C = %s' % gd_value(list(districts.DUEL_C)),
              'const EXCH_C = %s' % gd_value(list(districts.EXCH_C)),
+             'const TAILOR_C = %s' % gd_value([districts.EXCH_C[0] + districts.TAILOR_DX, districts.EXCH_C[1] + districts.TAILOR_DZ]),
              'const MINE = %s' % gd_value(MINE),
              'const MINE_LIGHTS = %s' % gd_value(MINE_LIGHTS),
              'const SPOTS = %s' % gd_value(SPOTS),
@@ -1143,6 +1144,8 @@ def scene_tris(layout):
 
 import hero_kit
 KIT_RIG = hero_kit.build(Mesh, M)     # v1.2 character kit (bodies, clothes, hair)
+import cosmetics_kit
+COS_ITEMS = cosmetics_kit.build(Mesh, M)   # v1.3 hand-made wardrobe pieces (rare satchel finds)
 
 if __name__ == '__main__':
     import sys

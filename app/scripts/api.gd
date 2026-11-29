@@ -3,6 +3,7 @@ extends Node
 # as {"ok": false, "error": ..., "message": ...} so screens never crash on them.
 
 signal session_expired
+signal notice(r: Dictionary)     # v1.3: replies that carry a satchel or a new commitment cape
 
 const DEFAULT_SERVER := "https://fiftyfivextwo.onrender.com"
 var base_url := DEFAULT_SERVER
@@ -37,6 +38,8 @@ func request(method: String, path: String, body = null, timeout: float = 25.0) -
 		return {"ok": false, "error": "bad_response", "message": "Unexpected server reply (%d)." % code}
 	if code == 401 and str(data.get("error", "")) == "login_required":
 		session_expired.emit()
+	if data.has("satchel") or data.has("commit_up"):
+		notice.emit(data)
 	return data
 
 

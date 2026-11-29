@@ -25,11 +25,13 @@ const SCREENS := {
 	"market": preload("res://scripts/screens/market.gd"),
 	"network": preload("res://scripts/screens/network.gd"),
 	"boss": preload("res://scripts/screens/boss_panel.gd"),
+	"wardrobe": preload("res://scripts/screens/wardrobe.gd"),
+	"tailor": preload("res://scripts/screens/tailor.gd"),
 }
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
-const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "garden"]
+const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
 const AREA_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
 const TIER_PITCH := {1: 0.85, 2: 1.0, 3: 1.25, 4: 0.7}
@@ -114,6 +116,8 @@ func _ready() -> void:
 	if str(settings.get("server", "")) != "":
 		api.base_url = str(settings["server"])
 	api.session_expired.connect(_on_session_expired)
+	preload("res://scripts/cosmetics.gd").api = api
+	api.notice.connect(_on_notice)
 	node = NodeScript.new()
 	node.setup(self)
 	add_child(node)
@@ -268,6 +272,7 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 		_handle_me(me)
 	else:
 		_fetch_me_extras()
+	_fetch_tailor()
 	if not prof.get("tutorial", true) and tutorial == null:
 		tutorial = TutorialScript.new()
 		tutorial.setup(self)
@@ -441,6 +446,27 @@ func apply(r: Dictionary) -> void:
 	if r.has("gear"):
 		profile["gear"] = r["gear"]
 	update_hud()
+
+
+# v1.3 wardrobe news that can come back from any action (a satchel while mining, a commitment cape)
+func _on_notice(r: Dictionary) -> void:
+	if r.has("satchel"):
+		profile["satchels"] = int(r["satchel"])
+		toast("A Lost Satchel! Open it in ME > WARDROBE.", UI.GOLD)
+		log_msg("You found a Lost Satchel in the rubble.", UI.GOLD)
+		play("rare")
+	if r.has("commit_up"):
+		var cu: Dictionary = r["commit_up"]
+		toast("You earned the %s!" % str(cu.get("name", "Commitment Cape")), UI.GOLD)
+		log_msg("New commitment cape: %s. Wear it from the Wardrobe." % str(cu.get("name", "")), UI.GOLD)
+		play("levelup")
+
+
+# 1.3: dress the Tailor's mannequins in today's sets
+func _fetch_tailor() -> void:
+	var r: Dictionary = await api.get_json("/tailor")
+	if r.get("ok", false):
+		world.dress_mannequins(r.get("mannequins", []))
 
 
 func refresh_profile() -> void:

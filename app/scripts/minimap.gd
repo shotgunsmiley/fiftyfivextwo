@@ -8,7 +8,7 @@ extends Control
 const UI = preload("res://scripts/ui.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const R := 74.0                        # radius in pixels
-const SHORT := {"mine": "M", "forge": "F", "arena": "D", "exchange": "X", "garden": "G", "hall": "H", "tavern": "T", "board": "B", "market": "$", "network": "*"}
+const SHORT := {"mine": "M", "forge": "F", "arena": "D", "exchange": "X", "garden": "G", "hall": "H", "tavern": "T", "board": "B", "market": "$", "network": "*", "tailor": "W"}
 const ORE := {1: Color("#8a8580"), 2: Color("#c07a50"), 3: Color("#3fd0bd"), 4: Color("#a77cf0")}
 
 var M
