@@ -38,7 +38,7 @@ func request(method: String, path: String, body = null, timeout: float = 25.0) -
 		return {"ok": false, "error": "bad_response", "message": "Unexpected server reply (%d)." % code}
 	if code == 401 and str(data.get("error", "")) == "login_required":
 		session_expired.emit()
-	if data.has("satchel") or data.has("commit_up") or data.has("skill_up") or data.has("tonic_saved") or data.has("wish_ore"):
+	if data.has("satchel") or data.has("commit_up") or data.has("skill_up") or data.has("tonic_saved") or data.has("wish_ore") or data.has("curio") or data.has("scrap") or data.has("legend"):
 		notice.emit(data)
 	return data
 

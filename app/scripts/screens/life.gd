@@ -5,7 +5,9 @@ extends VBoxContainer
 
 const UI = preload("res://scripts/ui.gd")
 const WHO := [["hollis", "Town crier"], ["gutch", "Mine foreman"], ["varga", "Daily drill"], ["odo", "Contracts"],
-	["bram", "Cook"], ["nettle", "Tonics"], ["ansel", "Lamps"], ["healer", "Healer"], ["vell", "Rival"]]
+	["bram", "Cook"], ["nettle", "Tonics, bait"], ["ansel", "Lamps"], ["healer", "Healer"], ["vell", "Rival"],
+	["maren", "Maps"], ["odile", "Curio Book"], ["haldor", "Commission"], ["rosalind", "Seeds, pots"], ["merchant", "Riddle"],
+	["stand", "Watch duels"]]
 
 var M
 var body: VBoxContainer
@@ -30,6 +32,17 @@ func on_close() -> void:
 func _left(secs) -> String:
 	var s := int(secs)
 	return "%d:%02d" % [s / 60, s % 60] if s < 3600 else "%dh %02dm" % [s / 3600, (s % 3600) / 60]
+
+
+func _act(path: String, payload: Dictionary = {}) -> void:
+	var r: Dictionary = await M.api.post(path, payload)
+	if r.get("ok", false):
+		M.toast("Done!", UI.GOLD)
+		M.refresh_profile()
+	else:
+		M.error_toast(r)
+	await M.town.refresh()
+	redraw()
 
 
 func _goal(parent: Node, label: String, have: float, goal: float, color: Color, live_secs: int, live_text: String) -> void:
@@ -67,6 +80,20 @@ func redraw() -> void:
 			UI.add_label(b, "%s  %s" % [names.get(k, k), _left(buffs[k])], 20, UI.WHITE)
 		if int(brief.get("tonics", 0)) > 0:
 			UI.add_label(b, "Tonics: %d (save a mining streak)" % int(brief["tonics"]), 20, UI.WHITE)
+	var col: Dictionary = st.get("collect", {})
+	# the weekly charter
+	var ch: Dictionary = col.get("charter", {})
+	if not ch.is_empty():
+		var cc := UI.add_card(body, "teal")
+		UI.add_label(cc, "TOWN CHARTER  %d/7 this week   Stamps %d/%d" % [int(ch.get("done", 0)), int(ch.get("stamps", 0)), int(ch.get("stamps_goal", 10))], 22, UI.GOLD)
+		for gl in ch.get("goals", []):
+			var ok: bool = int(gl.get("have", 0)) >= int(gl.get("need", 1))
+			UI.add_label(cc, "%s %s  %d/%d" % ["[x]" if ok else "[ ]", str(gl.get("text", "")), int(gl.get("have", 0)), int(gl.get("need", 1))], 18, UI.GREEN if ok else UI.WHITE)
+		var can: bool = (int(ch.get("done", 0)) >= 5 and not ch.get("satchel_claimed", false)) or (int(ch.get("done", 0)) >= 7 and not ch.get("stamp_claimed", false))
+		if can:
+			UI.add_button(cc, "CLAIM CHARTER REWARD", "green").pressed.connect(func(): _act("/town/charter"))
+		else:
+			UI.add_label(cc, "5 goals = a satchel. All 7 = a stamp. 10 stamps = the Sunburst Torc.", 16, UI.MUTED)
 	# skills
 	var s := UI.add_card(body)
 	UI.add_label(s, "SKILLS   Total level %d" % int(st.get("total_level", 0)), 22, UI.GOLD)
@@ -79,6 +106,15 @@ func redraw() -> void:
 		var frac := 1.0 if int(sk.get("next", 0)) == 0 else (float(sk.get("xp", 0)) - float(sk.get("floor", 0))) / span
 		var bar := UI.add_bar(row, frac, UI.AMBER, 16)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var stars := int(col.get("stars", {}).get(str(sk.get("id", "")), 0))
+		if stars > 0:
+			l.text += " " + "*".repeat(stars)
+		if int(sk.get("level", 1)) >= 30 and stars < 5:
+			var sid := str(sk.get("id", ""))
+			var rb := UI.add_button(row, "REKINDLE", "void", 44, 16)
+			rb.custom_minimum_size.x = 130
+			rb.size_flags_horizontal = Control.SIZE_SHRINK_END
+			rb.pressed.connect(func(): _act("/town/rekindle", {"skill": sid}))
 	# who to see
 	var who := UI.add_card(body)
 	UI.add_label(who, "WHO TO SEE", 22, UI.GOLD)
@@ -90,7 +126,18 @@ func redraw() -> void:
 	for pair in WHO:
 		var key: String = pair[0]
 		var bt := UI.add_button(grid, str(pair[1]).to_upper(), "dark", 52, 18)
-		bt.pressed.connect(func(): M.go("npc:" + key))
+		bt.pressed.connect(func(): M.go(key if key == "stand" else "npc:" + key))
+	# collections at a glance
+	var cl := UI.add_card(body)
+	UI.add_label(cl, "COLLECTIONS", 22, UI.GOLD)
+	UI.add_label(cl, "Curio Book %d/%d   Map pieces %d (scraps %d)   Monster rank %d" % [int(col.get("found", 0)), int(col.get("total", 30)),
+		int(col.get("pieces", 0)), int(col.get("scraps", 0)), int(col.get("monster", {}).get("rank", 0))], 18, UI.CREAM)
+	var fs: Array = col.get("firsts", [])
+	if not fs.is_empty():
+		var fc := UI.add_card(body, "stone")
+		UI.add_label(fc, "WORLD FIRSTS", 22, UI.GOLD)
+		for e in fs:
+			UI.add_label(fc, "%s, %s" % [str(e.get("name", "")), str(e.get("label", ""))], 18, UI.CREAM)
 	# news
 	var f: Array = st.get("feed", [])
 	if not f.is_empty():

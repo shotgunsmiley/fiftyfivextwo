@@ -625,7 +625,7 @@ func go(place: String) -> void:
 	if place == "boss":
 		open_boss()
 		return
-	if place.begins_with("npc:") or place == "well" or place == "bench":
+	if place.begins_with("npc:") or place == "well" or place == "bench" or place == "stand":
 		pending_place = place
 		if world.area != "town":
 			close_panel()

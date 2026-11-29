@@ -3,6 +3,8 @@ extends VBoxContainer
 # What they say comes from the server (/town/talk); what they can do for you comes from /town.
 
 const UI = preload("res://scripts/ui.gd")
+const RIDDLE_NAMES := {"well": "WELL", "network": "CRYSTAL", "forge": "FORGE", "tavern": "TAVERN", "board": "BOARD", "arena": "SAND DUEL",
+	"garden": "GARDEN", "tailor": "TAILOR", "mine": "MINE", "market": "MARKET", "exchange": "EXCHANGE", "hall": "HALL"}
 
 var M
 var title: Label
@@ -37,6 +39,9 @@ func on_open() -> void:
 		role.text = "Every Emblem tossed fills the pool. Overflow = WISH HOUR."
 		if M.town.heard_treasure.has("well"):
 			M.town.search("well")
+	elif k == "stand":
+		title.text = "THE SPECTATOR STAND"
+		role.text = "Call the winner of a live duel. A right call pays 3 iron."
 	elif k == "bench":
 		title.text = "A BENCH"
 		role.text = "Sit for half a minute to feel Well Rested (+10% XP for 10 minutes)."
@@ -85,6 +90,16 @@ func redraw() -> void:
 			_well(st)
 		"bench":
 			_bench()
+		"stand":
+			_stand_view()
+		"maren":
+			_maps(st)
+		"odile":
+			_curios(st)
+		"haldor":
+			_smith(st)
+		"merchant":
+			_riddle(st)
 		"healer":
 			_healer(st)
 		"dorran", "kestrel":
@@ -96,6 +111,7 @@ func redraw() -> void:
 		"odo", "fenna":
 			_contracts(st)
 		"rosalind":
+			_plot(st)
 			UI.add_button(body, "PLAY THE FLOWER GAMES", "amber").pressed.connect(func(): M.go("garden"))
 		"gutch":
 			_foreman(st)
@@ -313,3 +329,141 @@ func _tonic(st: Dictionary) -> void:
 	var b := UI.add_button(c, "BREW ONE (4 IRON, 1 CRYSTAL)", "green")
 	b.disabled = int(st.get("tonics", 0)) >= int(st.get("tonic_max", 3))
 	b.pressed.connect(func(): _act("/town/tonic", {}, "Nettle corks a fresh tonic."))
+	var col: Dictionary = st.get("collect", {})
+	var pb := UI.add_button(c, "PETAL TONIC (3 PETALS, YOU HAVE %d)" % int(col.get("petals", 0)), "teal", 56, 20)
+	pb.disabled = int(col.get("petals", 0)) < 3 or b.disabled
+	pb.pressed.connect(func(): _act("/town/petal_tonic", {}, "Nettle brews a petal tonic."))
+	var lc := UI.add_card(body, "teal")
+	UI.add_label(lc, "Legend bait in your bag: %d" % int(col.get("bait", 0)), 22, UI.WHITE)
+	var ln = col.get("legend_now")
+	UI.add_label(lc, ("A legend is about RIGHT NOW: the %s." % str(ln)) if ln != null else "No legend is about right now. Townsfolk sometimes know when.", 18, UI.CREAM)
+	UI.add_button(lc, "BUY BAIT (2 CRYSTAL)", "amber", 56, 22).pressed.connect(func(): _act("/town/bait", {}, "A pot of legend bait."))
+
+
+# ------------------------------------------------------------------ 1.6 collections
+func _maps(st: Dictionary) -> void:
+	var col: Dictionary = st.get("collect", {})
+	var c := UI.add_card(body)
+	var per := int(col.get("scraps_per_piece", 10))
+	_bar(c, "Map scraps", float(int(col.get("scraps", 0)) % per if int(col.get("scraps", 0)) < per else per), float(per), UI.AMBER)
+	UI.add_label(c, "Map pieces: %d   Scraps: %d" % [int(col.get("pieces", 0)), int(col.get("scraps", 0))], 22, UI.CREAM)
+	UI.add_label(c, "Scraps turn up in the mine, the deep, the lake and in rumoured stashes. The pieces show the way out of the valley.", 18, UI.MUTED)
+	var b := UI.add_button(c, "PIECE IT TOGETHER", "amber")
+	b.disabled = int(col.get("scraps", 0)) < per
+	b.pressed.connect(func(): _act("/town/assemble", {}, "Maren inks another piece of the map."))
+
+
+func _curios(st: Dictionary) -> void:
+	var col: Dictionary = st.get("collect", {})
+	UI.add_label(body, "THE CURIO BOOK  %d / %d" % [int(col.get("found", 0)), int(col.get("total", 30))], 24, UI.GOLD)
+	for pg in col.get("pages", []):
+		var c := UI.add_card(body)
+		var have := 0
+		for it in pg.get("items", []):
+			if it.get("have", false):
+				have += 1
+		UI.add_label(c, "%s  %d/5   (title: %s)" % [str(pg.get("name", "")), have, str(pg.get("title", ""))], 20, UI.GOLD if have == 5 else UI.CREAM)
+		var names := []
+		for it in pg.get("items", []):
+			names.append(str(it["name"]) if it.get("have", false) else "???")
+		UI.add_label(c, ", ".join(PackedStringArray(names)), 18, UI.MUTED)
+	if int(col.get("found", 0)) >= int(col.get("total", 30)) and not col.get("cape", false):
+		UI.add_button(body, "CLAIM THE CURATOR'S MANTLE", "green").pressed.connect(func(): _act("/town/curio_cape", {}, "Odile drapes the Curator's Mantle over your shoulders."))
+
+
+func _smith(st: Dictionary) -> void:
+	var col: Dictionary = st.get("collect", {})
+	var cm: Dictionary = col.get("commission", {})
+	var c := UI.add_card(body)
+	UI.add_label(c, "THIS WEEK'S COMMISSION", 22, UI.GOLD)
+	UI.add_label(c, str(cm.get("why", "")), 20, UI.CREAM)
+	var need: Dictionary = cm.get("need", {})
+	var parts := []
+	for o in need:
+		parts.append("%d %s" % [int(need[o]), UI.ore_name(str(o))])
+	UI.add_label(c, "Bring: " + ", ".join(PackedStringArray(parts)), 20, UI.WHITE)
+	UI.add_label(c, "Anvil work this week: %d (needs 1)" % int(cm.get("forged", 0)), 18, UI.MUTED)
+	if cm.get("done", false):
+		UI.add_label(c, "Filled. Your name is on the wall.", 20, UI.GREEN)
+	else:
+		var row := UI.add_row(c)
+		UI.add_button(row, "TO THE ANVIL", "teal").pressed.connect(func(): M.go("forge"))
+		UI.add_button(row, "DELIVER", "amber").pressed.connect(func(): _act("/town/commission", {}, "Haldor carves your name on the Wall of Makers."))
+	var w := UI.add_card(body, "stone")
+	UI.add_label(w, "THE WALL OF MAKERS", 22, UI.GOLD)
+	var mk: Array = col.get("makers", [])
+	if mk.is_empty():
+		UI.add_label(w, "No names yet. Be the first.", 18, UI.CREAM)
+	for m in mk:
+		UI.add_label(w, str(m.get("name", "")), 20, UI.CREAM)
+
+
+func _riddle(st: Dictionary) -> void:
+	var rd: Dictionary = st.get("collect", {}).get("riddle", {})
+	var c := UI.add_card(body, "parch")
+	if not rd.get("weekend", false):
+		UI.add_label(c, "The merchant only visits on weekends. A new riddle every Saturday.", 20, UI.INK)
+		return
+	UI.add_label(c, str(rd.get("q", "")), 22, UI.INK)
+	if rd.get("solved", false):
+		UI.add_label(body, "Solved! Riddles solved: %d (4 makes you a Riddler)." % int(rd.get("solved_total", 0)), 20, UI.GREEN)
+		return
+	UI.add_label(body, "Guesses left: %d. What am I?" % int(rd.get("tries_left", 0)), 20, UI.CREAM)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	body.add_child(grid)
+	for ch in rd.get("choices", []):
+		var ans := str(ch)
+		var b := UI.add_button(grid, RIDDLE_NAMES.get(ans, ans.to_upper()), "dark", 56, 18)
+		b.disabled = int(rd.get("tries_left", 0)) <= 0
+		b.pressed.connect(func():
+			var r: Dictionary = await _act("/town/riddle", {"answer": ans}, "")
+			if r.get("ok", false):
+				M.toast("Right! A satchel for you." if r.get("right", false) else "\"Hah! No.\"", UI.GOLD if r.get("right", false) else UI.RED))
+
+
+func _plot(st: Dictionary) -> void:
+	var col: Dictionary = st.get("collect", {})
+	var c := UI.add_card(body)
+	UI.add_label(c, "YOUR POTS  (seeds: %d, petals: %d)" % [int(col.get("seeds", 0)), int(col.get("petals", 0))], 22, UI.GOLD)
+	var plot: Array = col.get("plot", [])
+	var ready := 0
+	for p in plot:
+		var left := int(p.get("left", 0))
+		if left <= 0:
+			ready += 1
+		UI.add_label(c, "%s flower - %s" % [str(p.get("c", "")).capitalize(), "READY" if left <= 0 else "ready in " + _left(left)], 18, UI.CREAM)
+	if plot.size() < int(col.get("plot_size", 4)):
+		UI.add_label(c, "%d empty pots." % (int(col.get("plot_size", 4)) - plot.size()), 18, UI.MUTED)
+	var row := UI.add_row(c)
+	var pl := UI.add_button(row, "PLANT A SEED", "teal", 56, 22)
+	pl.disabled = int(col.get("seeds", 0)) < 1 or plot.size() >= int(col.get("plot_size", 4))
+	pl.pressed.connect(func(): _act("/town/plant", {}, "You plant a seed."))
+	var hv := UI.add_button(row, "HARVEST", "amber", 56, 22)
+	hv.disabled = ready == 0
+	hv.pressed.connect(func(): _act("/town/harvest", {}, "Petals and a little ore from your pots."))
+
+
+func _stand_view() -> void:
+	var r: Dictionary = await M.api.get_json("/town/duels")
+	if not r.get("ok", false) or M.current != "npc" or _key() != "stand":
+		return
+	var duels: Array = r.get("duels", [])
+	UI.add_label(body, "Calls left today: %d" % int(r.get("left_today", 0)), 18, UI.MUTED)
+	if duels.is_empty():
+		UI.add_label(body, "No duels on right now. Check back soon, or start one yourself.", 20, UI.CREAM)
+		UI.add_button(body, "FIND A DUEL", "teal").pressed.connect(func(): M.go("arena"))
+		return
+	for d in duels:
+		var c := UI.add_card(body)
+		UI.add_label(c, "%s  -  %s" % [UI.game_name(str(d.get("game", ""))), " vs ".join(PackedStringArray(d.get("players", [])))], 20, UI.CREAM)
+		if d.get("my_pick") != null:
+			UI.add_label(c, "You called it. Wait for the result.", 18, UI.GREEN)
+			continue
+		var row := UI.add_row(c)
+		var uids: Array = d.get("uids", [])
+		var names: Array = d.get("players", [])
+		for i in range(mini(uids.size(), names.size())):
+			var pick := str(uids[i])
+			var mid := str(d.get("id", ""))
+			UI.add_button(row, str(names[i]), "amber", 52, 20).pressed.connect(func(): _act("/town/predict", {"match": mid, "pick": pick}, "Called it. We'll see!"))

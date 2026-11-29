@@ -16,11 +16,13 @@ const WANDER_KEYS := ["wren", "tobin", "mara", "pip", "hesk"]
 const NAMES := {"wren": "Wren Ashby", "tobin": "Old Tobin", "mara": "Mara Flint", "pip": "Pip Callow", "hesk": "Hesk the Carter",
 	"healer": "Sister Ilse", "dorran": "Dorran", "kestrel": "Kestrel", "vell": "Scout Vell", "brannoc": "Scout Brannoc",
 	"odo": "Clerk Odo", "fenna": "Clerk Fenna", "rosalind": "Rosalind", "gutch": "Foreman Gutch", "bram": "Bram",
-	"hollis": "Hollis", "ansel": "Ansel", "nettle": "Nettle", "varga": "Varga"}
+	"hollis": "Hollis", "ansel": "Ansel", "nettle": "Nettle", "varga": "Varga", "maren": "Maren", "odile": "Odile",
+	"haldor": "Haldor", "merchant": "Wandering Merchant"}
 const ROLES := {"wren": "Townsfolk", "tobin": "Townsfolk", "mara": "Townsfolk", "pip": "Townsfolk", "hesk": "Townsfolk",
 	"healer": "Healer", "dorran": "Sparring partner", "kestrel": "Sparring partner", "vell": "Rival scout",
 	"brannoc": "Rival scout", "odo": "Contracts", "fenna": "Contracts", "rosalind": "Flower host", "gutch": "Mine foreman",
-	"bram": "Tavern cook", "hollis": "Town crier", "ansel": "Lamplighter", "nettle": "Herbalist", "varga": "Retired champion"}
+	"bram": "Tavern cook", "hollis": "Town crier", "ansel": "Lamplighter", "nettle": "Herbalist", "varga": "Retired champion",
+	"maren": "Cartographer", "odile": "Curio keeper", "haldor": "Smith", "merchant": "Weekend riddles"}
 # where the new residents stand: [position, the point they face, look]
 const NEW_FOLK := {
 	"gutch": [Vector3(2.0, 0, -9.2), Vector3(0, 0, -6.0),
@@ -29,13 +31,17 @@ const NEW_FOLK := {
 		{"skin": 1, "hair_style": 0, "hair_color": 3, "shirt": 9, "pants": 2, "accent": 0, "face": 2}, ""],
 	"hollis": [Vector3(2.8, 0, 2.2), Vector3(0, 0, 6.0),
 		{"skin": 0, "hair_style": 1, "hair_color": 2, "shirt": 6, "pants": 3, "accent": 1, "face": 1}, ""],
+	"haldor": [Vector3(-8.4, 0, -4.6), Vector3(-6.4, 0, -3.0),
+		{"skin": 2, "hair_style": 3, "hair_color": 4, "shirt": 5, "pants": 1, "accent": 2, "face": 3, "body": 0}, "pickaxe"],
 }
 # three of the six cottages have a resident now (MD.TOWN cottages, in order)
-const COTTAGE_FOLK := {0: "ansel", 2: "nettle", 1: "varga"}
+const COTTAGE_FOLK := {0: "ansel", 2: "nettle", 1: "varga", 3: "maren", 4: "odile"}
 const COTTAGE_LOOKS := {
 	"ansel": {"skin": 3, "hair_style": 2, "hair_color": 4, "shirt": 2, "pants": 0, "accent": 2, "face": 0},
 	"nettle": {"skin": 1, "hair_style": 4, "hair_color": 3, "shirt": 7, "pants": 2, "accent": 3, "face": 2},
 	"varga": {"skin": 2, "hair_style": 5, "hair_color": 4, "shirt": 4, "pants": 1, "accent": 1, "face": 4},
+	"maren": {"skin": 0, "hair_style": 2, "hair_color": 1, "shirt": 3, "pants": 3, "accent": 0, "face": 1},
+	"odile": {"skin": 3, "hair_style": 4, "hair_color": 0, "shirt": 8, "pants": 2, "accent": 2, "face": 2},
 }
 const SEARCH_PLACES := ["well", "forge", "tavern", "board", "market", "arena", "garden", "tailor", "exchange", "hall"]
 
@@ -48,6 +54,7 @@ var built_root: Node = null
 var current := ""          # the npc (or "well" / "bench") the panel is showing
 var heard_treasure := {}   # place -> true, today's treasure rumours we heard
 var crier_label: Label3D = null
+var plaque_label: Label3D = null
 var crier_i := 0
 var crier_t := 0.0
 var loading := false
@@ -113,9 +120,10 @@ func _build() -> void:
 	# the well and the benches
 	for item in MD.TOWN:
 		var m := str(item["m"])
-		if m == "well" or m == "bench":
+		if m == "well" or m == "bench" or m == "shade_tent":
 			var p := Vector3(float(item["p"][0]), 0.9, float(item["p"][2]))
-			world.pickables.append({"pos": p, "kind": "place", "id": m, "nomap": true, "at": p})
+			world.pickables.append({"pos": p, "kind": "place", "id": "stand" if m == "shade_tent" else m, "nomap": true, "at": p})
+	_build_plaque()
 	if folk.has("hollis"):
 		crier_label = Label3D.new()
 		crier_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -130,6 +138,44 @@ func _build() -> void:
 		folk["hollis"].add_child(crier_label)
 	crier_t = 0.5
 	refresh()
+
+
+# 1.6 the World Firsts plaque in the square: a stone slab with the names of the firsts
+func _build_plaque() -> void:
+	var at := Vector3(-4.6, 0, -1.6)
+	var slab := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.6, 1.3, 0.22)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#7d7468")
+	bm.material = mat
+	slab.mesh = bm
+	slab.position = at + Vector3(0, 0.65, 0)
+	slab.rotation.y = atan2(-at.x, -at.z)
+	built_root.add_child(slab)
+	plaque_label = Label3D.new()
+	plaque_label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	plaque_label.font_size = 26
+	plaque_label.pixel_size = 0.004
+	plaque_label.outline_size = 6
+	plaque_label.modulate = Color("#ffe6b0")
+	plaque_label.outline_modulate = Color(0, 0, 0, 0.85)
+	plaque_label.position = at + Vector3(0, 1.75, 0)
+	plaque_label.text = "WORLD FIRSTS\n(be the first!)"
+	built_root.add_child(plaque_label)
+	world.pickables.append({"pos": at + Vector3(0, 1.0, 0), "kind": "place", "id": "life", "nomap": true})
+
+
+func _update_plaque() -> void:
+	if plaque_label == null or not is_instance_valid(plaque_label):
+		return
+	var f: Array = state.get("collect", {}).get("firsts", [])
+	var lines := ["WORLD FIRSTS"]
+	for i in range(mini(4, f.size())):
+		lines.append("%s - %s" % [str(f[f.size() - 1 - i].get("name", "")), str(f[f.size() - 1 - i].get("label", "")).replace("first to ", "")])
+	if f.is_empty():
+		lines.append("(be the first!)")
+	plaque_label.text = "\n".join(PackedStringArray(lines))
 
 
 func _name(n: Node3D, key: String) -> void:
@@ -181,6 +227,7 @@ func refresh() -> void:
 	loading = false
 	if r.get("ok", false):
 		state = r
+		_update_plaque()
 		if M.current == "npc" or M.current == "life":
 			var s = M.screens.get(M.current)
 			if s != null:
@@ -200,6 +247,10 @@ func go(place: String) -> void:
 		var key := place.substr(4)
 		n = folk.get(key)
 		if n == null or not is_instance_valid(n):
+			# someone with no body in town right now (the merchant on a weekday): just talk
+			current = key
+			M.close_panel()
+			M.open_panel("npc")
 			return
 		target = n.position
 		_hold(key)
@@ -268,5 +319,14 @@ func on_reply(r: Dictionary) -> void:
 		M.toast("Nettle's tonic kept your x%d streak!" % int(r["tonic_saved"]), UI.TEAL_L)
 	if r.has("wish_ore"):
 		M.log_msg("Wish Hour: +%d ore." % int(r["wish_ore"]), UI.TEAL_L)
-	if r.has("wish") or r.has("lantern"):
+	if r.has("curio"):
+		var cu: Dictionary = r["curio"]
+		M.toast("Curio found: %s! (Odile's Curio Book)" % str(cu.get("name", "")), UI.GOLD)
+		M.log_msg("You found a curio: %s." % str(cu.get("name", "")), UI.GOLD)
+		M.play("rare")
+	elif r.has("scrap"):
+		M.log_msg("You found a map scrap (%d). Maren the Cartographer collects them." % int(r["scrap"]), UI.TEAL_L)
+	if r.has("legend"):
+		M.toast("LEGENDARY CATCH: %s!" % str(r["legend"]), UI.GOLD)
+	if r.has("wish") or r.has("lantern") or r.has("curio"):
 		refresh()
