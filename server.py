@@ -7186,6 +7186,608 @@ for _skill, (_n, _routes, _c, _m) in COMMIT_SKILLS.items():
             POST_AUTH[_p] = _timed(POST_AUTH[_p], _skill)
 
 
+# ===========================================================================
+# 1.4 WORLDS + LIVE PLAYERS
+# ===========================================================================
+# Two server worlds share one map, one account and one bag. Only the crowd differs.
+# Phones open a WebSocket at /live (or, when that fails, poll POST /live/poll) and
+# say which world and area they are in. Every LIVE_TICK seconds the server sends each
+# phone what changed for the other players in the same world and area: who arrived,
+# who left, who started walking where, chat bubbles and emotes.
+# Phones send the path they tapped, not a stream of positions. The server keeps its own
+# estimate of where each player is and caps the walking speed, so nobody can teleport.
+# Positions live in memory only; the database just keeps each player's last world.
+import struct as _struct
+import base64 as _lb64
+
+WORLDS = {1: 'World 1', 2: 'World 2'}
+WORLD_DEFAULT = 1
+WORLD_CAP = int(os.environ.get('FIFTYFIVEXTWO_WORLD_CAP', '150'))
+LIVE_AREAS = ('town', 'mine', 'lake')
+LIVE_TICK = 0.6
+LIVE_MAX = int(os.environ.get('FIFTYFIVEXTWO_LIVE_MAX', '400'))
+LIVE_SPEED = 5.0             # the client's run speed (world.gd RUN_SPEED), metres per second
+LIVE_SLACK = 3.0             # metres a phone may be away from the server's estimate (lag)
+LIVE_SEND = 60               # most players sent to one phone (the phone draws the nearest 30)
+LIVE_POLL_TTL = 8.0          # a polling phone that stops polling leaves after this many seconds
+LIVE_WS_IDLE = 45.0          # a WebSocket that sends nothing (not even a ping) for this long is closed
+LIVE_BOUND = 40.0            # no map is wider than this from the centre
+LIVE_SAY = 5.0               # seconds a chat bubble shows
+LIVE_LOCK = threading.RLock()
+LIVE = {}                    # uid -> LiveConn
+
+
+def _wid(v):
+    w = to_int(v, WORLD_DEFAULT)
+    return w if w in WORLDS else WORLD_DEFAULT
+
+
+def _num(v, lo=-LIVE_BOUND, hi=LIVE_BOUND):
+    try:
+        f = float(v)
+    except Exception:
+        return 0.0
+    if f != f:
+        return 0.0
+    return max(lo, min(hi, f))
+
+
+class LiveConn:
+    def __init__(self, u, world, kind):
+        self.uid, self.name = u['uid'], u['username']
+        self.world, self.kind = world, kind
+        self.area, self.busy = '', ''
+        self.x = self.z = 0.0
+        self.path, self.speed, self.t0 = [], 0.0, now()
+        self.level = level_for(u['xp'])
+        self.look = _look(u['uid'])
+        self.ver = {'m': 1, 'b': 1, 'k': 1, 's': 0, 'e': 0}
+        self.say, self.emote = '', ''
+        self.say_t = 0.0
+        self.known = {}          # uid -> {'m':, 'b':, 'k':, 's':, 'e':} versions this phone has seen
+        self.outbox = []         # polling phones: ticks waiting to be collected
+        self.last_in = now()
+        self.alive = True
+        self.sock = None
+        self.wlock = threading.Lock()
+        self.first = True
+
+    # where the server thinks this player is right now, and the rest of the path from there
+    def pos(self, t=None):
+        t = now() if t is None else t
+        left = max(0.0, (t - self.t0) * self.speed)
+        x, z = self.x, self.z
+        rest = []
+        for i, (px, pz) in enumerate(self.path):
+            d = math.hypot(px - x, pz - z)
+            if left >= d:
+                left -= d
+                x, z = px, pz
+                continue
+            if d > 0:
+                x, z = x + (px - x) * left / d, z + (pz - z) * left / d
+            rest = self.path[i:]
+            break
+        return x, z, rest
+
+    def row(self):
+        x, z, rest = self.pos()
+        return {'i': self.name, 'lv': self.level, 'k': self.look, 'x': round(x, 2), 'z': round(z, 2),
+                'p': [[round(a, 2), round(b, 2)] for a, b in rest], 's': self.speed, 'b': self.busy,
+                'say': self.say if now() - self.say_t < LIVE_SAY else ''}
+
+    def move_row(self):
+        x, z, rest = self.pos()
+        return {'i': self.name, 'x': round(x, 2), 'z': round(z, 2), 'p': [[round(a, 2), round(b, 2)] for a, b in rest], 's': self.speed}
+
+
+def world_counts():
+    out = {w: 0 for w in WORLDS}
+    with LIVE_LOCK:
+        for c in LIVE.values():
+            if c.alive:
+                out[c.world] = out.get(c.world, 0) + 1
+    return out
+
+
+def worlds_view(u=None):
+    n = world_counts()
+    mine = (u or {}).get('world', WORLD_DEFAULT)
+    return [{'id': w, 'name': nm, 'players': n.get(w, 0), 'cap': WORLD_CAP, 'default': w == WORLD_DEFAULT,
+             'full': n.get(w, 0) >= WORLD_CAP, 'last': w == mine} for w, nm in WORLDS.items()]
+
+
+def h_worlds(q):
+    return {'ok': True, 'worlds': worlds_view(), 'tick': LIVE_TICK}
+
+
+def live_of(uid):
+    with LIVE_LOCK:
+        c = LIVE.get(uid)
+        return c if c is not None and c.alive else None
+
+
+def live_join(u, b, kind):
+    """A phone says hello: which world, which area and where it stands. Returns its LiveConn."""
+    w = _wid(b.get('w'))
+    with LIVE_LOCK:
+        old = LIVE.get(u['uid'])
+        n = world_counts()
+        if old is not None and old.alive and old.world == w:
+            n[w] -= 1
+        if n.get(w, 0) >= WORLD_CAP:
+            raise ApiError('world_full', '%s is full. Try the other world.' % WORLDS[w], 403)
+        if sum(1 for c in LIVE.values() if c.alive) >= LIVE_MAX and old is None:
+            raise ApiError('live_full', 'The worlds are full right now. Try again in a minute.', 503)
+        c = LiveConn(u, w, kind)
+        if old is not None and old.alive:
+            live_drop(old, 'replaced')
+        LIVE[u['uid']] = c
+        u['world'] = w
+        _live_place(c, b, True)
+    return c
+
+
+def live_drop(c, why=''):
+    with LIVE_LOCK:
+        c.alive = False
+        if LIVE.get(c.uid) is c:
+            del LIVE[c.uid]
+    s = c.sock
+    if s is not None:
+        try:
+            with c.wlock:
+                s.settimeout(1.0)
+                s.sendall(_ws_frame(json.dumps({'t': 'bye', 'why': why}).encode(), 1) + _ws_frame(b'', 8))
+        except Exception:
+            pass
+        try:
+            s.shutdown(2)
+        except Exception:
+            pass
+
+
+def _live_place(c, b, fresh=False):
+    """Area change or spawn. Within the same area a far jump is not believed."""
+    area = str(b.get('a', ''))[:20]
+    if area not in LIVE_AREAS:
+        area = ''
+    x, z = _num(b.get('x')), _num(b.get('z'))
+    if not fresh and area == c.area and area != '':
+        ex, ez, _ = c.pos()
+        if math.hypot(x - ex, z - ez) > LIVE_SLACK:
+            x, z = ex, ez
+    if area != c.area or fresh:
+        c.busy = ''
+        c.ver['b'] += 1
+        c.known = {}       # a new area: the phone gets everyone there fresh
+    c.area = area
+    c.x, c.z, c.path, c.speed, c.t0 = x, z, [], 0.0, now()
+    c.ver['m'] += 1
+
+
+def live_handle(c, msg):
+    """One message from a phone."""
+    if not isinstance(msg, dict):
+        return
+    c.last_in = now()
+    t = msg.get('t')
+    with LIVE_LOCK:
+        if not c.alive:
+            return
+        if t == 'go':
+            if c.area == '':
+                return
+            ex, ez, _ = c.pos()
+            x, z = _num(msg.get('x', ex)), _num(msg.get('z', ez))
+            if math.hypot(x - ex, z - ez) > LIVE_SLACK:
+                x, z = ex, ez
+            pts = []
+            for p in (msg.get('p') or [])[:48]:
+                if isinstance(p, (list, tuple)) and len(p) >= 2:
+                    pts.append((_num(p[0]), _num(p[1])))
+            try:
+                sp = float(msg.get('s', 2.0))
+            except Exception:
+                sp = 2.0
+            sp = max(0.5, min(LIVE_SPEED, sp if sp == sp else 2.0))
+            c.x, c.z, c.path, c.speed, c.t0 = x, z, pts, sp, now()
+            c.ver['m'] += 1
+        elif t == 'at':
+            _live_place(c, msg)
+        elif t == 'busy':
+            b = str(msg.get('b', ''))[:20]
+            b = b if re.match(r'^[a-z_]*$', b) else ''
+            if b != c.busy:
+                c.busy = b
+                c.ver['b'] += 1
+        elif t == 'emo':
+            e = str(msg.get('e', ''))[:12]
+            if e in ('wave', 'dance', 'flex', 'slump') or e in EMOTES:
+                c.emote = e
+                c.ver['e'] += 1
+
+
+def live_say(u, text):
+    c = live_of(u['uid'])
+    if c is None:
+        return
+    with LIVE_LOCK:
+        c.say, c.say_t = text[:120], now()
+        c.ver['s'] += 1
+
+
+def live_refresh_look(u):
+    c = live_of(u['uid'])
+    if c is None:
+        return
+    look, lv = _look(u['uid']), level_for(u['xp'])
+    with LIVE_LOCK:
+        if look != c.look or lv != c.level:
+            c.look, c.level = look, lv
+            c.ver['k'] += 1
+
+
+def _live_payload(c, rooms):
+    """What changed for this phone since its last tick (None when nothing did)."""
+    if c.area == '':
+        others = []
+    else:
+        others = [o for o in rooms.get((c.world, c.area), []) if o is not c]
+        if len(others) > LIVE_SEND:
+            mx, mz, _ = c.pos()
+            others.sort(key=lambda o: math.hypot(o.pos()[0] - mx, o.pos()[1] - mz))
+            others = others[:LIVE_SEND]
+    out = {'t': 'tick'}
+    j, mv, bz, lk, sy, em = [], [], [], [], [], []
+    seen = set()
+    for o in others:
+        seen.add(o.uid)
+        k = c.known.get(o.uid)
+        if k is None:
+            j.append(o.row())
+            c.known[o.uid] = (o.name, dict(o.ver))
+            continue
+        k = k[1]
+        if k['m'] != o.ver['m']:
+            mv.append(o.move_row())
+        if k['b'] != o.ver['b']:
+            bz.append({'i': o.name, 'b': o.busy})
+        if k['k'] != o.ver['k']:
+            lk.append({'i': o.name, 'lv': o.level, 'k': o.look})
+        if k['s'] != o.ver['s']:
+            sy.append({'i': o.name, 'm': o.say})
+        if k['e'] != o.ver['e']:
+            em.append({'i': o.name, 'e': o.emote})
+        c.known[o.uid] = (o.name, dict(o.ver))
+    gone = [uid for uid in c.known if uid not in seen]
+    left = []
+    for uid in gone:
+        left.append(c.known.pop(uid)[0])
+    for key, val in (('j', j), ('l', left), ('m', mv), ('b', bz), ('k', lk), ('c', sy), ('e', em)):
+        if val:
+            out[key] = val
+    if c.first:
+        c.first = False
+        out['w'] = c.world
+        out['worlds'] = None   # filled by the caller
+    if len(out) == 1:
+        return None
+    return out
+
+
+def live_tick():
+    """One game tick: returns [(conn, payload)] and queues payloads for polling phones."""
+    sends = []
+    with LIVE_LOCK:
+        cut_poll = now() - LIVE_POLL_TTL
+        for c in list(LIVE.values()):
+            if c.kind == 'poll' and c.last_in < cut_poll:
+                live_drop(c, 'timeout')
+        rooms = {}
+        for c in LIVE.values():
+            if c.alive and c.area:
+                rooms.setdefault((c.world, c.area), []).append(c)
+        counts = None
+        for c in list(LIVE.values()):
+            if not c.alive:
+                continue
+            p = _live_payload(c, rooms)
+            if p is None:
+                continue
+            if 'worlds' in p:
+                if counts is None:
+                    counts = worlds_view()
+                p['worlds'] = counts
+            if c.kind == 'poll':
+                c.outbox.append(p)
+                del c.outbox[:-12]
+            else:
+                sends.append((c, p))
+    return sends
+
+
+def live_loop():
+    while True:
+        t0 = time.time()
+        try:
+            for c, p in live_tick():
+                _ws_send(c, p)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(max(0.05, LIVE_TICK - (time.time() - t0)))
+
+
+# ---- fallback for phones whose WebSocket will not connect: poll every ~1.2 s
+def h_live_poll(u, b):
+    c = live_of(u['uid'])
+    w = _wid(b.get('w'))
+    if c is not None and c.kind == 'ws' and c.world == w:
+        # this phone's WebSocket came back: a poll that was already on its way must not replace it
+        return {'ok': True, 'ticks': [], 'w': c.world, 'ws': True}
+    if c is None or c.kind != 'poll' or c.world != w:
+        c = live_join(u, b, 'poll')
+    for m in (b.get('msgs') or [])[:20]:
+        live_handle(c, m)
+    c.last_in = now()
+    with LIVE_LOCK:
+        ticks, c.outbox = c.outbox, []
+    return {'ok': True, 'ticks': ticks, 'w': c.world}
+
+
+def h_live_leave(u, b):
+    c = live_of(u['uid'])
+    if c is not None:
+        live_drop(c, 'left')
+    return {'ok': True}
+
+
+# ---- a public card for the tap-a-player menu
+def h_player(u, q):
+    name = str(q.get('name', [''])[0])[:40].lower()
+    x = DB['users'].get(DB['names'].get(name, ''))
+    if not x:
+        raise ApiError('no_player', 'No player by that name.', 404)
+    c = crew_tag(x)
+    lc = live_of(x['uid'])
+    best = max(x.get('elo', {}).items(), key=lambda kv: kv[1]) if x.get('elo') else ('quickdraw', 1200)
+    fr = x['uid'] in friends_of(u['uid'])
+    xx = x.get('x') or {}
+    t = xx.get('title', '')
+    return {'ok': True, 'player': {
+        'username': x['username'], 'level': level_for(x['xp']), 'title': t if t in earned_titles(x) else '',
+        'crew': c['tag'] if c else '', 'best_game': best[0], 'best_elo': best[1], 'rank': rank_for(best[1]),
+        'badges': len(x.get('badges') or {}), 'friend': fr, 'me': x['uid'] == u['uid'],
+        'world': lc.world if lc else None, 'online': lc is not None or now() - x.get('last_seen', 0) < 120,
+        'since': time.strftime('%b %Y', time.gmtime(x.get('created', now())))}}
+
+
+# ---- WebSocket plumbing (RFC 6455, text frames only)
+_WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+
+
+def _ws_frame(data, op=1):
+    n = len(data)
+    if n < 126:
+        head = _struct.pack('!BB', 0x80 | op, n)
+    elif n < 65536:
+        head = _struct.pack('!BBH', 0x80 | op, 126, n)
+    else:
+        head = _struct.pack('!BBQ', 0x80 | op, 127, n)
+    return head + data
+
+
+def _ws_send(c, obj):
+    s = c.sock
+    if s is None or not c.alive:
+        return
+    raw = _ws_frame(json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+    try:
+        with c.wlock:
+            s.settimeout(2.0)
+            s.sendall(raw)
+            s.settimeout(LIVE_WS_IDLE)
+    except Exception:
+        live_drop(c, 'send')
+
+
+def _ws_read(rfile):
+    """One frame -> (opcode, payload). Raises on a closed or broken socket."""
+    h = rfile.read(2)
+    if len(h) < 2:
+        raise EOFError()
+    op = h[0] & 0x0F
+    masked = h[1] & 0x80
+    n = h[1] & 0x7F
+    if n == 126:
+        n = _struct.unpack('!H', rfile.read(2))[0]
+    elif n == 127:
+        n = _struct.unpack('!Q', rfile.read(8))[0]
+    if n > 16384 or not masked:
+        raise ValueError('bad frame')
+    mask = rfile.read(4)
+    data = bytearray(rfile.read(n))
+    if len(data) < n:
+        raise EOFError()
+    for i in range(n):
+        data[i] ^= mask[i & 3]
+    return op, bytes(data)
+
+
+def _ws_session(handler):
+    key = handler.headers.get('Sec-WebSocket-Key', '')
+    if handler.headers.get('Upgrade', '').lower() != 'websocket' or not key:
+        handler.send_json({'ok': False, 'error': 'upgrade_required', 'message': 'This address is for live connections.'}, 426)
+        return
+    acc = _lb64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
+    handler.wfile.write(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+                         'Sec-WebSocket-Accept: %s\r\n\r\n' % acc).encode())
+    handler.wfile.flush()
+    handler.close_connection = True
+    srv = handler.server
+    sock = handler.connection
+    # a live connection must not hold one of the request worker slots
+    try:
+        srv._slots.release()
+        srv._live_freed.add(id(handler.request))
+    except Exception:
+        pass
+    sock.settimeout(LIVE_WS_IDLE)
+    c = None
+    rf = handler.rfile
+    try:
+        while True:
+            op, data = _ws_read(rf)
+            if op == 8:
+                break
+            if op == 9:
+                with (c.wlock if c else threading.Lock()):
+                    sock.sendall(_ws_frame(data, 10))
+                continue
+            if op != 1:
+                continue
+            try:
+                msg = json.loads(data.decode('utf-8'))
+            except Exception:
+                continue
+            if not isinstance(msg, dict):
+                continue
+            if c is None:
+                if msg.get('t') != 'hi':
+                    break
+                with DB_LOCK:
+                    u = session_user(str(msg.get('tok', '')))
+                    if u is None:
+                        sock.sendall(_ws_frame(json.dumps({'t': 'err', 'error': 'login_required'}).encode()))
+                        break
+                    u['last_seen'] = now()
+                    try:
+                        c = live_join(u, msg, 'ws')
+                    except ApiError as e:
+                        sock.sendall(_ws_frame(json.dumps({'t': 'err', 'error': e.code, 'message': e.message}).encode()))
+                        c = None
+                        break
+                    save()
+                c.sock = sock
+                _ws_send(c, {'t': 'hi', 'w': c.world, 'you': c.name, 'tick': LIVE_TICK, 'worlds': worlds_view()})
+                continue
+            if msg.get('t') == 'ping':
+                c.last_in = now()
+                with DB_LOCK:
+                    x = DB['users'].get(c.uid)
+                    if x:
+                        x['last_seen'] = now()
+                _ws_send(c, {'t': 'pong'})
+                continue
+            live_handle(c, msg)
+            if not c.alive:
+                break
+    except Exception:
+        pass
+    finally:
+        if c is not None:
+            live_drop(c, 'closed')
+
+
+# the request worker slot is given back by _ws_session; do not give it back twice
+_v14_run = GameServer._run
+def _v14_gs_run(self, request, client_address):
+    if not hasattr(self, '_live_freed'):
+        self._live_freed = set()
+    try:
+        self.finish_request(request, client_address)
+    except Exception:
+        self.handle_error(request, client_address)
+    finally:
+        self.shutdown_request(request)
+        if id(request) in self._live_freed:
+            self._live_freed.discard(id(request))
+        else:
+            self._slots.release()
+GameServer._run = _v14_gs_run
+
+_v14_gs_init = GameServer.__init__
+def _v14_gs_init_w(self, *a, **k):
+    self._live_freed = set()
+    _v14_gs_init(self, *a, **k)
+GameServer.__init__ = _v14_gs_init_w
+
+_v14_do_GET = Handler.do_GET
+def _v14_do_GET_w(self):
+    if urlparse(self.path).path.rstrip('/') == '/live':
+        if _gate(self):
+            _ws_session(self)
+        return
+    _v14_do_GET(self)
+Handler.do_GET = _v14_do_GET_w
+
+
+# ---- chat is per world, and what you say in it shows over your head
+def _v14_world_of(u):
+    c = live_of(u['uid']) if u else None
+    return c.world if c else (u or {}).get('world', WORLD_DEFAULT)
+
+_v14_real_channel = real_channel
+def real_channel(u, channel):
+    if channel == 'lobby' and u and _v14_world_of(u) != WORLD_DEFAULT:
+        return 'lobby_w%d' % _v14_world_of(u)
+    return _v14_real_channel(u, channel)
+
+_v14_send = POST_AUTH['/chat/send']
+def h_send_live(u, b):
+    out = _v14_send(u, b)
+    if str(b.get('channel') or 'lobby') == 'lobby' and out.get('ok'):
+        live_say(u, out['message']['text'])
+    return out
+
+_v14_emote = POST_AUTH['/emote']
+def h_emote_live(u, b):
+    before = len(DB['messages'])
+    out = _v14_emote(u, b)
+    if len(DB['messages']) > before and DB['messages'][-1].get('emote'):
+        DB['messages'][-1]['channel'] = real_channel(u, 'lobby')
+    c = live_of(u['uid'])
+    if c is not None and out.get('ok'):
+        live_handle(c, {'t': 'emo', 'e': str(b.get('emote', ''))})
+    return out
+
+_v14_friends = GET_AUTH['/friends']
+def h_friends_live(u, q):
+    out = _v14_friends(u, q)
+    for f in out.get('friends', []):
+        x = DB['users'].get(DB['names'].get(f['username'].lower(), ''))
+        lc = live_of(x['uid']) if x else None
+        f['world'] = lc.world if lc else None
+    return out
+
+_v14_me = GET_AUTH['/me']
+def h_me_live(u, q):
+    out = _v14_me(u, q)
+    out['worlds'] = worlds_view(u)
+    out['world'] = u.get('world', WORLD_DEFAULT)
+    return out
+
+
+def _v14_look_hook(fn):
+    def w(u, b):
+        out = fn(u, b)
+        try:
+            live_refresh_look(u)
+        except Exception:
+            traceback.print_exc()
+        return out
+    return w
+
+
+for _p in ('/wardrobe/wear', '/profile/appearance', '/title', '/crew/color', '/crew/join', '/crew/leave', '/crew/create', '/taunt'):
+    if _p in POST_AUTH:
+        POST_AUTH[_p] = _v14_look_hook(POST_AUTH[_p])
+
+GET_PUBLIC.update({'/worlds': h_worlds})
+GET_AUTH.update({'/player': h_player, '/friends': h_friends_live, '/me': h_me_live})
+POST_AUTH.update({'/live/poll': h_live_poll, '/live/leave': h_live_leave, '/chat/send': h_send_live, '/emote': h_emote_live})
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
@@ -7193,6 +7795,7 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', '10000'))
     threading.Thread(target=saver_loop, daemon=True).start()
     threading.Thread(target=node_loop, daemon=True).start()
+    threading.Thread(target=live_loop, daemon=True).start()
     signal.signal(signal.SIGTERM, shutdown)
     print('fiftyfiveXtwo v%s listening on %d (storage: %s, node policy: %s, mint policy: %s)' % (VERSION, port, STORE.name, NODE_POLICY, MINT_POLICY), flush=True)
     try:

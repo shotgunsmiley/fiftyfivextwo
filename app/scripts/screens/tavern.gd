@@ -144,6 +144,8 @@ func _send() -> void:
 	if r.get("ok", false):
 		msg_in.text = ""
 		M.play("click")
+		if channel == "lobby":
+			M.world.others.say_self(text)     # 1.4: what you say shows over your head for everyone nearby
 		_load_chat()
 	else:
 		M.error_toast(r)
@@ -265,6 +267,8 @@ func _friends_view() -> void:
 			doing = "MINING NOW"
 		elif f.get("doing") != null and f["online"]:
 			doing = "in the %s" % str(f["doing"])
+		if f.get("world") != null:
+			doing = ("%s, " % doing if doing != "" else "") + "World %d" % int(f["world"])
 		UI.add_label(fc, "%s  Lv%s  %s" % [f["username"], UI.n(f["level"]), doing if doing != "" else ("ONLINE" if f["online"] else "offline")], 20, UI.GOLD if f.get("mining", false) else (UI.GREEN if f["online"] else UI.WHITE))
 		var fr := UI.add_row(fc)
 		var fname: String = f["username"]
