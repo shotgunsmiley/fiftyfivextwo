@@ -1347,6 +1347,8 @@ func _step_walker(w: Dictionary, delta: float, is_hero: bool) -> bool:
 				w["pts"] = np
 				pts = np
 				w["hold"] = 0.0
+				if is_hero:
+					hero_moved.emit(np.duplicate(), float(w["speed"]))   # 1.4: others see the new way round
 		if float(w["hold"]) > 0.0:
 			if not w.get("paused", false):
 				w["paused"] = true

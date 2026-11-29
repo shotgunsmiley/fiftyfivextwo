@@ -10,6 +10,7 @@ var t_case := 0.0
 var min_d := 99.0
 var fails := 0
 var cases := []
+var soft = null
 
 
 func _initialize() -> void:
@@ -44,6 +45,13 @@ func _start(i: int) -> void:
 			n["paused"] = false
 			n["busy"] = true
 			n["n"].set_walking(true)
+	if c.has("player"):
+		var h = load("res://scripts/hero.gd").new()
+		world.add_child(h)
+		h.build({}, "starter")
+		h.position = Vector3(c["player"][0], 0, c["player"][2])
+		world.add_player_body(h)
+		soft = h
 	world.walk_to_point(Vector3(c["to"][0], 0, c["to"][2]))
 
 
@@ -91,6 +99,8 @@ func _process(delta: float) -> bool:
 			{"name": "townsperson_in_road", "from": [0, 0, 6.5], "to": [6.0, 0, 3.19], "npc": [3.0, 0, 4.9]},
 			# a townsperson walks straight at you while you walk: nobody passes through anybody
 			{"name": "townsperson_head_on", "from": [0, 0, 6.5], "to": [6.5, 0, -3.75], "npc": [5.5, 0, -2.0], "npc_to": [0.5, 0, 5.5]},
+			# another live player stands where you tap: stop beside them, not on them
+			{"name": "tap_on_player", "from": [-3.0, 0, 9.0], "to": [3.0, 0, 9.0], "player": [3.0, 0, 9.0]},
 			{"name": "townsperson_crossing", "from": [-6.0, 0, 3.5], "to": [6.0, 0, 3.5], "npc": [0.0, 0, -0.5], "npc_to": [0.0, 0, 7.0]},
 		]
 		return false
@@ -122,6 +132,13 @@ func _process(delta: float) -> bool:
 			var ds := Vector2(world.hero.position.x, world.hero.position.z).distance_to(Vector2(sn.x, sn.z))
 			msg += ", stopped %.2f m from them" % ds
 			ok = ok and ds < float(c.get("near", 1.3))
+		if c.has("player"):
+			var sp: Vector3 = soft.position
+			var dp := Vector2(world.hero.position.x, world.hero.position.z).distance_to(Vector2(sp.x, sp.z))
+			msg += ", ended %.2f m from the other player" % dp
+			ok = dp >= 0.55 and dp < 1.3
+			world.remove_player_body(soft)
+			soft.queue_free()
 		if t_case > 15.0:
 			msg += " (timed out)"
 			ok = false

@@ -79,6 +79,7 @@ func _add(r: Dictionary) -> void:
 	var tag: Label3D = W._label3d(_plate(nm, lv), 24, FRIEND_COLOR if friends.has(nm.to_lower()) else NAME_COLOR)
 	tag.position = Vector3(0, 2.5 if str(look.get("set_title", "")) != "" else 2.28, 0)
 	h.add_child(tag)
+	W.add_player_body(h)   # soft: you walk through other players but never stop on one
 	others[nm] = {"n": h, "tag": tag, "path": [], "speed": 2.0, "busy": null, "bubble": null, "bubble_t": 0.0,
 		"key": JSON.stringify(look), "lv": lv, "walking": false}
 	_move(r)
@@ -91,6 +92,7 @@ func _remove(nm: String) -> void:
 	var o = others.get(nm)
 	if o == null:
 		return
+	W.remove_player_body(o["n"])
 	if is_instance_valid(o["n"]):
 		o["n"].queue_free()
 	others.erase(nm)
