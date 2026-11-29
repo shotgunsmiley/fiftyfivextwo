@@ -1,0 +1,62 @@
+extends SceneTree
+# Dev tool (1.5): screenshots the living town - names over heads, the NPC talk panels, the well,
+# a bench and the TOWN LIFE panel - against a local server. Same set-up as ui_shot.gd.
+#   cd app && xvfb-run godot --path . --script res://../tools/town_shot.gd -- OUT_DIR
+var out := "/tmp/town"
+var t := 0.0
+var step := 0
+var main
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out = args[0]
+	DirAccess.make_dir_recursive_absolute(out)
+	root.size = Vector2i(720, 1280)
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+
+
+func _snap(name: String) -> void:
+	root.get_texture().get_image().save_png(out + "/" + name + ".png")
+	print("shot ", name)
+
+
+func _process(delta: float) -> bool:
+	t += delta
+	var plan := [
+		[9.0, func(): _snap("01_town")],
+		[9.5, func(): main.go("npc:hollis")],
+		[17.0, func(): _snap("02_crier")],
+		[17.5, func(): main.go("npc:wren")],
+		[27.0, func(): _snap("03_townsfolk")],
+		[27.5, func(): main.go("well")],
+		[35.0, func(): _snap("04_well")],
+		[35.5, func(): main.go("npc:gutch")],
+		[45.0, func(): _snap("05_foreman")],
+		[45.5, func(): main.go("npc:bram")],
+		[55.0, func(): _snap("06_cook")],
+		[55.5, func(): main.go("npc:ansel")],
+		[70.0, func(): _snap("07_lamplighter")],
+		[70.5, func(): main.go("npc:nettle")],
+		[85.0, func(): _snap("08_herbalist")],
+		[85.5, func(): main.go("npc:healer")],
+		[105.0, func(): _snap("09_healer")],
+		[105.5, func(): main.go("npc:dorran")],
+		[112.0, func(): _snap("10_sparring")],
+		[112.5, func(): main.go("npc:vell")],
+		[120.0, func(): _snap("11_scout")],
+		[120.5, func(): main.go("npc:varga")],
+		[140.0, func(): _snap("12_champion")],
+		[140.5, func(): main.go("npc:odo")],
+		[170.0, func(): _snap("13_contracts")],
+		[170.5, func(): main.go("life")],
+		[175.0, func(): _snap("14_town_life")],
+		[175.5, func(): main.close_panel()],
+		[177.0, func(): _snap("15_east_road")],
+	]
+	if step < plan.size() and t >= plan[step][0]:
+		plan[step][1].call()
+		step += 1
+	return step >= plan.size() and t > plan[plan.size() - 1][0] + 1.0

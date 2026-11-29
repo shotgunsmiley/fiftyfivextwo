@@ -29,6 +29,8 @@ const SCREENS := {
 	"tailor": preload("res://scripts/screens/tailor.gd"),
 	"menu": preload("res://scripts/screens/menu_grid.gd"),
 	"layout": preload("res://scripts/screens/layout.gd"),
+	"npc": preload("res://scripts/screens/npc.gd"),
+	"life": preload("res://scripts/screens/life.gd"),
 }
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
@@ -37,17 +39,19 @@ const PixelFont = preload("res://scripts/pixel_font.gd")
 # or tall (up to the top bar). These always open short: the areas, and screens that show your adventurer.
 const FIXED_SHORT := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor", "menu"]
 # these can be either; the player picks in LAYOUT or by dragging the sheet's handle
-const SHEET_PANELS := ["forge", "exchange", "market", "arena", "hall", "tavern", "board", "profile", "network", "layout"]
-const SHORT_DEFAULT := ["forge", "exchange", "market"]
+const SHEET_PANELS := ["forge", "exchange", "market", "arena", "hall", "tavern", "board", "profile", "network", "layout", "npc", "life"]
+const SHORT_DEFAULT := ["forge", "exchange", "market", "npc"]
 const SHEET_NAMES := {"forge": "Forge", "exchange": "Trade post", "market": "Market", "arena": "Sand Duel", "hall": "Gambit Hall",
-	"tavern": "Tavern", "board": "Notice Board", "profile": "Profile (ME)", "network": "Emblem Crystal", "layout": "Layout"}
+	"tavern": "Tavern", "board": "Notice Board", "profile": "Profile (ME)", "network": "Emblem Crystal", "layout": "Layout",
+	"npc": "Talking to someone", "life": "Town Life"}
 const SHORT_TOP := 0.52
 # everything the bottom bar or the MENU grid can take you to: key -> [icon, label]
 const DEST := {"town": ["house", "TOWN"], "mine": ["pickaxe", "MINE"], "forge": ["anvil", "FORGE"], "arena": ["swords", "DUEL"],
 	"hall": ["dice", "HALL"], "exchange": ["coin", "TRADE"], "tavern": ["bubble", "TAVERN"], "board": ["scroll", "BOARD"],
 	"garden": ["flower", "GARDEN"], "market": ["stall", "MARKET"], "tailor": ["scissors", "TAILOR"], "wardrobe": ["hanger", "WARDROBE"],
-	"network": ["emblem_crystal", "CRYSTAL"], "cabin": ["house", "HOME"], "settings": ["gear", "SETTINGS"], "layout": ["layout", "LAYOUT"]}
-const DEST_ORDER := ["town", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
+	"network": ["emblem_crystal", "CRYSTAL"], "cabin": ["house", "HOME"], "settings": ["gear", "SETTINGS"], "layout": ["layout", "LAYOUT"],
+	"life": ["star", "TOWN LIFE"]}
+const DEST_ORDER := ["town", "life", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
 	"network", "cabin", "settings", "layout"]
 const BAR_DEFAULT := ["town", "mine", "exchange", "tavern"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
@@ -78,6 +82,7 @@ var hud := {}
 var nav_buttons := {}
 var profile := {}
 var screens := {}
+var town = null            # 1.5 living town (scripts/town_life.gd)
 var current := ""
 var close_btn: Button          # the X in the corner of the open panel
 var nav_row: HBoxContainer
@@ -151,6 +156,9 @@ func _ready() -> void:
 	world.examined.connect(func(t: String): log_msg(t, UI.TEAL_L))
 	world.photo_tapped.connect(end_photo_mode)
 	node.beat.connect(func(_c): world.network_flare())
+	town = preload("res://scripts/town_life.gd").new()
+	add_child(town)
+	town.setup(self)
 	audio = preload("res://scripts/audio.gd").new()
 	add_child(audio)
 	audio.setup(self)
@@ -584,6 +592,8 @@ func apply(r: Dictionary) -> void:
 
 # v1.3 wardrobe news that can come back from any action (a satchel while mining, a commitment cape)
 func _on_notice(r: Dictionary) -> void:
+	if town != null:
+		town.on_reply(r)
 	if r.has("satchel"):
 		profile["satchels"] = int(r["satchel"])
 		toast("A Lost Satchel! Open it in ME > WARDROBE.", UI.GOLD)
@@ -614,6 +624,18 @@ func refresh_profile() -> void:
 func go(place: String) -> void:
 	if place == "boss":
 		open_boss()
+		return
+	if place.begins_with("npc:") or place == "well" or place == "bench":
+		pending_place = place
+		if world.area != "town":
+			close_panel()
+			world.show_area("town")
+			await get_tree().create_timer(0.4).timeout
+		town.go(place)
+		return
+	if place == "life":
+		pending_place = place
+		open_panel("life")
 		return
 	pending_place = place
 	_mark_nav(place)

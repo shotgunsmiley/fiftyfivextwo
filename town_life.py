@@ -406,7 +406,8 @@ def drill_target(day=None):
 def contracts(week=None):
     week = week or S.week_key()
     r = _rng('contracts', week)
-    picks = r.sample(CONTRACT_POOL, 3)
+    ores = r.sample(sorted({c[0] for c in CONTRACT_POOL}), 3)          # three different ores each week
+    picks = [r.choice([c for c in CONTRACT_POOL if c[0] == o]) for o in ores]
     out = []
     for i, (ore, qty, why) in enumerate(picks):
         rew_ore = {'coal': 'iron', 'iron': 'crystal', 'crystal': 'void', 'void': 'crystal'}[ore]
