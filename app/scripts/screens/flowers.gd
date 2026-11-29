@@ -1,5 +1,5 @@
 extends VBoxContainer
-# FLOWER GAMES - played from the FLOWERS tab of Sand Duel (moved out of the Exchange in 1.3).
+# FLOWER GAMES - played in the Flower Garden next to the Ultimate Exchange (garden.gd, 1.3).
 #  HOT/COLD      plant one seed and call it: red, orange, yellow are hot; blue, purple,
 #                pastel are cold. White and black are rare and go to the house.
 #  FLOWER POKER  you and the flower host each plant five. Best hand of colours wins:
@@ -7,7 +7,8 @@ extends VBoxContainer
 #                The same hand on both sides is a push and your bet comes back.
 # Both games are house-banked and provably fair (the same seeds as the Hall of Chance),
 # and return 97% over time. Emblems are a for-fun game currency with no cash value.
-# This node has no scroll of its own: Sand Duel adds it inside its own scrolling body.
+# This node has no scroll of its own: garden.gd adds it inside its scrolling body. With
+# in_world set, the flowers really grow on the garden beds in front of you.
 
 const UI = preload("res://scripts/ui.gd")
 const PRESETS := [5, 10, 25, 50, 100]
@@ -26,6 +27,7 @@ var M
 var tabs := {}
 var body: VBoxContainer
 var busy := false
+var in_world := false
 
 
 func init(m) -> void:
@@ -217,7 +219,10 @@ func _hotcold(pick: String, disp: Label, res: Label) -> void:
 		M.error_toast(r)
 		return
 	M.play("click")
-	await _grow(disp)
+	if in_world:
+		await M.world.plant_flowers([str(r["flower"])], [])
+	else:
+		await _grow(disp)
 	if not is_inside_tree():
 		return
 	var f := str(r["flower"])
@@ -260,8 +265,15 @@ func _poker(you: Label, host: Label, mine_box: VBoxContainer, house_box: VBoxCon
 		M.error_toast(r)
 		return
 	M.play("click")
-	await _reveal(mine_box, r["mine"])
-	await _reveal(house_box, r["house"])
+	if in_world:
+		await M.world.plant_flowers(r["mine"], r["house"])
+		if not is_inside_tree():
+			return
+		_chips(mine_box, r["mine"], 30)
+		_chips(house_box, r["house"], 30)
+	else:
+		await _reveal(mine_box, r["mine"])
+		await _reveal(house_box, r["house"])
 	if not is_inside_tree():
 		return
 	you.text = "YOU: %s" % str(r["my_hand"]).to_upper()

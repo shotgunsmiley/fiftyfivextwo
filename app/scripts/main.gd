@@ -15,6 +15,7 @@ const SCREENS := {
 	"arena": preload("res://scripts/screens/arena.gd"),
 	"hall": preload("res://scripts/screens/hall.gd"),
 	"exchange": preload("res://scripts/screens/exchange.gd"),
+	"garden": preload("res://scripts/screens/garden.gd"),
 	"tavern": preload("res://scripts/screens/tavern.gd"),
 	"board": preload("res://scripts/screens/board.gd"),
 	"profile": preload("res://scripts/screens/profile.gd"),
@@ -28,7 +29,7 @@ const SCREENS := {
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
-const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
+const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "garden"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
 const AREA_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
 const TIER_PITCH := {1: 0.85, 2: 1.0, 3: 1.25, 4: 0.7}

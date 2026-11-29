@@ -21,7 +21,6 @@ const ABOUT := {"quickdraw": "Reaction. Tap the moment the pad turns green. 5 ro
 const SHORT := {"quickdraw": "QUICK", "sequence": "RUNES", "sniper": "SNIPER", "strikeoff": "STRIKE", "tempo": "TEMPO",
 	"cartrun": "CART", "oresort": "SORT", "stack": "STACK"}
 const DuelView = preload("res://scripts/duel_view.gd")
-const FlowerGames = preload("res://scripts/screens/flowers.gd")
 # The Training Knight: the sparring partner in practice and cups.
 const KNIGHT_LOOK := {"skin": 0, "hair_style": 0, "hair_color": 4, "shirt": 0, "pants": 3, "accent": 1, "face": 4}
 const EMOTE_TEXT := {"cheer": "Cheer", "wow": "Wow", "laugh": "Ha!", "gg": "GG", "fire": "Fire", "salute": "Salute"}
@@ -110,9 +109,11 @@ func _refresh() -> void:
 		await _render_more()
 	elif tab == "flowers":
 		UI.clear(body)
-		var fg = FlowerGames.new()
-		body.add_child(fg)
-		fg.init(M)
+		var c := UI.add_card(body, "dark")
+		UI.add_label(c, "FLOWER GARDEN", 24, UI.AMBER)
+		UI.add_label(c, "Hot/Cold and Flower Poker are played in the Flower Garden, the fenced green right next to the Ultimate Exchange. The flowers grow on the beds in front of you.", 17, UI.MUTED)
+		var gb := UI.add_button(c, "GO TO THE FLOWER GARDEN", "amber", 60, 22)
+		gb.pressed.connect(func(): M.go("garden"))
 	else:
 		var r2: Dictionary = await M.api.get_json("/tournaments")
 		if r2.get("ok", false) and tab == "tournaments" and not playing:

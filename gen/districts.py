@@ -340,6 +340,16 @@ def build(g):
     sign.box(0, 1.75, 0, 4.6, 0.1, 0.22, 'gold')
     M['name_board'] = sign
 
+    gs = Mesh()                  # FLOWER GARDEN sign: a smaller wooden board by the garden gate (text is a Label3D)
+    for x in (-1.3, 1.3):
+        gs.box(x, 1.0, 0, 0.18, 2.0, 0.18, 'wood_d')
+    gs.box(0, 1.55, 0, 2.9, 0.75, 0.12, 'wood')
+    gs.box(0, 1.96, 0, 3.0, 0.08, 0.18, 'wood_l')
+    gs.box(0, 1.14, 0, 3.0, 0.08, 0.18, 'wood_l')
+    for x in (-1.0, 0.0, 1.0):   # a little flower box along the foot of the sign
+        gs.ellipsoid(x, 0.22, 0.0, 0.32, 0.2, 0.22, 'leaf', seg=6, rings=4, noise=0.12, seed=60 + int(x * 3), col2='leaf_d')
+    M['garden_sign'] = gs
+
     # ================================================================== OLD TOWN BUILDINGS, DRESSED UP (v1.1)
     # Extra detail added onto the v1.0 models: steps, timber frames, flower boxes, barrels,
     # lanterns, a water trough and coal heap at the forge, banners and steps at the Hall.
@@ -567,6 +577,16 @@ def build(g):
     put('name_board', ex - 15.0, ez + 5.5, -90)      # greets you as you come in off the east road
     put('flower_green', ex - 5.0, ez + 12.0)
     put('flower_green', ex + 5.0, ez + 12.0)
+    # 1.3: the planting green is its own place, the FLOWER GARDEN, fenced in with a gate that
+    # faces the Exchange (the two lamp posts are the gateposts) and its own sign
+    for x in (-7.5, -4.5, 4.5, 7.5):
+        put('fence', ex + x, ez + 8.4)
+    for x in (-7.5, -4.5, -1.5, 1.5, 4.5, 7.5):
+        put('fence', ex + x, ez + 15.6)
+    for side in (-1, 1):
+        for z in (9.9, 12.0, 14.1):
+            put('fence', ex + side * 9.0, ez + z, 90)
+    put('garden_sign', ex - 5.0, ez + 7.5, 180)
     for x in (-13.0, 13.0):
         for z in (-8.0, 4.0):
             put('planter', ex + x, ez + z)
@@ -634,6 +654,7 @@ def build(g):
                          + [('c', 0, 0, 2.7)],
         'planter': [('c', 0, 0, 1.0)],
         'name_board': [('b', 0, 0, 2.4, 0.3)],
+        'garden_sign': [('b', 0, 0, 1.5, 0.25)],
         'flower_green': [],
         'monument': [('c', 0, 0, 2.45)],
         'tavern': [('b', 0, 0, 2.9, 2.25), ('c', -2.1, 2.9, 0.6), ('b', 1.2, 2.9, 0.7, 0.3)],
