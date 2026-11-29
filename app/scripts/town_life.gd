@@ -52,6 +52,7 @@ var state := {}            # the last /town reply
 var folk := {}             # npc key -> Node3D
 var picks := []            # pickables we added (wanderers move, so their spots follow them)
 var built_root: Node = null
+var retry_t := 0.0
 var current := ""          # the npc (or "well" / "bench") the panel is showing
 var heard_treasure := {}   # place -> true, today's treasure rumours we heard
 var crier_label: Label3D = null
@@ -82,6 +83,12 @@ func _process(delta: float) -> void:
 		var n = p.get("node")
 		if n != null and is_instance_valid(n):
 			p["pos"] = n.position + Vector3(0, 1.3, 0)
+	# the first /town load waits for sign-in; keep trying until the town's state is here
+	if state.is_empty() and not loading:
+		retry_t -= delta
+		if retry_t <= 0.0:
+			retry_t = 2.0
+			refresh()
 	crier_t -= delta
 	if crier_t <= 0.0:
 		crier_t = 9.0
@@ -120,7 +127,7 @@ func _build() -> void:
 		var r := deg_to_rad(float(c["r"]))
 		var front := Vector3(sin(r), 0, cos(r))
 		var key: String = COTTAGE_FOLK[idx]
-		var n = world._folk(COTTAGE_LOOKS[key], at + front * 3.0, at + front * 6.0)
+		var n = world._folk(COTTAGE_LOOKS[key], reach(at + front * 3.0), at + front * 6.0)
 		_name(n, key)
 	# the well and the benches
 	for item in MD.TOWN:
@@ -297,10 +304,30 @@ func go(place: String) -> void:
 	M.open_panel("npc")
 
 
+# The nearest spot to p that you can walk up to (some cottages sit at the edge of the town).
+func reach(p: Vector3) -> Vector3:
+	var p2 := Vector2(p.x, p.z)
+	if world._walkable(p2) and not world._blocked(p2, 0.6):
+		return p
+	for ring in range(1, 14):
+		var rad := 0.5 * ring
+		for k in range(16):
+			var a := TAU * float(k) / 16.0
+			var q := p2 + Vector2(cos(a), sin(a)) * rad
+			if world._walkable(q) and not world._blocked(q, 0.6):
+				return Vector3(q.x, p.y, q.y)
+	return p
+
+
 # a wandering townsperson stops for a chat
 func _hold(key: String) -> void:
 	for d in world.npcs:
 		if d["n"] == folk.get(key):
+			# stop where they are (1.4 walkers step each frame while "busy") and wait for the chat
+			if d.get("busy", false):
+				d["busy"] = false
+				d["paused"] = false
+				d["n"].set_walking(false)
 			d["wait"] = 25.0
 
 

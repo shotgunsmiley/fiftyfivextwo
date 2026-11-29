@@ -11,6 +11,7 @@ const WATCH_AT := Vector3(-12.5, 0, -18.0)
 const STREET_AT := Vector3(15.5, 0, -2.6)
 const BOAT_AT := Vector3(1.35, 0, -2.4)
 const PELL_AT := Vector3(1.7, 0, 0.9)
+const BREAD_AT := Vector3(4.6, 0, -7.4)
 
 var T                       # town_life.gd
 var world
@@ -109,8 +110,16 @@ func _build_town() -> void:
 		var door := at + front * 1.95
 		if _done("bakery"):
 			_sign(root_town, door + Vector3(0, 2.9, 0), "THE BAKERY", UI.GOLD)
+			# the bakery's own doorstep is hemmed in by the market, so Tilda sells from a bread
+			# cart out on the open square where everyone can walk up to her
+			var cart: Vector3 = T.reach(BREAD_AT)
 			var n = world._folk({"skin": 1, "hair_style": 4, "hair_color": 2, "shirt": 9, "pants": 3, "accent": 1, "face": 2},
-				at + front * 3.1, at + front * 6.0)
+				cart, Vector3(0, 0, 0))
+			n.reparent(root_town)
+			var side := Vector3(0.9, 0, 0.5)
+			_box(root_town, cart + side + Vector3(0, 0.45, 0), Vector3(0.9, 0.5, 0.6), wood)
+			_box(root_town, cart + side + Vector3(0, 0.78, 0), Vector3(0.7, 0.16, 0.4), Color("#d9a35a"))
+			_sign(root_town, cart + Vector3(0, 2.6, 0), "FRESH BREAD", UI.GOLD, 26)
 			T._name(n, "tilda")
 		else:
 			_box(root_town, door + Vector3(0, 1.0, 0), Vector3(1.4, 0.16, 0.08), wood, Vector3(0, r, 0.7))

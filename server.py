@@ -6638,7 +6638,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen
 import item_gen as IG
 import theme_sets as TS
 
-VERSION = '1.5.0'
+VERSION = '1.4.0'
 WEAR_SLOTS = ['head', 'back', 'neck', 'body', 'waist', 'hands', 'feet', 'tool']
 SLOT_NAMES = {'head': 'Head', 'back': 'Back', 'neck': 'Neck', 'body': 'Body', 'waist': 'Waist', 'hands': 'Hands',
               'feet': 'Feet', 'tool': 'Pickaxe look'}

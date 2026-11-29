@@ -119,7 +119,7 @@ def t_switch_and_old_accounts():
 
 def t_health():
     h = S.h_health({})
-    assert set(h) == {'ok', 'service', 'version', 'uptime', 'storage'} and h['version'] == '1.5.0', h
+    assert set(h) == {'ok', 'service', 'version', 'uptime', 'storage'} and h['version'] == '1.4.0', h
     return '/health shows only ok, service, version, uptime, storage'
 
 for name, fn in [('terms acceptance', t_terms), ('date of birth format', t_dob), ('18+ only', t_age),

@@ -7,6 +7,7 @@ var t := 0.0
 var step := 0
 var main
 var mode := ""
+var picked := false
 
 
 func _initialize() -> void:
@@ -28,6 +29,11 @@ func _snap(name: String) -> void:
 
 func _process(delta: float) -> bool:
 	t += delta
+	if not picked and t > 8.0:    # 1.4: answer the world picker
+		picked = true
+		if main.overlay != null:
+			main._close_overlay()
+			main._join_world(1)
 	var plan := []
 	if mode == "w17":    # 1.7: projects, Lantern Row, the lake ferry, the story, seasons
 		plan = [
@@ -52,9 +58,11 @@ func _process(delta: float) -> bool:
 	elif mode == "w17done":    # everything built, chapter 3 read
 		plan = [
 			[9.0, func(): _snap("d01_town_built")],
-			[9.5, func(): main.go("npc:tilda")],
+			[10.5, func(): main.go("npc:tilda")],
 			[22.0, func(): _snap("d02_baker")],
-			[22.5, func(): main.close_panel(); main.open_lake()],
+			[22.3, func(): main.close_panel()],
+			[23.5, func(): _snap("d02b_baker_world")],
+			[24.0, func(): main.open_lake()],
 			[30.0, func(): _snap("d03_ferry_built")],
 			[30.5, func(): main.go("npc:ferryman")],
 			[38.0, func(): _snap("d04_ferryman")],
