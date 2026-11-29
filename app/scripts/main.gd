@@ -32,10 +32,6 @@ const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const LOW_PANELS := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor"]
-# 1.3: plain menus also sit in the bottom half so the world stays in view (the camera just tilts down)
-const MENU_PANELS := ["forge", "exchange", "market", "tavern", "board", "profile", "network"]
-# 1.3 menu size (ME > MORE): the whole interface is drawn at this scale; the 3D world is not affected
-const UI_SIZES := [["SMALL", 0.8], ["NORMAL", 0.9], ["LARGE", 1.0]]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
 const AREA_PANELS := ["mine", "expedition", "fishing", "cabin", "boss"]
 const TIER_PITCH := {1: 0.85, 2: 1.0, 3: 1.25, 4: 0.7}
@@ -115,7 +111,6 @@ var boss_banner_t := 0.0
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
-	apply_ui_size()
 	api = ApiScript.new()
 	add_child(api)
 	if str(settings.get("server", "")) != "":
@@ -355,14 +350,14 @@ func _build_hud() -> void:
 func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.custom_minimum_size = Vector2(0, 78)
+	p.custom_minimum_size = Vector2(0, 92)
 	p.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.OUTLINE, 3))
 	parent.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(v)
-	var ic := UI.add_icon(v, icon_name, 34)
+	var ic := UI.add_icon(v, icon_name, 40)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := UI.add_label(v, label, 13, UI.WHITE, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -546,7 +541,7 @@ func open_panel(pname: String) -> void:
 		holder.offset_bottom = -8
 		holder.grow_vertical = Control.GROW_DIRECTION_END
 		holder.clip_contents = true
-		if pname in LOW_PANELS or pname in MENU_PANELS:
+		if pname in LOW_PANELS:
 			holder.anchor_top = 0.52
 		content.add_child(holder)
 		# the screen fills a plain Control so the close button can sit over its top-right corner
@@ -563,7 +558,6 @@ func open_panel(pname: String) -> void:
 	current = pname
 	_place_world_overlay()
 	world.low_frame = pname in LOW_PANELS
-	world.menu_frame = pname in MENU_PANELS
 	node.set_active(pname == "mine" or pname == "expedition")
 	tutorial_event("open_" + pname)
 	if pname != "profile":
@@ -577,7 +571,6 @@ func close_panel() -> void:
 	var screen = screens.get(current)
 	current = ""
 	world.low_frame = false
-	world.menu_frame = false
 	node.set_active(false)
 	if tutorial != null and is_instance_valid(tutorial):
 		tutorial.on_screen("")
@@ -693,7 +686,7 @@ func _build_world_overlay() -> void:
 func _place_world_overlay() -> void:
 	if msg_log == null:
 		return
-	var low := current in LOW_PANELS or current in MENU_PANELS
+	var low := current in LOW_PANELS
 	var full := current != "" and not low
 	msg_log.visible = not full
 	minimap.visible = not full and world.area != "cabin"
@@ -941,12 +934,6 @@ func _check_payday() -> void:
 
 
 # ---------------------------------------------------------------- settings
-func apply_ui_size() -> void:
-	var i := clampi(int(settings.get("ui_size", 0)), 0, UI_SIZES.size() - 1)
-	get_tree().root.content_scale_factor = float(UI_SIZES[i][1])
-	_compute_safe_area()
-
-
 func apply_camera_settings() -> void:
 	world.cam_tall = bool(settings.get("cam_tall", false))
 	world.cam_far = bool(settings.get("cam_far", false))
