@@ -7189,6 +7189,8 @@ for _skill, (_n, _routes, _c, _m) in COMMIT_SKILLS.items():
 # ---------------------------------------------------------------- 1.5 living town (town_life.py)
 import town_life
 town_life.install(globals())
+import town_collect
+town_collect.install(globals(), town_life)
 
 
 # ---------------------------------------------------------------------------
