@@ -9,6 +9,7 @@ const ApiScript = preload("res://scripts/api.gd")
 const WorldScript = preload("res://scripts/world.gd")
 const NodeScript = preload("res://scripts/node_client.gd")
 const LoginScript = preload("res://scripts/screens/login.gd")
+const LiveScript = preload("res://scripts/live.gd")
 const SCREENS := {
 	"mine": preload("res://scripts/screens/mine_panel.gd"),
 	"forge": preload("res://scripts/screens/forge.gd"),
@@ -118,6 +119,12 @@ const TIPS := [
 var minimap = null
 var last_payday_epoch := -1
 var audio    # audio.gd: ambience and music
+# 1.4 worlds + live players
+var live                      # live.gd
+var overlay_soft := false     # the open overlay is a menu that back / CLOSE may shut
+var follow_name := ""         # FOLLOW: the player your adventurer is walking after
+var follow_t := 0.0
+var friends_t := 0.0
 # v5.5 world bosses
 var boss := {}                # the latest /boss answer
 var boss_at_ms := 0           # when it arrived (the clocks tick locally from here)
@@ -155,6 +162,17 @@ func _ready() -> void:
 	world.vein_tapped.connect(_on_vein_tapped)
 	world.examined.connect(func(t: String): log_msg(t, UI.TEAL_L))
 	world.photo_tapped.connect(end_photo_mode)
+	live = LiveScript.new()
+	live.setup(self)
+	add_child(live)
+	world.hero_moved.connect(live.on_hero_moved)
+	world.area_ready.connect(live.on_area)
+	world.player_tapped.connect(_on_player_tapped)
+	world.ground_tapped.connect(func(): follow_name = "")
+	live.ticked.connect(_on_live_tick)
+	live.welcomed.connect(_on_live_welcome)
+	live.refused.connect(_on_live_refused)
+	live.state_changed.connect(func(_m): _update_world_badge())
 	node.beat.connect(func(_c): world.network_flare())
 	town = preload("res://scripts/town_life.gd").new()
 	add_child(town)
@@ -245,6 +263,8 @@ func _on_session_expired() -> void:
 	if overlay != null:
 		return
 	_write_json(SESSION_PATH, {})
+	live.stop()
+	world.others.clear_all()
 	api.token = ""
 	node.stop()
 	close_panel()
@@ -275,6 +295,7 @@ func _show_overlay() -> Control:
 
 
 func _close_overlay() -> void:
+	overlay_soft = false
 	if overlay != null:
 		ui_root.remove_child(overlay)
 		overlay.queue_free()
@@ -312,6 +333,8 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 		tutorial.finished.connect(func(): tutorial = null)
 		ui_root.add_child(tutorial)
 		tutorial.on_screen(current)
+	if live.world == 0:
+		choose_world(true)
 
 
 func _set_hud_visible(v: bool) -> void:
@@ -347,6 +370,11 @@ func _build_hud() -> void:
 		_apply_counters())
 	hud["level"] = UI.add_label(r1, "", 17, UI.TEAL_L)
 	hud["level"].horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# 1.4: which world you are on and how many are around you; tap to switch worlds
+	hud["world"] = UI.add_button(r1, "WORLD", "stone", 44, 16)
+	hud["world"].custom_minimum_size = Vector2(84, 44)
+	hud["world"].size_flags_horizontal = Control.SIZE_SHRINK_END
+	hud["world"].pressed.connect(func(): play("click"); choose_world())
 	var me := UI.add_button(r1, "ME", "teal", 55, 20)
 	me.custom_minimum_size = Vector2(84, 44)
 	me.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -723,6 +751,9 @@ func open_panel(pname: String) -> void:
 	node.set_active(pname == "mine" or pname == "expedition")
 	tutorial_event("open_" + pname)
 	_mark_nav("settings" if pname == "profile" and screen.tab == "settings" else pname)
+	live.set_busy(pname)
+	if not pname in ["menu", "layout"]:
+		follow_name = ""
 	screen.on_open()
 
 
@@ -731,6 +762,7 @@ func close_panel() -> void:
 		return
 	var screen = screens.get(current)
 	current = ""
+	live.set_busy("")
 	world.low_frame = false
 	world.tap_closes = false
 	node.set_active(false)
@@ -834,6 +866,8 @@ func _panel_blocks_close() -> bool:
 # Android back button all come here.
 func back() -> void:
 	if overlay != null:
+		if overlay_soft:
+			_close_overlay()
 		return
 	if current != "" and _panel_blocks_close():
 		toast("Finish this round first.", UI.AMBER)
@@ -1122,6 +1156,11 @@ func _process(delta: float) -> void:
 	if api == null or api.token == "" or layout == null or not layout.visible:
 		return
 	_boss_tick(delta)
+	_follow_tick(delta)
+	friends_t -= delta
+	if friends_t <= 0.0 and live.world != 0:
+		friends_t = 120.0
+		_refresh_friend_names()
 	beat += delta
 	if beat > 45.0:
 		beat = 0.0
@@ -1407,3 +1446,196 @@ func _poll_boss_book() -> void:
 	if r.get("ok", false):
 		bestiary = r.get("bestiary", bestiary)
 		boss_log = r.get("log", boss_log)
+
+
+# ================================================================== 1.4 worlds + live players
+# Two worlds share one map, one account and one bag; only the crowd differs.
+func choose_world(first: bool = false) -> void:
+	var cover := _show_overlay()
+	overlay_soft = not first
+	var shade := overlay
+	var box := UI.add_card(cover, "deep")
+	UI.add_title(box, "CHOOSE A WORLD", "Same account, same bag. Only the crowd is different.")
+	var status := UI.add_label(box, "Checking who is playing...", 18, UI.MUTED, true)
+	var r: Dictionary = await api.get_json("/worlds")
+	if overlay != shade:
+		return
+	var list: Array = r.get("worlds", [])
+	if list.is_empty():
+		list = [{"id": 1, "players": 0, "default": true}, {"id": 2, "players": 0}]
+	status.text = "" if r.get("ok", false) else "Could not count players right now."
+	var last: int = int(settings.get("world", 1)) if int(live.world) == 0 else int(live.world)
+	for w in list:
+		var wid := int(w.get("id", 1))
+		var here: bool = wid == int(live.world)
+		var card := UI.add_card(box, "teal" if wid == last else "dark")
+		var row := UI.add_row(card, 10)
+		UI.add_icon(row, "house", 40)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(col)
+		UI.add_label(col, "WORLD %d" % wid, 26, UI.GOLD)
+		var n := int(w.get("players", 0))
+		var notes := PackedStringArray()
+		notes.append("%d playing" % n if n != 1 else "1 playing")
+		if w.get("default", false):
+			notes.append("main world")
+		if here:
+			notes.append("you are here")
+		elif wid == last:
+			notes.append("your last world")
+		UI.add_label(col, "  -  ".join(notes), 17, UI.TEAL_L if wid == last else UI.MUTED)
+		var full: bool = w.get("full", false) and not here
+		var b := UI.add_button(card, "FULL" if full else ("STAY HERE" if here else "PLAY ON WORLD %d" % wid), "stone" if full else ("teal" if wid == last else "amber"), 58, 22)
+		b.disabled = full
+		b.pressed.connect(func():
+			play("click")
+			settings["world"] = wid
+			save_settings()
+			_close_overlay()
+			if not here:
+				_join_world(wid))
+	UI.add_label(box, "Your level, Emblems, items and friends are the same on both worlds. Chat in the Tavern is per world.", 16, UI.MUTED, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not first:
+		UI.add_button(box, "CLOSE", "stone", 50, 20).pressed.connect(_close_overlay)
+
+
+func _join_world(wid: int) -> void:
+	world.others.clear_all()
+	follow_name = ""
+	await live.join(wid)
+	_update_world_badge()
+
+
+func _on_live_welcome(wid: int, _worlds: Array) -> void:
+	settings["world"] = wid
+	save_settings()
+	_update_world_badge()
+	_refresh_friend_names()
+	log_msg("You are on World %d. Tap another player to say hello." % wid, UI.TEAL_L)
+
+
+func _on_live_tick(p: Dictionary) -> void:
+	world.others.apply(p)
+	if p.has("j") or p.has("l"):
+		_update_world_badge()
+
+
+func _on_live_refused(code: String, message: String) -> void:
+	world.others.clear_all()
+	_update_world_badge()
+	toast(message if message != "" else "Could not join that world.", UI.RED)
+	if code in ["world_full"]:
+		choose_world()
+
+
+func _update_world_badge() -> void:
+	if not hud.has("world"):
+		return
+	var b: Button = hud["world"]
+	if live.world == 0 or live.mode == "off":
+		b.text = "WORLD"
+		UI.style_button(b, "stone")
+		return
+	var n: int = world.others.count() + 1
+	b.text = "W%d  %d" % [live.world, n]
+	UI.style_button(b, "teal" if live.mode == "live" else ("amber" if live.mode == "poll" else "stone"))
+
+
+func _refresh_friend_names() -> void:
+	var r: Dictionary = await api.get_json("/friends")
+	if not r.get("ok", false):
+		return
+	var names := []
+	for f in r.get("friends", []):
+		names.append(str(f.get("username", "")))
+	world.others.set_friends(names)
+
+
+# Tap another player: who they are, and what you can do together.
+func _on_player_tapped(nm: String) -> void:
+	play("click")
+	var cover := _show_overlay()
+	overlay_soft = true
+	var shade := overlay
+	var box := UI.add_card(cover, "deep")
+	UI.add_title(box, nm.to_upper(), "")
+	var info := UI.add_label(box, "Looking them up...", 18, UI.MUTED, true)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var r1 := UI.add_row(box, 8)
+	var r2 := UI.add_row(box, 8)
+	var add := UI.add_button(r1, "ADD FRIEND", "teal", 58, 20)
+	var duel := UI.add_button(r1, "CHALLENGE", "amber", 58, 20)
+	var fol := UI.add_button(r2, "FOLLOW", "stone", 58, 20)
+	var wave := UI.add_button(r2, "WAVE", "stone", 58, 20)
+	for b in [add, duel, fol, wave]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.add_button(box, "CLOSE", "stone", 50, 20).pressed.connect(_close_overlay)
+	add.pressed.connect(func():
+		var rr: Dictionary = await api.post("/friend/request", {"username": nm})
+		if rr.get("ok", false):
+			toast("Friend request sent to %s." % nm, UI.TEAL_L)
+			_close_overlay()
+		else:
+			error_toast(rr))
+	duel.pressed.connect(func():
+		pending_challenge = nm
+		_close_overlay()
+		go("arena"))
+	fol.pressed.connect(func():
+		_close_overlay()
+		follow_name = nm
+		follow_t = 0.0
+		toast("Following %s. Tap the ground to stop." % nm, UI.CREAM))
+	wave.pressed.connect(func():
+		_close_overlay()
+		var at = world.others.position_of(nm)
+		if at != null:
+			world._face(at)
+		world.hero.emote("wave")
+		var rr: Dictionary = await api.post("/emote", {"emote": "wave"})
+		if not rr.get("ok", false) and str(rr.get("error", "")) != "slow_mode":
+			error_toast(rr))
+	var r: Dictionary = await api.get_json("/player?name=%s" % nm.uri_encode())
+	if overlay != shade:
+		return
+	if not r.get("ok", false):
+		info.text = str(r.get("message", "Could not look them up."))
+		return
+	var p: Dictionary = r["player"]
+	var lines := PackedStringArray()
+	var head := "Level %s" % UI.n(p.get("level", 1))
+	if str(p.get("title", "")) != "":
+		head += "  -  %s" % str(p["title"])
+	if str(p.get("crew", "")) != "":
+		head += "  -  crew [%s]" % str(p["crew"])
+	lines.append(head)
+	lines.append("Best duel: %s, %s (%s)" % [UI.game_name(str(p.get("best_game", "quickdraw"))), str(p.get("rank", "")), UI.n(p.get("best_elo", 1200))])
+	var nb := int(p.get("badges", 0))
+	lines.append("%s badge%s  -  playing since %s" % [UI.n(nb), "" if nb == 1 else "s", str(p.get("since", ""))])
+	info.text = "\n".join(lines)
+	info.add_theme_color_override("font_color", UI.CREAM)
+	if p.get("friend", false):
+		add.text = "FRIENDS"
+		add.disabled = true
+
+
+func _follow_tick(delta: float) -> void:
+	if follow_name == "":
+		return
+	follow_t -= delta
+	if follow_t > 0.0:
+		return
+	follow_t = 1.2
+	var at = world.others.position_of(follow_name)
+	if at == null or world.area != "town" and not world.area in ["mine", "lake"]:
+		toast("%s is not here any more." % follow_name, UI.MUTED)
+		follow_name = ""
+		return
+	var me: Vector3 = world.hero.position
+	var d := me.distance_to(at)
+	if d > 2.2:
+		# stop a little short, on your side of them
+		var goal: Vector3 = at + (me - at).normalized() * 1.3
+		world.walk_to_point(goal)
+

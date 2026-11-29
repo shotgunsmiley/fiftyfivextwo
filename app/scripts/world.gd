@@ -13,6 +13,10 @@ signal intro_finished
 signal examined(text: String)          # long-press on something: a line for the game log
 signal photo_tapped
 signal tapped_away                      # 1.3: a tap on the world above a short menu closes the menu
+signal hero_moved(points: Array, speed: float)   # 1.4: the path you tapped (live.gd tells your world)
+signal area_ready(area: String)                  # 1.4: a new area is built and you stand at its spawn
+signal player_tapped(username: String)           # 1.4: a tap on another live player
+signal ground_tapped                             # 1.4: a tap on open ground (stops FOLLOW)
 
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
@@ -168,6 +172,7 @@ var my_name := ""
 var flower_nodes: Array = []
 var district_folk: Array = []
 var spar_gen := 0
+var others    # 1.4 remote_players.gd: the other live players in your world and area
 
 
 func _ready() -> void:
@@ -197,6 +202,9 @@ func _ready() -> void:
 	add_child(area_root)
 	hero = HeroScript.new()
 	add_child(hero)
+	others = preload("res://scripts/remote_players.gd").new()
+	add_child(others)
+	others.setup(self)
 	var m: int = int(Time.get_datetime_dict_from_system()["month"])
 	set_season("winter" if m in [12, 1, 2] else "spring" if m in [3, 4, 5] else "summer" if m in [6, 7, 8] else "fall")
 
@@ -239,6 +247,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 	boss_circle_label = null
 	boss_tag = null
 	fighters.clear()
+	others.clear_all()
 	water = null
 	bobber = null
 	line_mesh = null
@@ -404,6 +413,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		pet.position = hero.position + Vector3(0.8, 0, 0.8)
 	if town and boss_state != "":
 		_apply_boss("", false)
+	area_ready.emit(area_name)
 
 
 # v1.1: carved names on the Ultimate Exchange board and over the Sand Duel gate
@@ -1241,6 +1251,7 @@ func _walk_path(points: Array) -> void:
 		total += at.distance_to(q)
 		at = q
 	var run_speed := WALK_SPEED if total < RUN_AFTER else RUN_SPEED
+	hero_moved.emit(points, run_speed)
 	hero.set_walking(true, run_speed)
 	walking_tween = create_tween()
 	var prev: Vector3 = hero.position
@@ -1503,6 +1514,11 @@ func _tap(pos: Vector2) -> void:
 		if camera.unproject_position(pet.position + Vector3(0, 0.4, 0)).distance_to(pos) < 70.0:
 			pet_trick()
 			return
+	# 1.4: other live players come first (they stand in front of the buildings)
+	var who: String = others.pick(pos, camera)
+	if who != "":
+		player_tapped.emit(who)
+		return
 	var best = null
 	var best_d := 150.0
 	for p in pickables:
@@ -1528,6 +1544,7 @@ func _tap(pos: Vector2) -> void:
 		var tt := -origin.y / dir.y
 		var at := origin + dir * tt
 		tap_marker(at)
+		ground_tapped.emit()
 		walk_to_point(at)
 
 
@@ -1683,6 +1700,10 @@ func _build_signs() -> void:
 
 # Long-press: tell the player what they are looking at.
 func _examine(pos: Vector2) -> void:
+	var who: String = others.pick(pos, camera)
+	if who != "":
+		examined.emit("%s. Another adventurer on this world. Tap them to say hello." % who)
+		return
 	var best = null
 	var best_d := 150.0
 	for p in pickables:
