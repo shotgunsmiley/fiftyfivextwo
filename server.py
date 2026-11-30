@@ -7844,6 +7844,11 @@ import economy
 economy.install(globals())
 
 
+# ---------------------------------------------------------------- 1.5 story quests (quests.py): The Rift Below gates the Void Rift
+import quests
+quests.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------

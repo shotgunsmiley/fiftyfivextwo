@@ -320,7 +320,36 @@ func _foreman(st: Dictionary) -> void:
 			var c := UI.add_card(body)
 			_bar(c, "Mining level %d" % int(s["level"]), float(s["xp"]) - float(s["floor"]), maxf(1.0, float(s["next"]) - float(s["floor"])), UI.AMBER)
 	UI.add_button(body, "GO MINING", "amber").pressed.connect(func(): M.go("mine"))
+	await _rift_quest()
 	_buyback()
+
+
+# 1.5: Gutch's quest, "The Rift Below", opens the Void Rift.
+func _rift_quest() -> void:
+	var c := UI.add_card(body, "deep")
+	UI.add_label(c, "QUEST: THE RIFT BELOW", 22, UI.GOLD)
+	var st := UI.add_label(c, "...", 17, UI.MUTED)
+	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var r: Dictionary = await M.api.get_json("/story")
+	if not is_instance_valid(st):
+		return
+	if not r.get("ok", false) or (r.get("story", []) as Array).is_empty():
+		st.text = "Gutch has nothing for you right now."
+		return
+	var q: Dictionary = r["story"][0]
+	var step := str(q.get("step", ""))
+	st.text = str(q.get("text", ""))
+	st.add_theme_color_override("font_color", UI.TEAL_L if step == "done" else UI.CREAM)
+	if step == "veins":
+		_bar(c, "Crystal veins", float(q.get("veins", 0)), float(q.get("veins_need", 5)), UI.TEAL)
+	if step == "new":
+		var b := UI.add_button(c, "TAKE THE JOB" if q.get("can_start", false) else "REACH LEVEL %d FIRST" % int(q.get("start_level", 12)), "amber", 50, 18)
+		b.disabled = not q.get("can_start", false)
+		b.pressed.connect(func(): _act("/story/rift", {"action": "start"}, "Gutch: crack 5 crystal veins and bring me 150 crystal."))
+	elif step == "bring":
+		var h := UI.add_button(c, "HAND IN %d CRYSTAL" % int(q.get("crystal_need", 150)), "amber", 50, 18)
+		h.disabled = not q.get("can_hand_in", false)
+		h.pressed.connect(func(): _act("/story/rift", {"action": "hand_in"}, "The Void Rift is open to you!"))
 
 
 # 1.5: Gutch buys spare ore for a few Emblems a day.

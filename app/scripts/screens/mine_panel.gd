@@ -454,6 +454,12 @@ func _show_result(r: Dictionary) -> void:
 		M.vibrate(80)
 		w.vein_cleared(tier)
 		M.log_msg("The %s is cleared. It grows back in a moment." % str(_vein(tier).get("name", "vein")).to_lower(), UI.GOLD)
+		var qv = r.get("quest")
+		if qv is Dictionary:
+			if str(qv.get("step", "")) == "bring":
+				M.log_msg("The Rift Below: that's 5 crystal veins. Take 150 crystal to Foreman Gutch.", UI.TEAL_L)
+			else:
+				M.log_msg("The Rift Below: %d of %d crystal veins." % [int(qv.get("veins", 0)), int(qv.get("veins_need", 5))], UI.TEAL_L)
 	if r.get("level_up", false):
 		M.toast("LEVEL UP!  Lv %s %s" % [UI.n(r["level"]), str(r["title"])], UI.GOLD)
 		M.play("levelup")
