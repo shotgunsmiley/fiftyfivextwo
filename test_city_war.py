@@ -557,7 +557,34 @@ def t_crew_move_uneven():
                 x['last_seen'] = seen[x['uid']]
 
 
-for n, f in [('placement + device', t_placement), ('launch split', t_launch_split), ('friend code', t_friend_code), ('crew move', t_crew_move), ('crew move uneven', t_crew_move_uneven),
+def t_marks_shop():
+    u = reg()
+    raises('not_enough_marks', lambda: P['/war/shop/buy'](u, {'id': 'title_recruit'}))
+    u['war_marks'] = 40
+    m0 = mint_total()
+    b0 = u['balance']
+    P['/war/shop/buy'](u, {'id': 'title_recruit'})
+    assert 'War Recruit' in S.earned_titles(u) and u['war_marks'] == 37
+    raises('owned', lambda: P['/war/shop/buy'](u, {'id': 'title_recruit'}))
+    P['/war/shop/buy'](u, {'id': 'cape_city'})
+    capes = [w for w in S.DB['items'].values() if w.get('owner') == u['uid'] and w.get('source') == 'war_marks']
+    assert len(capes) == 1 and capes[0]['bound'], capes
+    raises('owned', lambda: P['/war/shop/buy'](u, {'id': 'cape_city'}))
+    s0 = u.get('satchels', 0)
+    P['/war/shop/buy'](u, {'id': 'satchel'})
+    u['war_marks'] = 2
+    raises('not_enough_marks', lambda: P['/war/shop/buy'](u, {'id': 'satchel'}))
+    u['war_marks'] = 20
+    P['/war/shop/buy'](u, {'id': 'satchel'})
+    raises('week_limit', lambda: P['/war/shop/buy'](u, {'id': 'satchel'}))
+    assert u['satchels'] == s0 + 2
+    assert mint_total() == m0 and u['balance'] == b0, 'the shop never touches Emblems'
+    v = G['/war/shop'](u, {})
+    assert v['marks'] == u['war_marks'] and any(i['owned'] for i in v['items'])
+    return 'War Marks buy titles, a bound city banner cape and up to 2 satchels a week; no Emblems move'
+
+
+for n, f in [('placement + device', t_placement), ('launch split', t_launch_split), ('friend code', t_friend_code), ('crew move', t_crew_move), ('crew move uneven', t_crew_move_uneven), ('marks shop', t_marks_shop),
              ('mining share', t_tithe), ('donate, no withdraw', t_donate_no_withdraw), ('dig + cap', t_dig),
              ('War Call', t_war_call), ('duel + combat', t_duel_and_combat), ('reserve rotates', t_reserve_rotates),
              ('crystal + idle', t_scoring_and_idle), ('leaving = KO', t_leave_counts_as_ko), ('payout', t_payout),

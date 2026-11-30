@@ -999,6 +999,94 @@ def city_view(u):
     return out
 
 
+# ---------------------------------------------------------------- War Marks shop (1.5): cosmetic only, never Emblems
+# Marks come only from fighting in a war (3 for a win, 1 for a loss) and can't be traded or turned into Emblems.
+MARKS_SHOP = [
+    {'id': 'title_recruit', 'kind': 'title', 'name': 'War Recruit', 'cost': 3},
+    {'id': 'title_veteran', 'kind': 'title', 'name': 'War Veteran', 'cost': 12},
+    {'id': 'title_banner', 'kind': 'title', 'name': 'Banner Bearer', 'cost': 25},
+    {'id': 'title_warlord', 'kind': 'title', 'name': 'Warlord', 'cost': 60},
+    {'id': 'cape_city', 'kind': 'cape', 'name': 'City Banner Cape', 'cost': 20},
+    {'id': 'satchel', 'kind': 'satchel', 'name': 'Satchel', 'cost': 6, 'week_max': 2},
+]
+CITY_CAPE = {'ember': ('#7a2416', '#E2603B'), 'tide': ('#163e7a', '#3B8FE2')}
+
+
+def _shop_item(i):
+    return next((x for x in MARKS_SHOP if x['id'] == i), None)
+
+
+def marks_shop_view(u):
+    owned = u.get('war_titles', [])
+    wk = week_of()
+    bought = (u.get('marks_week') or {}).get(wk, 0)
+    capes = u.get('war_capes', [])
+    out = []
+    for it in MARKS_SHOP:
+        v = dict(it)
+        if it['kind'] == 'title':
+            v['owned'] = it['name'] in owned
+        elif it['kind'] == 'cape':
+            v['owned'] = city_of(u) in capes
+            v['name'] = '%s Banner Cape' % CITIES.get(city_of(u) or '', {}).get('name', 'City')
+        else:
+            v['owned'] = False
+            v['left_this_week'] = max(0, it['week_max'] - bought)
+        out.append(v)
+    return {'ok': True, 'marks': u.get('war_marks', 0), 'items': out}
+
+
+def h_marks_shop(u, q):
+    place(u, {})
+    return marks_shop_view(u)
+
+
+def h_marks_buy(u, b):
+    place(u, b)
+    it = _shop_item(str(b.get('id', '')))
+    if not it:
+        raise S.ApiError('bad_item', 'That is not in the War Marks shop.')
+    marks = u.get('war_marks', 0)
+    city = city_of(u)
+    if (it['kind'] == 'title' and it['name'] in u.get('war_titles', [])) or (it['kind'] == 'cape' and city in u.get('war_capes', [])):
+        raise S.ApiError('owned', 'You already have that.')
+    if marks < it['cost']:
+        raise S.ApiError('not_enough_marks', 'You need %d War Marks (you have %d). Fight in a Saturday war to earn them.' % (it['cost'], marks))
+    if it['kind'] == 'title':
+        u['war_titles'] = u.get('war_titles', []) + [it['name']]
+    elif it['kind'] == 'cape':
+        if not hasattr(S, 'IG'):
+            raise S.ApiError('not_ready', 'The wardrobe is not ready yet.')
+        main, trim = CITY_CAPE[city]
+        rec = S.IG.roll(S._seed('citycape', city, u['uid']), family='cape', rarity='Epic')
+        rec['x'].update({'length': 0.85, 'hem': 'straight', 'edge_trim': True, 'emblem': 'star', 'mantle': False})
+        rec.update({'palette': 'Banner', 'pattern': 'trimmed', 'finish': 0.0, 'material': 'fine cloth', 'attrs': [],
+                    'name': '%s Banner Cape' % CITIES[city]['name'], 'colours': dict(main=main, second=trim, trim=trim, glow=trim)})
+        S._new_item(u, rec, 'war_marks', 'Bought with War Marks by %s, who fights for %s' % (u['username'], CITIES[city]['name']), bound=True)
+        u['war_capes'] = u.get('war_capes', []) + [city]
+    else:
+        wk = week_of()
+        mw = u.get('marks_week') or {}
+        if mw.get(wk, 0) >= it['week_max']:
+            raise S.ApiError('week_limit', 'You can buy %d satchels with War Marks each week.' % it['week_max'])
+        if u.get('satchels', 0) >= getattr(S, 'SATCHEL_MAX', 30):
+            raise S.ApiError('satchels_full', 'Your satchel bag is full. Open some first.')
+        u['marks_week'] = {wk: mw.get(wk, 0) + 1}
+        u['satchels'] = u.get('satchels', 0) + 1
+    u['war_marks'] = marks - it['cost']
+    S.save()
+    out = marks_shop_view(u)
+    out['bought'] = it['id']
+    return out
+
+
+def _titles_wrap(fn):
+    def w(u):
+        t = fn(u)
+        return t + [x for x in u.get('war_titles', []) if x not in t]
+    return w
+
+
 # ---------------------------------------------------------------- crews move together (1.5)
 CREW_MOVE_MIN = 3                # at least this many crewmates (leader included) must agree to move
 CREW_MOVE_HOURS = 48             # a move vote stays open this long
@@ -1262,7 +1350,9 @@ def install(g):
     for p in ('/market/buy', '/gift'):
         if p in S.POST_AUTH:
             S.POST_AUTH[p] = _trade_guard(S.POST_AUTH[p], p)
-    S.GET_AUTH.update({'/city': h_city, '/war': h_war})
+    S.GET_AUTH.update({'/city': h_city, '/war': h_war, '/war/shop': h_marks_shop})
+    S.POST_AUTH['/war/shop/buy'] = h_marks_buy
+    S.earned_titles = _titles_wrap(S.earned_titles)
     S.POST_AUTH.update({'/city/hello': h_hello, '/city/lore': h_lore, '/city/donate': h_donate, '/city/friend': h_join_friend,
                         '/city/crew_move': h_crew_move, '/city/crew_move/yes': h_crew_move_yes,
                         '/war/signup': h_signup, '/war/unsign': h_unsign, '/war/ring': h_ring, '/war/strike': h_strike,

@@ -82,8 +82,10 @@ func _draw() -> void:
 	if data.get("shield", false):
 		UI.add_label(c, "New-player shield: you keep your full share this week even if your city loses.", 15, UI.TEAL_L).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var marks := int(data.get("war_marks", 0))
-	if marks > 0:
-		UI.add_label(c, "War Marks: %s" % UI.n(marks), 16, UI.GOLD)
+	var mrow := UI.add_row(c, 8)
+	var ml := UI.add_label(mrow, "War Marks: %s" % UI.n(marks), 16, UI.GOLD)
+	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.add_button(mrow, "MARKS SHOP", "stone", 44, 15).pressed.connect(_shop)
 
 	# treasuries
 	var t := UI.add_card(body, "dark")
@@ -255,6 +257,48 @@ func _history() -> void:
 		else:
 			txt += ":  no war, %s dug deeper, took %s" % [_cname(str(win)), UI.n(h.get("moved", 0))]
 		UI.add_label(c, txt, 15, UI.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _shop() -> void:
+	M.play("click")
+	UI.clear(body)
+	var st := UI.add_label(body, "Opening the shop...", 18, UI.MUTED)
+	var r: Dictionary = await M.api.get_json("/war/shop")
+	if not open:
+		return
+	if not r.get("ok", false):
+		st.text = str(r.get("message", "Could not open the shop."))
+		return
+	UI.clear(body)
+	var c := UI.add_card(body, "deep")
+	UI.add_label(c, "WAR MARKS SHOP", 20, UI.GOLD)
+	UI.add_label(c, "You have %s War Marks. Fight in a Saturday war to earn more: 3 for a win, 1 for a loss. Everything here is for show; Marks never turn into Emblems." % UI.n(r.get("marks", 0)), 15, UI.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for it in r.get("items", []):
+		var row := UI.add_row(body, 8)
+		var txt := "%s  -  %d Marks" % [str(it.get("name", "")), int(it.get("cost", 0))]
+		if str(it.get("kind", "")) == "satchel":
+			txt += "  (%d left this week)" % int(it.get("left_this_week", 0))
+		elif str(it.get("kind", "")) == "title":
+			txt = "Title: " + txt
+		var l := UI.add_label(row, txt, 16, UI.CREAM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if it.get("owned", false):
+			UI.add_label(row, "OWNED", 15, UI.TEAL_L)
+		else:
+			var id := str(it.get("id", ""))
+			UI.add_button(row, "BUY", "amber", 44, 15).pressed.connect(func(): _buy_mark(id))
+	UI.add_button(body, "BACK TO CITY", "stone", 50, 16).pressed.connect(func(): _load())
+
+
+func _buy_mark(id: String) -> void:
+	var r: Dictionary = await M.api.post("/war/shop/buy", {"id": id})
+	if r.get("ok", false):
+		M.toast("Bought with War Marks.", UI.TEAL_L)
+		M.refresh_profile()
+		_shop()
+	else:
+		M.error_toast(r)
 
 
 func _donate(a: int) -> void:
