@@ -13,6 +13,8 @@ extends Node
 signal auto_lowered
 
 const MB = preload("res://scripts/mesh_builder.gd")
+const HeroScript = preload("res://scripts/hero.gd")
+const COS = preload("res://scripts/cosmetics.gd")
 const BLOCK_SHADER = preload("res://shaders/block.gdshader")
 const ATLAS = preload("res://textures/atlas.png")
 
@@ -243,6 +245,11 @@ func on_sky(hor: Color, day: float, night: float, dusk: float) -> void:
 	# windows light up from dusk; lamps and crystals glow a little harder at night
 	var lit := clampf(night * 1.4 + dusk * 0.5, 0.0, 1.0)
 	MB.set_glow_param("night", lit)
+	# people: a warm rim of sunlight by day, a cool moonlit one at night
+	var rc := Color("#fff2d8").lerp(Color("#ffd0a0"), dusk * 0.6).lerp(Color("#a8c0ff"), night)
+	for m in [HeroScript._kit_material(), COS._material()]:
+		m.set_shader_parameter("rim_color", rc)
+		m.set_shader_parameter("rim", 0.4 + 0.15 * night)
 	MB.set_glow_param("boost", 1.0 + 0.35 * night)
 	if particles != null:
 		_style_particles()

@@ -6,6 +6,7 @@ var hour := 14.0
 var quality := ""
 var season := "summer"
 var top_view := ""
+var people := false    # close-ups of the player and townsfolk instead of town views
 var t := 0.0
 var step := 0
 var world
@@ -25,6 +26,8 @@ func _initialize() -> void:
 		season = args[3]
 	if args.size() > 4:
 		top_view = args[4]
+	if args.size() > 5 and args[5] == "people":
+		people = true
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(720, 1280)
 	world = load("res://scripts/world.gd").new()
@@ -51,6 +54,16 @@ func _process(delta: float) -> bool:
 		world.show_area("town")
 		world.build_hero({}, "starter")
 		world._update_sky(true)
+		if people:
+			world.build_hero({"body": 0, "hair_style": 4, "face": 3, "shirt": 2, "top": 1}, "iron")
+			plan = [
+				["p_front", Vector3(1.5, 0, 5.0), 14.0, 3.2, 180.0, 0.0],
+				["p_three_q", Vector3(1.5, 0, 5.0), 18.0, 3.4, 225.0, 0.0],
+				["p_back", Vector3(1.5, 0, 5.0), 24.0, 3.6, 0.0, 0.0],
+				["p_game_cam", Vector3(1.5, 0, 5.0), 30.0, 8.5, 160.0, 0.0],
+				["p_folk", Vector3(-6.0, 0, 3.5), 28.0, 7.0, 300.0, 60.0],
+				["p_folk2", Vector3(6.5, 0, -3.0), 28.0, 7.0, 60.0, 200.0],
+			]
 		return false
 	t += delta
 	if step == -1:
@@ -70,6 +83,8 @@ func _process(delta: float) -> bool:
 	var p: Array = plan[i]
 	if step % 2 == 0:
 		world.hero.position = p[1]
+		if p.size() > 5:
+			world.hero.rotation.y = deg_to_rad(p[5])
 		world.cam_yaw = deg_to_rad(p[4])
 		world.cam_pitch = deg_to_rad(p[2])
 		world.cam_zoom = p[3]
