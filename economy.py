@@ -11,6 +11,7 @@ S = None
 FOREMAN_RATE = {'coal': 200, 'iron': 100, 'crystal': 25, 'void': 10}   # ore per 1 Emblem
 FOREMAN_DAY_CAP = 10                                                      # Emblems per player per day
 FOREMAN_MIN_AGE_H = 24                                                    # brand-new accounts cannot sell yet
+LUCK_DAY_WAGER = 150                                                      # most Emblems a player can bet on luck games in a day
 
 
 def _state(u):
@@ -70,8 +71,57 @@ class _NS:
         self._g[k] = v
 
 
+# ---------------------------------------------------------------- luck games: a daily betting limit
+# Emblems only come from mining and take days to earn, so a bad run at the Exchange must not wipe out
+# a week of mining. Bets (not ore bets) count toward LUCK_DAY_WAGER per Central day.
+def _luck(u):
+    d = S.day_key()
+    x = u.setdefault('luck_day', {'day': d, 'bet': 0})
+    if x.get('day') != d:
+        x['day'], x['bet'] = d, 0
+    return x
+
+
+def wager_left(u):
+    return max(0, LUCK_DAY_WAGER - _luck(u)['bet'])
+
+
+def _check_bet_wrap(fn):
+    def check_bet(u, bet):
+        bet = fn(u, bet)
+        left = wager_left(u)
+        if bet > left:
+            if left <= 0:
+                raise S.ApiError('luck_limit', 'That is all the betting for today (%d Emblems a day). Back tomorrow!' % LUCK_DAY_WAGER)
+            raise S.ApiError('luck_limit', 'You can bet %d more Emblems today (limit %d a day).' % (left, LUCK_DAY_WAGER))
+        return bet
+    return check_bet
+
+
+def _move_wrap(fn):
+    def move(src, dst, amount, reason, ref=''):
+        fn(src, dst, amount, reason, ref)
+        if dst == 'house' and isinstance(src, str) and src.startswith('u:') and str(reason).endswith('_bet'):
+            x = S.DB['users'].get(src[2:])
+            if x is not None:
+                _luck(x)['bet'] += int(amount)
+    return move
+
+
+def _luck_info_wrap(fn):
+    def h_luck_info(u, q):
+        out = fn(u, q)
+        out['day_limit'] = LUCK_DAY_WAGER
+        out['wager_left'] = wager_left(u)
+        return out
+    return h_luck_info
+
+
 def install(g):
     global S
     S = _NS(g)
+    S.check_bet = _check_bet_wrap(S.check_bet)
+    S.move = _move_wrap(S.move)
+    S.GET_AUTH['/luck/info'] = _luck_info_wrap(S.GET_AUTH['/luck/info'])
     g['GET_AUTH']['/foreman'] = h_foreman
     g['POST_AUTH']['/foreman/sell'] = h_foreman_sell

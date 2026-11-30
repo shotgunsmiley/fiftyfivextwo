@@ -197,7 +197,7 @@ func _claim_chest() -> void:
 	M.apply(r)
 	var got: Dictionary = r["got"]
 	var what := ("a %s dye" % str(got["dye"])) if got.has("dye") else ("a %s" % str(got.get("gem", "gem")))
-	M.toast("WEEKLY CHEST: %s + 20 coal!" % what, UI.GOLD)
+	M.toast("WEEKLY CHEST: %s + 20 coal%s!" % [what, " + a satchel" if got.has("satchel") else ""], UI.GOLD)
 	M.log_msg("You open the weekly chest: %s and 20 coal." % what, UI.GOLD)
 	M.play("rare")
 	M.vibrate_pattern("gem")

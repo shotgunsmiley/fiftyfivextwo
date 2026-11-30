@@ -143,8 +143,41 @@ def t_skill_bonus():
     return 'all-perfect swinging earns 50%% more units (60 vs 40 in 20 min), never past the daily cap of %d' % S.DAILY_UNIT_CAP
 
 
-for name, fn in (('foreman rates', t_foreman_rates), ('foreman daily cap', t_foreman_cap),
-                 ('foreman new accounts', t_foreman_new_accounts), ('skill bonus', t_skill_bonus)):
+def t_luck_limit():
+    u = reg()
+    S.move('house', S.U(u['uid']), 1000, 'test')
+    S.REQ.ip = u['_ip']
+    tot = 0
+    for _ in range(3):
+        P['/luck/flip'](u, {'bet': 50, 'pick': 'teal'})
+        tot += 50
+    err(lambda: P['/luck/flip'](u, {'bet': 1, 'pick': 'teal'}), 'luck_limit')
+    v = G['/luck/info'](u, {})
+    assert v['wager_left'] == 0 and v['day_limit'] == EC.LUCK_DAY_WAGER
+    os.environ['FIFTYFIVEXTWO_FAKE_DAY'] = '2099-01-03'
+    try:
+        P['/luck/flip'](u, {'bet': 10, 'pick': 'amber'})
+    finally:
+        del os.environ['FIFTYFIVEXTWO_FAKE_DAY']
+    assert balanced()
+    return 'at most %d Emblems bet a day; resets the next day' % EC.LUCK_DAY_WAGER
+
+
+def t_only_mining_mints():
+    """Every new Emblem must come from mining: node rewards, the Foreman, and the city's share of those."""
+    allowed = ('node reward', 'foreman buyback', 'city mining share', 'starter grant (one time)')
+    bad = []
+    for e in S.DB.get('ledger', [])[-5000:]:
+        if e.get('from') == 'mint' or e.get('src') == 'mint':
+            why = e.get('reason') or e.get('why') or ''
+            if why not in allowed and not why.startswith('test'):
+                bad.append(why)
+    assert not bad, set(bad)
+    return 'the ledger shows new Emblems only from mining'
+
+
+for name, fn in (('luck limit', t_luck_limit), ('foreman rates', t_foreman_rates), ('foreman daily cap', t_foreman_cap),
+                 ('foreman new accounts', t_foreman_new_accounts), ('skill bonus', t_skill_bonus), ('only mining mints', t_only_mining_mints)):
     check(name, fn)
 for r in RESULTS:
     print('%-5s %-20s %s' % r)

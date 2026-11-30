@@ -98,7 +98,7 @@ func _draw() -> void:
 		if int(info.get("streak", 0)) > 1:
 			sub += "  -  %d wins in a row" % int(info["streak"])
 		UI.add_label(t, sub, 14, UI.MUTED)
-	UI.add_label(t, "The treasury fills from a small cut of mining and game wins. The war winners take 30% of the loser's treasury, plus a war chest of 15 new Emblems for every fighter who fought, split among the winning fighters.", 14, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.add_label(t, "Every Emblem you mine adds a quarter more to your city's treasury (you keep yours). The war winners take 30% of the loser's treasury, split among the winning fighters.", 14, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var drow := UI.add_row(t, 6)
 	for amt in [100, 500, 2000]:
 		var a: int = amt
@@ -194,8 +194,6 @@ func _history() -> void:
 			txt += ":  no winner"
 		elif kind == "war":
 			txt += ":  %s won the war, took %s" % [_cname(str(win)), UI.n(h.get("moved", 0))]
-			if int(h.get("chest", 0)) > 0:
-				txt += " + %s war chest" % UI.n(h.get("chest", 0))
 		elif kind == "forfeit":
 			txt += ":  %s won by forfeit, took %s" % [_cname(str(win)), UI.n(h.get("moved", 0))]
 		else:

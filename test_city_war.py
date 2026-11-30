@@ -147,19 +147,23 @@ def t_friend_code():
 # ---------------------------------------------------------------- treasury
 def t_tithe():
     u = reg(age_days=30)
-    new = reg(age_days=1)
     m0 = mint_total()
     t0 = CWm.treasury(1, u['city'])
+    b0 = u['balance']
     S.move('mint', S.U(u['uid']), 200, 'node reward', 'k1')
-    assert CWm.treasury(1, u['city']) - t0 == 10, CWm.treasury(1, u['city']) - t0
-    assert u['balance'] >= 190
-    t1 = CWm.treasury(1, new['city'])
-    S.move('mint', S.U(new['uid']), 200, 'node reward', 'k2')
-    assert CWm.treasury(1, new['city']) == t1, 'new players are shielded'
-    S.move('mint', S.U(u['uid']), 50, 'quest', 'q')
-    assert mint_total() == m0 - 450                 # only the rewards themselves were minted; the tithe moved, not minted
+    assert u['balance'] == b0 + 200, 'the miner keeps every Emblem'
+    assert CWm.treasury(1, u['city']) - t0 == 50, CWm.treasury(1, u['city']) - t0
+    S.move('mint', S.U(u['uid']), 3, 'node reward', 'k2')       # small rewards carry over
+    S.move('mint', S.U(u['uid']), 1, 'node reward', 'k3')
+    assert CWm.treasury(1, u['city']) - t0 == 51
+    S.move('mint', S.U(u['uid']), 40, 'foreman buyback', 'ore')
+    assert CWm.treasury(1, u['city']) - t0 == 61
+    t1 = CWm.treasury(1, u['city'])
+    S.move('house', S.U(u['uid']), 50, 'flip_payout', 'q')        # not mining: no share
+    assert CWm.treasury(1, u['city']) == t1
+    assert m0 - mint_total() == 200 + 3 + 1 + 40 + 61, m0 - mint_total()
     assert balanced()
-    return '5% of node rewards to the city; new players shielded; nothing extra minted; ledger balanced'
+    return 'mining keeps 100% for the miner and mints 25% more into their city; nothing else feeds it new Emblems'
 
 
 def t_donate_no_withdraw():
@@ -353,34 +357,29 @@ def t_payout():
     got = {u: S.DB['users'][u]['balance'] - bal[u] for u in war['f']}
     reds = [u for u, f in war['f'].items() if f['city'] == 'ember']
     assert all(got[u] == 0 for u in war['f'] if war['f'][u]['city'] == 'tide')
-    chest = h['chest']
-    assert chest == min(CWm.WAR_CHEST_MAX, CWm.WAR_CHEST_PER * len(war['f'])), (chest, len(war['f']))
-    assert sum(got[u] for u in reds) <= prize + chest and sum(got[u] for u in reds) > 0
-    avg = (prize + chest) / float(len([u for u in reds if got[u] > 0]))
+    assert sum(got[u] for u in reds) <= prize and sum(got[u] for u in reds) > 0
+    avg = prize / float(len([u for u in reds if got[u] > 0]))
     assert max(got[u] for u in reds) <= 3 * avg + 1
-    assert m0 - mint_total() <= chest and balanced(), (m0 - mint_total(), chest)
+    assert mint_total() == m0 and balanced()
     assert all(S.live_of(u) is None or S.live_of(u).area != 'hollow' for u in war['f'])
-    return 'winner\'s fighters split 30%% of the loser\'s treasury above the floor (%d Emblems) plus a %d-Emblem war chest; only the chest is new; everyone back in town' % (prize, chest)
+    return 'winner\'s fighters split 30%% of the loser\'s treasury above the floor (%d Emblems); nothing minted; everyone back in town' % prize
 
 
 def t_small_war_still_pays():
-    """At today's player counts the treasuries are small: the war chest alone must still pay the winners."""
-    w, war = {'f': {}}, None
-    a, b, c, d = reg(age_days=30), reg(age_days=30), reg(age_days=30), reg(age_days=3)
-    war = {'start': S.now(), 'f': {}}
-    for x, city, pts in ((a, 'ember', 30), (b, 'ember', 10), (c, 'tide', 5), (d, 'tide', 5)):
-        f = CWm._fighter(x['uid'], city)
-        f['secs'] = CWm.PAY_MIN_SECS + 5
-        f['pts'] = pts
-        war['f'][x['uid']] = f
-    chest = CWm.war_chest(war)
-    assert chest == 3 * CWm.WAR_CHEST_PER, chest          # the 3-day-old account does not count
-    b0 = {x['uid']: x['balance'] for x in (a, b)}
-    m0 = mint_total()
-    paid = CWm.payout(1, war, 'ember', 'tide', 0, chest)
-    got = sum(x['balance'] - b0[x['uid']] for x in (a, b))
-    assert chest - 2 <= got <= chest and m0 - mint_total() == got and balanced() and len(paid) == 2, (got, paid)
-    return 'an empty treasury still pays: %d new Emblems split between 2 winners' % chest
+    """At today's player counts: a week of ordinary mining by 30 players must fund a real prize."""
+    world = 1
+    t0 = {c: CWm.treasury(world, c) for c in ('ember', 'tide')}
+    miners = [reg(age_days=30) for _ in range(6)]
+    for x in miners:
+        for _ in range(7):
+            S.move('mint', S.U(x['uid']), 16, 'node reward', 'day')     # ~1 h a day of mining
+    tre = {c: CWm.treasury(world, c) - t0[c] for c in ('ember', 'tide')}
+    assert all(v > 0 for v in tre.values()), tre
+    # scale to 30 players a city: 5x what 6 players (3 a city) made
+    per_city_30 = max(tre.values()) * 10
+    prize = int(max(0, per_city_30 - CWm.FLOOR) * CWm.CUT)
+    assert prize >= 100, prize
+    return '30 miners a city put about %d a week into the treasury: a %d-Emblem prize' % (per_city_30, prize)
 
 
 def t_split_math():
@@ -488,7 +487,7 @@ def t_views():
 
 
 for n, f in [('placement + device', t_placement), ('launch split', t_launch_split), ('friend code', t_friend_code),
-             ('tithe', t_tithe), ('donate, no withdraw', t_donate_no_withdraw), ('dig + cap', t_dig),
+             ('mining share', t_tithe), ('donate, no withdraw', t_donate_no_withdraw), ('dig + cap', t_dig),
              ('War Call', t_war_call), ('duel + combat', t_duel_and_combat), ('reserve rotates', t_reserve_rotates),
              ('crystal + idle', t_scoring_and_idle), ('leaving = KO', t_leave_counts_as_ko), ('payout', t_payout),
              ('small war pays', t_small_war_still_pays), ('split math', t_split_math), ('payout rules', t_new_accounts_not_paid), ('streak', t_streak_cut),

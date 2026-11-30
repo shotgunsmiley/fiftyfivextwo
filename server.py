@@ -418,6 +418,8 @@ TIERS = [
 QUALITY_DAMAGE = {'perfect': 6, 'great': 4, 'good': 2, 'miss': 0}
 QUALITY_ORE = {'perfect': 3, 'great': 2, 'good': 1, 'miss': 0}
 QUALITY_XP = {'perfect': 4, 'great': 3, 'good': 1, 'miss': 0}
+QUALITY_XP_15 = {'perfect': 0.6, 'great': 0.4, 'good': 0.15, 'miss': 0.0}   # 1.5 mining XP per swing
+XP_TIER_15 = 0.15                                                            # + this per vein tier above coal
 STRIKE_GAP = 0.45
 CHALLENGE_TTL = 9.0
 
@@ -920,7 +922,11 @@ def h_mine_strike(u, b):
     dmg = QUALITY_DAMAGE[q] + (gear_effect(u, 'pickaxe') if q != 'miss' else 0)
     ore_amt = QUALITY_ORE[q]
     u['ore'][t['ore']] += ore_amt
-    u['xp'] += QUALITY_XP[q] + (t['id'] - 1 if q != 'miss' else 0)
+    # 1.5: about an eighth of the old XP per swing, so levels take days, not minutes (fractions carry over)
+    u['xp_carry'] = u.get('xp_carry', 0.0) + QUALITY_XP_15[q] + (XP_TIER_15 * (t['id'] - 1) if q != 'miss' else 0)
+    gain = int(u['xp_carry'])
+    u['xp_carry'] -= gain
+    u['xp'] += gain
     u['strikes'] += 1
     if q != 'miss':
         bump(u, 'strikes')
@@ -4795,6 +4801,10 @@ def h_chest_claim(u, b):
         got['gem'] = g
     u['ore']['coal'] += 20
     got['coal'] = 20
+    # 1.5: the weekly chest always holds a satchel (a random cosmetic), so 5 short days still add something new
+    if u.get('satchels', 0) < SATCHEL_MAX:
+        u['satchels'] = u.get('satchels', 0) + 1
+        got['satchel'] = 1
     save()
     return {'ok': True, 'got': got, 'profile': profile_view(u)}
 
