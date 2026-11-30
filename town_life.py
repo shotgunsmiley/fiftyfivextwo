@@ -26,7 +26,7 @@ S = None          # the server module, set by install()
 SKILLS = ['mining', 'fishing', 'forging', 'delving', 'duels', 'hunting']
 SKILL_NAMES = {'mining': 'Mining', 'fishing': 'Fishing', 'forging': 'Forging', 'delving': 'Delving',
                'duels': 'Duelling', 'hunting': 'Boss Hunting'}
-SKILL_CAP = 30
+SKILL_CAP = 99                  # 1.5: the road to 99 (the skill cape waits at the top)
 # route -> (skill, skill xp when the route gave no player xp, needs a success check)
 ROUTE_SKILL = {
     '/mine/strike': ('mining', 0), '/fish/reel': ('fishing', 12), '/forge': ('forging', 18), '/repair': ('forging', 8),
@@ -259,10 +259,32 @@ def add_skill_xp(u, skill, n):
     sk[skill] = int(sk[skill] + n)
     after = skill_level(sk[skill])
     if after > before:
+        if after >= SKILL_CAP and before < SKILL_CAP:
+            skill_cape(u, skill)
         if after % 5 == 0 or after == SKILL_CAP:
             feed('%s reached %s level %d!' % (u['username'], SKILL_NAMES[skill], after), 'level')
         return {'skill': skill, 'name': SKILL_NAMES[skill], 'level': after}
     return None
+
+
+CAPE_COLOURS = {'mining': ('#4a3a2a', '#c8a030'), 'fishing': ('#1f4a6b', '#7fd0e0'), 'forging': ('#6b2a1f', '#ff9a3c'),
+                'delving': ('#2a2240', '#a070ff'), 'duels': ('#5a1f2a', '#e0e0e0'), 'hunting': ('#2f4a24', '#d8c070')}
+
+
+def skill_cape(u, skill):
+    """1.5: the first time a skill reaches 99 the player gets that skill's cape (bound, cosmetic only)."""
+    got = L(u).setdefault('capes', {})
+    if got.get(skill) or not hasattr(S, 'IG'):
+        return None
+    got[skill] = int(now())
+    main, trim = CAPE_COLOURS.get(skill, ('#333333', '#ffd36b'))
+    rec = S.IG.roll(S._seed('skillcape', skill, u['uid']), family='cape', rarity='Mythic')
+    rec['x'].update({'length': 0.9, 'hem': 'straight', 'edge_trim': True, 'emblem': 'star', 'mantle': False})
+    rec.update({'palette': 'Mastery', 'pattern': 'trimmed', 'finish': 0.0, 'material': 'fine cloth', 'attrs': ['Glowing'],
+                'name': '%s Cape' % SKILL_NAMES[skill], 'colours': dict(main=main, second=trim, trim=trim, glow=trim)})
+    item = S._new_item(u, rec, 'skill99', 'Earned by %s for reaching %s level 99' % (u['username'], SKILL_NAMES[skill]), bound=True)
+    feed('%s reached 99 %s and earned the %s Cape!' % (u['username'], SKILL_NAMES[skill], SKILL_NAMES[skill]), 'level')
+    return item
 
 
 # ---------------------------------------------------------------- route wrappers

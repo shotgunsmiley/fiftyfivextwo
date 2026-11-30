@@ -19,7 +19,7 @@ SESSION_DAYS = 30
 MINT_POLICY = os.environ.get('FIFTYFIVEXTWO_MINT_POLICY', 'nodes_only').strip()
 if MINT_POLICY not in ('nodes_only', 'classic'):
     MINT_POLICY = 'nodes_only'
-STARTER_EMBLEMS = int(os.environ.get('FIFTYFIVEXTWO_STARTER_EMBLEMS', '10'))
+STARTER_EMBLEMS = int(os.environ.get('FIFTYFIVEXTWO_STARTER_EMBLEMS', '0'))   # 1.5: 0 - only mining makes Emblems; new players get a starter pickaxe instead
 DB_LOCK = threading.RLock()
 
 def now():
@@ -320,7 +320,8 @@ def session_user(token):
 # ---------------------------------------------------------------------------
 # LEVELS
 # ---------------------------------------------------------------------------
-LEVEL_TITLES = [(30, 'Void Walker'), (20, 'Crystal Warden'), (15, 'Deep Delver'), (10, 'Vein Seeker'),
+LEVEL_TITLES = [(99, 'Heartseam Legend'), (90, 'Elder of the Deep'), (75, 'Heartseam Keeper'), (60, 'Deepborn'),
+                (50, 'Vein Master'), (40, 'Rift Breaker'), (30, 'Void Walker'), (20, 'Crystal Warden'), (15, 'Deep Delver'), (10, 'Vein Seeker'),
                 (6, 'Ore Hound'), (3, 'Tunnel Rat'), (1, 'Pebble Picker')]
 
 def level_for(xp):
@@ -418,6 +419,8 @@ TIERS = [
 QUALITY_DAMAGE = {'perfect': 6, 'great': 4, 'good': 2, 'miss': 0}
 QUALITY_ORE = {'perfect': 3, 'great': 2, 'good': 1, 'miss': 0}
 QUALITY_XP = {'perfect': 4, 'great': 3, 'good': 1, 'miss': 0}
+QUALITY_XP_15 = {'perfect': 0.6, 'great': 0.4, 'good': 0.15, 'miss': 0.0}   # 1.5 mining XP per swing
+XP_TIER_15 = 0.15                                                            # + this per vein tier above coal
 STRIKE_GAP = 0.45
 CHALLENGE_TTL = 9.0
 
@@ -820,6 +823,11 @@ def h_register(b, ip):
         move('mint', U(u['uid']), 25, 'welcome_bonus')
     elif STARTER_EMBLEMS > 0:
         move('mint', U(u['uid']), STARTER_EMBLEMS, 'starter grant (one time)')
+    if 'pickaxe' not in u['gear']:
+        # 1.5: a free iron pickaxe instead of starter Emblems (it opens the Crystal Grotto once you reach level 8)
+        r = RECIPES['iron_pickaxe']
+        u['gear']['pickaxe'] = {'recipe': 'iron_pickaxe', 'name': r['name'], 'slot': 'pickaxe', 'tier': 'iron', 'stars': 0,
+                                'dur': r['durability'], 'max_dur': r['durability'], 'starter': True}
     token = create_session(u['uid'])
     save()
     return {'ok': True, 'token': token, 'profile': profile_view(u)}
@@ -920,7 +928,11 @@ def h_mine_strike(u, b):
     dmg = QUALITY_DAMAGE[q] + (gear_effect(u, 'pickaxe') if q != 'miss' else 0)
     ore_amt = QUALITY_ORE[q]
     u['ore'][t['ore']] += ore_amt
-    u['xp'] += QUALITY_XP[q] + (t['id'] - 1 if q != 'miss' else 0)
+    # 1.5: about an eighth of the old XP per swing, so levels take days, not minutes (fractions carry over)
+    u['xp_carry'] = u.get('xp_carry', 0.0) + QUALITY_XP_15[q] + (XP_TIER_15 * (t['id'] - 1) if q != 'miss' else 0)
+    gain = int(u['xp_carry'])
+    u['xp_carry'] -= gain
+    u['xp'] += gain
     u['strikes'] += 1
     if q != 'miss':
         bump(u, 'strikes')
@@ -1843,6 +1855,8 @@ DAILY_UNIT_CAP = int(os.environ.get('FIFTYFIVEXTWO_DAILY_UNIT_CAP', '240'))     
 EPOCH_EMISSION_CAP = int(os.environ.get('FIFTYFIVEXTWO_EPOCH_CAP_EMBLEMS', '2000'))   # PLACEHOLDER: max Emblems paid to ALL nodes per HOUR (pro-rata above it);
                                                                           # each payout period gets its share of it
 MAX_NODES_PER_USER = 3
+SKILL_BONUS = 0.5                # 1.5: all-perfect swinging earns up to 50% more node units (inside the daily cap)
+SKILL_BONUS_MIN_SWINGS = 10      # need this many recent swings before the bonus counts
 NODE_SESSION_TTL = 1800
 CHALLENGE_TTL = 60
 ADMIN_TOKEN = os.environ.get('FIFTYFIVEXTWO_ADMIN_TOKEN', '').strip()     # set on Render; never in code
@@ -1963,12 +1977,22 @@ def h_node_heartbeat(u, b):
     if counted and used_today >= DAILY_UNIT_CAP:
         counted, reason = False, 'daily node limit reached'
     if counted:
+        # 1.5: clean swings fill the day faster. Each counted heartbeat adds 1 unit, plus up to half a
+        # unit more for the share of perfect strikes in your last 40 swings (still inside the daily cap).
+        add = 1
+        rq = u.get('recent_q') or []
+        if len(rq) >= SKILL_BONUS_MIN_SWINGS:
+            u['skill_carry'] = u.get('skill_carry', 0.0) + SKILL_BONUS * rq.count('perfect') / float(len(rq))
+            if u['skill_carry'] >= 1.0 and used_today + 2 <= DAILY_UNIT_CAP:
+                u['skill_carry'] -= 1.0
+                add = 2
+                u['skill_units'] = u.get('skill_units', 0) + 1
         ep = str(epoch_of(now()))
-        node['units_epoch'][ep] = node['units_epoch'].get(ep, 0) + 1
-        node['units_total'] += 1
-        node['day_units'] += 1
+        node['units_epoch'][ep] = node['units_epoch'].get(ep, 0) + add
+        node['units_total'] += add
+        node['day_units'] += add
         node['last_counted'] = now()
-        used_today += 1
+        used_today += add
     save()
     return {'ok': True, 'counted': counted, 'reason': reason, 'units_today': used_today, 'daily_cap': DAILY_UNIT_CAP,
             'units_this_hour': node['units_epoch'].get(str(epoch_of(now())), 0), 'policy': NODE_POLICY}
@@ -4783,6 +4807,10 @@ def h_chest_claim(u, b):
         got['gem'] = g
     u['ore']['coal'] += 20
     got['coal'] = 20
+    # 1.5: the weekly chest always holds a satchel (a random cosmetic), so 5 short days still add something new
+    if u.get('satchels', 0) < SATCHEL_MAX:
+        u['satchels'] = u.get('satchels', 0) + 1
+        got['satchel'] = 1
     save()
     return {'ok': True, 'got': got, 'profile': profile_view(u)}
 
@@ -6638,7 +6666,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen
 import item_gen as IG
 import theme_sets as TS
 
-VERSION = '1.4.0'
+VERSION = '1.5.0'
 WEAR_SLOTS = ['head', 'back', 'neck', 'body', 'waist', 'hands', 'feet', 'tool']
 SLOT_NAMES = {'head': 'Head', 'back': 'Back', 'neck': 'Neck', 'body': 'Body', 'waist': 'Waist', 'hands': 'Hands',
               'feet': 'Feet', 'tool': 'Pickaxe look'}
@@ -7202,6 +7230,9 @@ import base64 as _lb64
 
 WORLDS = {1: 'World 1', 2: 'World 2'}
 WORLD_DEFAULT = 1
+# Worlds players can pick. World 2 stays in the code but is closed for now (Gage, 2026-11-29).
+# To open it again set FIFTYFIVEXTWO_WORLDS_OPEN=1,2 on the server.
+WORLDS_OPEN = tuple(w for w in (to_int(x, 0) for x in os.environ.get('FIFTYFIVEXTWO_WORLDS_OPEN', '1').split(',')) if w in WORLDS) or (WORLD_DEFAULT,)
 WORLD_CAP = int(os.environ.get('FIFTYFIVEXTWO_WORLD_CAP', '150'))
 LIVE_AREAS = ('town', 'mine', 'lake')
 LIVE_TICK = 0.6
@@ -7219,7 +7250,7 @@ LIVE = {}                    # uid -> LiveConn
 
 def _wid(v):
     w = to_int(v, WORLD_DEFAULT)
-    return w if w in WORLDS else WORLD_DEFAULT
+    return w if w in WORLDS_OPEN else WORLDS_OPEN[0]
 
 
 def _num(v, lo=-LIVE_BOUND, hi=LIVE_BOUND):
@@ -7294,7 +7325,7 @@ def worlds_view(u=None):
     n = world_counts()
     mine = (u or {}).get('world', WORLD_DEFAULT)
     return [{'id': w, 'name': nm, 'players': n.get(w, 0), 'cap': WORLD_CAP, 'default': w == WORLD_DEFAULT,
-             'full': n.get(w, 0) >= WORLD_CAP, 'last': w == mine} for w, nm in WORLDS.items()]
+             'full': n.get(w, 0) >= WORLD_CAP, 'last': w == mine} for w, nm in WORLDS.items() if w in WORLDS_OPEN]
 
 
 def h_worlds(q):
@@ -7316,7 +7347,7 @@ def live_join(u, b, kind):
         if old is not None and old.alive and old.world == w:
             n[w] -= 1
         if n.get(w, 0) >= WORLD_CAP:
-            raise ApiError('world_full', '%s is full. Try the other world.' % WORLDS[w], 403)
+            raise ApiError('world_full', ('%s is full. Try the other world.' if len(WORLDS_OPEN) > 1 else '%s is full right now. Try again in a minute.') % WORLDS[w], 403)
         if sum(1 for c in LIVE.values() if c.alive) >= LIVE_MAX and old is None:
             raise ApiError('live_full', 'The worlds are full right now. Try again in a minute.', 503)
         c = LiveConn(u, w, kind)
@@ -7395,6 +7426,7 @@ def live_handle(c, msg):
             c.ver['m'] += 1
         elif t == 'at':
             _live_place(c, msg)
+            c.known = {}       # the phone just (re)built this area and cleared its players: send everyone again
         elif t == 'busy':
             b = str(msg.get('b', ''))[:20]
             b = b if re.match(r'^[a-z_]*$', b) else ''
@@ -7725,7 +7757,7 @@ Handler.do_GET = _v14_do_GET_w
 # ---- chat is per world, and what you say in it shows over your head
 def _v14_world_of(u):
     c = live_of(u['uid']) if u else None
-    return c.world if c else (u or {}).get('world', WORLD_DEFAULT)
+    return c.world if c else _wid((u or {}).get('world', WORLD_DEFAULT))
 
 _v14_real_channel = real_channel
 def real_channel(u, channel):
@@ -7764,7 +7796,7 @@ _v14_me = GET_AUTH['/me']
 def h_me_live(u, q):
     out = _v14_me(u, q)
     out['worlds'] = worlds_view(u)
-    out['world'] = u.get('world', WORLD_DEFAULT)
+    out['world'] = _wid(u.get('world', WORLD_DEFAULT))
     return out
 
 
@@ -7795,6 +7827,36 @@ import town_collect
 town_collect.install(globals(), town_life)
 import town_world
 town_world.install(globals(), town_life, town_collect)
+
+
+# ---------------------------------------------------------------- moderator tools (mod_tools.py)
+import mod_tools
+mod_tools.install(globals())
+
+
+# ---------------------------------------------------------------- City War (city_war.py)
+import city_war
+city_war.install(globals())
+
+
+# ---------------------------------------------------------------- 1.5 economy (economy.py)
+import economy
+economy.install(globals())
+
+
+# ---------------------------------------------------------------- 1.5 story quests (quests.py): The Rift Below gates the Void Rift
+import quests
+quests.install(globals())
+
+
+# ---------------------------------------------------------------- 1.5 steady swing (steady.py): hands-free mining at ~40%
+import steady
+steady.install(globals())
+
+
+# ---------------------------------------------------------------- 1.5 player preferences (prefs.py): pop-up style picks
+import prefs
+prefs.install(globals())
 
 
 # ---------------------------------------------------------------------------

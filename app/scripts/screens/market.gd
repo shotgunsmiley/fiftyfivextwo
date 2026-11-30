@@ -14,6 +14,7 @@ var body: VBoxContainer
 var sell_kind := "ore"
 var sell_item := "coal"
 var wardrobe := []          # 1.3: your cosmetics that can be traded (not bound)
+var sat_trade := 0         # 1.5: unopened satchels you may sell
 # The Ultimate Exchange (exchange.gd) reuses this screen with its own title and tabs.
 var title_text := "THE MARKET"
 var sub_text := "Trade with other miners. 5% of every sale is burned."
@@ -60,6 +61,9 @@ func _refresh() -> void:
 	elif tab == "mine":
 		_render_mine(r["listings"])
 	else:
+		if sell_kind == "satchel":
+			var ws: Dictionary = await M.api.get_json("/wardrobe")
+			sat_trade = int(ws.get("satchels_tradeable", 0)) if ws.get("ok", false) else 0
 		if sell_kind == "cosmetic":
 			var w: Dictionary = await M.api.get_json("/wardrobe")
 			wardrobe = (w.get("items", []) as Array).filter(func(v): return not v.get("bound", false)) if w.get("ok", false) else []
@@ -83,6 +87,8 @@ func _row_color(x: Dictionary) -> Color:
 func _item_name(kind: String, item: String) -> String:
 	if kind == "ore":
 		return UI.ore_name(item)
+	if kind == "satchel":
+		return "Lost Satchel"
 	return item.capitalize()
 
 
@@ -135,8 +141,8 @@ func _render_sell(listings: Array) -> void:
 	var c := UI.add_card(body, "stone")
 	UI.add_label(c, "LIST AN ITEM", 20, UI.AMBER)
 	var kr := UI.add_row(c, 6)
-	for k in ["ore", "gem", "fish", "cosmetic"]:
-		var kb := UI.add_button(kr, k.to_upper(), "amber" if k == sell_kind else "stone", 46, 16 if k == "cosmetic" else 18)
+	for k in ["ore", "gem", "fish", "satchel", "cosmetic"]:
+		var kb := UI.add_button(kr, k.to_upper(), "amber" if k == sell_kind else "stone", 46, 14 if k in ["cosmetic", "satchel"] else 18)
 		kb.pressed.connect(func():
 			sell_kind = k
 			sell_item = ""
@@ -147,6 +153,9 @@ func _render_sell(listings: Array) -> void:
 		have = M.profile.get("ore", {})
 	elif sell_kind == "gem":
 		have = M.profile.get("gems", {})
+	elif sell_kind == "satchel":
+		items = ["satchel"]
+		have = {"satchel": sat_trade}
 	else:
 		items = []
 		have = M.profile.get("fish", {})
@@ -163,6 +172,8 @@ func _render_sell(listings: Array) -> void:
 		ib.pressed.connect(func():
 			sell_item = it
 			_refresh())
+	if sell_kind == "satchel":
+		UI.add_label(c, "Unopened Lost Satchels can be sold. Satchels bought with War Marks stay yours.", 15, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if sell_kind == "fish" and items.is_empty():
 		UI.add_label(c, "You have no fish. Try the Underground Lake.", 17, UI.MUTED)
 	if sell_kind == "cosmetic":

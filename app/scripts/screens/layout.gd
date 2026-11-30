@@ -12,6 +12,8 @@ const UI = preload("res://scripts/ui.gd")
 var M
 var body: VBoxContainer
 var pick := 0          # the bar slot being changed
+var styles_open := false
+var counts := {}       # how many players use each pop-up style
 
 
 func init(m) -> void:
@@ -23,6 +25,11 @@ func init(m) -> void:
 
 func on_open() -> void:
 	_draw()
+	var r: Dictionary = await M.api.get_json("/prefs/popup")
+	if r.get("ok", false):
+		counts = r.get("counts", {})
+		if styles_open:
+			_draw()
 
 
 func on_close() -> void:
@@ -46,6 +53,23 @@ func _choice(parent: Node, options: Array, current: String, on_pick: Callable) -
 func _draw() -> void:
 	UI.clear(body)
 	var bar: Array = M.bar_keys()
+	# ------------------------------------------------ 1.5 pop-up style
+	var ps := UI.add_card(body, "teal")
+	UI.add_label(ps, "POP-UP STYLE", 20, UI.GOLD)
+	UI.add_label(ps, "How windows open. Now: %s" % M.ps.name_of(M.ps.key()), 17, UI.CREAM)
+	var tb := UI.add_button(ps, "HIDE STYLES" if styles_open else "CHOOSE A STYLE", "amber", 54, 18)
+	tb.pressed.connect(func():
+		styles_open = not styles_open
+		M.play("click")
+		_draw())
+	if styles_open:
+		M.ps.picker(ps, counts, func(k):
+			M.ps.set_style(k)
+			M.play("click")
+			M.toast("Windows now open as %s." % M.ps.name_of(k), UI.TEAL_L)
+			# reopen this screen so the new style shows straight away
+			M.close_panel()
+			M.open_panel("layout"))
 	# ------------------------------------------------ bottom bar
 	var c := UI.add_card(body, "dark")
 	UI.add_label(c, "BOTTOM BAR", 20, UI.GOLD)
@@ -118,8 +142,9 @@ func _draw() -> void:
 	# ------------------------------------------------ reset
 	var rb := UI.add_button(body, "RESET TO DEFAULT", "red", 54, 18)
 	rb.pressed.connect(func():
-		for k in ["bar", "menu_side", "close_side", "sheet", "counters"]:
+		for k in ["bar", "menu_side", "close_side", "sheet", "counters", "popup_style"]:
 			M.settings.erase(k)
+		M.ps.apply()
 		pick = 0
 		M.set_sheet("layout", false)
 		M.settings.erase("sheet")
