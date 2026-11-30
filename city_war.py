@@ -236,10 +236,16 @@ def place(u, b=None):
     """Give u a city if they have none. Returns the city key."""
     if u.get('city') in CITIES:
         dv = _dev(b)
-        if dv and dv not in CW()['devices']:
-            CW()['devices'][dv] = u['city']
+        if dv:
+            u.setdefault('city_devs', [])
+            if dv not in u['city_devs']:
+                u['city_devs'] = (u['city_devs'] + [dv])[-4:]
+            if dv not in CW()['devices']:
+                CW()['devices'][dv] = u['city']
         return u['city']
     dv = _dev(b)
+    if dv:
+        u['city_devs'] = [dv]
     devs = CW()['devices']
     if dv and dv in devs:
         city, how = devs[dv], 'device'
@@ -989,7 +995,117 @@ def city_view(u):
     out['war'] = war_view(u)
     out['lore_seen'] = bool(u.get('city_lore'))
     out['how'] = u.get('city_how', '')
+    out['crew_move'] = crew_move_view(u)
     return out
+
+
+# ---------------------------------------------------------------- crews move together (1.5)
+CREW_MOVE_MIN = 3                # at least this many crewmates (leader included) must agree to move
+CREW_MOVE_HOURS = 48             # a move vote stays open this long
+
+
+def _crew(u):
+    return S.DB['crews'].get(u.get('crew') or '')
+
+
+def _uneven_after(movers, to):
+    n = dict(_active_counts())
+    for x in movers:
+        if x.get('city') in n and x['city'] != to:
+            n[x['city']] = max(0, n[x['city']] - 1)
+            n[to] += 1
+    tot = max(1, n['ember'] + n['tide'])
+    return abs(n['ember'] - n['tide']) > max(2, FRIEND_GAP * tot)
+
+
+def crew_move_view(u):
+    c = _crew(u)
+    if not c:
+        return None
+    mv = c.get('city_move') or {}
+    open_ = bool(mv) and S.now() - mv.get('t', 0) < CREW_MOVE_HOURS * 3600
+    names = [S.DB['users'][x]['username'] for x in mv.get('yes', []) if x in S.DB['users']] if open_ else []
+    return {'leader': c['owner'] == u['uid'], 'used': bool(c.get('city_moved')), 'me_used': bool(u.get('crew_moved')),
+            'min': CREW_MOVE_MIN, 'open': open_, 'to': mv.get('to') if open_ else None, 'yes': names,
+            'i_said_yes': open_ and u['uid'] in mv.get('yes', []), 'allowed_now': phase() == 'dig',
+            'size': len(c['members'])}
+
+
+def h_crew_move(u, b):
+    """The crew leader opens a move vote: {city}. Crewmates opt in with /city/crew_move/yes, then the leader sends {go: true}."""
+    place(u, b)
+    c = _crew(u)
+    if not c:
+        raise S.ApiError('no_crew', 'You are not in a crew.')
+    if c['owner'] != u['uid']:
+        raise S.ApiError('not_leader', 'Only the crew leader can move the crew.')
+    if c.get('city_moved'):
+        raise S.ApiError('crew_moved', 'Your crew already moved cities once.')
+    if phase() != 'dig':
+        raise S.ApiError('not_now', 'Crews can only move from Sunday to Friday.')
+    if b.get('cancel'):
+        c.pop('city_move', None)
+        S.save()
+        return {'ok': True, 'move': crew_move_view(u)}
+    mv = c.get('city_move') or {}
+    if not b.get('go'):
+        to = str(b.get('city', '')).strip().lower()
+        if to not in CITIES:
+            raise S.ApiError('bad_city', 'Pick a city.')
+        if len(c['members']) < CREW_MOVE_MIN:
+            raise S.ApiError('crew_small', 'A crew needs at least %d members to move together.' % CREW_MOVE_MIN)
+        c['city_move'] = {'to': to, 't': S.now(), 'yes': [u['uid']]}
+        S.save()
+        return {'ok': True, 'move': crew_move_view(u)}
+    if not mv or S.now() - mv.get('t', 0) >= CREW_MOVE_HOURS * 3600:
+        raise S.ApiError('no_vote', 'Start a move vote first.')
+    to = mv['to']
+    movers = [S.DB['users'][x] for x in mv['yes'] if x in S.DB['users'] and x in c['members']]
+    movers = [x for x in movers if not x.get('crew_moved') or x['uid'] == u['uid']]
+    if u.get('crew_moved'):
+        raise S.ApiError('you_moved', 'You already moved cities once.')
+    if len(movers) < CREW_MOVE_MIN:
+        raise S.ApiError('crew_small', 'At least %d crewmates must agree first (%d have).' % (CREW_MOVE_MIN, len(movers)))
+    if all(x.get('city') == to for x in movers):
+        raise S.ApiError('same_city', 'Your crew already lives there.')
+    if _uneven_after(movers, to):
+        raise S.ApiError('too_uneven', 'That would make the cities too uneven right now. Try again next week.')
+    devs = CW()['devices']
+    moved = []
+    for x in movers:
+        if x.get('city') == to:
+            continue
+        x['city'] = to
+        x['city_t'] = S.now()
+        x['city_how'] = 'crew'
+        x['crew_moved'] = int(S.now())
+        for dv in x.get('city_devs', []):
+            devs[dv] = to
+        moved.append(x['username'])
+    c['city_moved'] = {'t': int(S.now()), 'to': to, 'who': moved}
+    c.pop('city_move', None)
+    try:
+        S.town_life.feed('The %s crew moved to %s together.' % (c['name'], CITIES[to]['name']), 'news')
+    except Exception:
+        pass
+    S.save()
+    return {'ok': True, 'moved': moved, 'city': CITIES[to]['name']}
+
+
+def h_crew_move_yes(u, b):
+    place(u, b)
+    c = _crew(u)
+    mv = (c or {}).get('city_move')
+    if not c or not mv or S.now() - mv.get('t', 0) >= CREW_MOVE_HOURS * 3600:
+        raise S.ApiError('no_vote', 'Your crew has no move vote open.')
+    if u.get('crew_moved'):
+        raise S.ApiError('you_moved', 'You already moved cities once.')
+    if b.get('no'):
+        mv['yes'] = [x for x in mv['yes'] if x != u['uid'] or x == c['owner']]
+    elif u['uid'] not in mv['yes']:
+        mv['yes'].append(u['uid'])
+    S.save()
+    return {'ok': True, 'move': crew_move_view(u)}
 
 
 # ---------------------------------------------------------------- endpoints
@@ -1148,5 +1264,6 @@ def install(g):
             S.POST_AUTH[p] = _trade_guard(S.POST_AUTH[p], p)
     S.GET_AUTH.update({'/city': h_city, '/war': h_war})
     S.POST_AUTH.update({'/city/hello': h_hello, '/city/lore': h_lore, '/city/donate': h_donate, '/city/friend': h_join_friend,
+                        '/city/crew_move': h_crew_move, '/city/crew_move/yes': h_crew_move_yes,
                         '/war/signup': h_signup, '/war/unsign': h_unsign, '/war/ring': h_ring, '/war/strike': h_strike,
                         '/war/block': h_block})

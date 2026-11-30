@@ -128,6 +128,7 @@ func _draw() -> void:
 
 	_war_card(me, other)
 	_friend_card()
+	_crew_move_card(me, other)
 	_history()
 
 
@@ -178,6 +179,61 @@ func _friend_card() -> void:
 			_load()
 		else:
 			M.error_toast(r))
+
+
+func _crew_move_card(me: String, other: String) -> void:
+	var mvv = data.get("crew_move")
+	if not (mvv is Dictionary):
+		return
+	var mv: Dictionary = mvv
+	var c := UI.add_card(body, "dark")
+	UI.add_label(c, "MOVE WITH YOUR CREW", 17, UI.MUTED)
+	if bool(mv.get("used", false)):
+		UI.add_label(c, "Your crew already moved cities once.", 15, UI.CREAM)
+		return
+	if bool(mv.get("me_used", false)):
+		UI.add_label(c, "You already moved cities once.", 15, UI.CREAM)
+		return
+	var need := int(mv.get("min", 3))
+	if not bool(mv.get("open", false)):
+		UI.add_label(c, "A crew of %d or more can move to the other city together, once. Sunday to Friday only, and only if the cities stay even." % need, 15, UI.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if bool(mv.get("leader", false)) and bool(mv.get("allowed_now", false)) and int(mv.get("size", 0)) >= need:
+			UI.add_button(c, "ASK CREW TO MOVE TO %s" % _cname(other).to_upper(), "teal", 50, 16).pressed.connect(func(): _crew_move({"city": other}))
+		return
+	var yes: Array = mv.get("yes", [])
+	UI.add_label(c, "Vote to move to %s: %d of %d needed said yes (%s)." % [_cname(str(mv.get("to", ""))), yes.size(), need, ", ".join(PackedStringArray(yes))], 15, UI.CREAM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var row := UI.add_row(c, 6)
+	if bool(mv.get("leader", false)):
+		var go := UI.add_button(row, "MOVE NOW", "amber", 48, 16)
+		go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		go.pressed.connect(func(): _crew_move({"go": true}))
+		var no := UI.add_button(row, "CANCEL", "stone", 48, 16)
+		no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		no.pressed.connect(func(): _crew_move({"cancel": true}))
+	elif bool(mv.get("i_said_yes", false)):
+		UI.add_button(row, "I CHANGED MY MIND", "stone", 48, 16).pressed.connect(func(): _crew_yes(true))
+	else:
+		UI.add_button(row, "I'M IN", "teal", 48, 16).pressed.connect(func(): _crew_yes(false))
+
+
+func _crew_move(b: Dictionary) -> void:
+	M.play("click")
+	var r: Dictionary = await M.api.post("/city/crew_move", b)
+	if r.get("ok", false):
+		if r.has("moved"):
+			M.toast("Your crew moved to %s." % str(r.get("city", "")), UI.TEAL_L)
+		_load(true)
+	else:
+		M.error_toast(r)
+
+
+func _crew_yes(no: bool) -> void:
+	M.play("click")
+	var r: Dictionary = await M.api.post("/city/crew_move/yes", {"no": no})
+	if r.get("ok", false):
+		_load(true)
+	else:
+		M.error_toast(r)
 
 
 func _history() -> void:

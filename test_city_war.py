@@ -486,7 +486,78 @@ def t_views():
     return 'the /city and /war views work; the city colour rides along with the look'
 
 
-for n, f in [('placement + device', t_placement), ('launch split', t_launch_split), ('friend code', t_friend_code),
+def t_crew_move():
+    saved = CLOCK[0]
+    CLOCK[0] = at(2026, 12, 8, 12)               # a Tuesday
+    seen = {x['uid']: x.get('last_seen', 0) for x in S.DB['users'].values()}
+    for x in S.DB['users'].values():
+        x['last_seen'] = 0
+    try:
+        crew = [reg() for _ in range(4)]
+        stay = [reg() for _ in range(2)]
+        for x in crew + stay:
+            x['city'] = 'ember'
+            x['last_seen'] = S.now()
+        lead, a, b, lazy = crew
+        cid = 'crewtest'
+        S.DB['crews'][cid] = {'id': cid, 'name': 'Diggers', 'tag': 'DIG', 'owner': lead['uid'], 'members': [x['uid'] for x in crew], 'created': S.now()}
+        for x in crew:
+            x['crew'] = cid
+        raises('not_leader', lambda: P['/city/crew_move'](a, {'city': 'tide'}))
+        P['/city/crew_move'](lead, {'city': 'tide'})
+        P['/city/crew_move/yes'](a, {})
+        raises('crew_small', lambda: P['/city/crew_move'](lead, {'go': True}))
+        P['/city/crew_move/yes'](b, {})
+        out = P['/city/crew_move'](lead, {'go': True})
+        assert sorted(out['moved']) == sorted([lead['username'], a['username'], b['username']]), out
+        assert lead['city'] == a['city'] == b['city'] == 'tide' and lazy['city'] == 'ember', 'only crewmates who agreed move'
+        dv = lead['city_devs'][0]
+        assert CWm.CW()['devices'][dv] == 'tide', 'their phone follows them'
+        raises('crew_moved', lambda: P['/city/crew_move'](lead, {'city': 'ember'}))
+        CLOCK[0] = at(2026, 12, 12, 12)          # Saturday
+        S.DB['crews'][cid].pop('city_moved')
+        raises('not_now', lambda: P['/city/crew_move'](lead, {'city': 'ember'}))
+        return 'leader opens a vote, 3+ who say yes move together (Sun-Fri, once per crew and player); phones follow'
+    finally:
+        CLOCK[0] = saved
+        for x in S.DB['users'].values():
+            if x['uid'] in seen:
+                x['last_seen'] = seen[x['uid']]
+
+
+def t_crew_move_uneven():
+    saved = CLOCK[0]
+    CLOCK[0] = at(2026, 12, 8, 12)
+    seen = {x['uid']: x.get('last_seen', 0) for x in S.DB['users'].values()}
+    for x in S.DB['users'].values():
+        x['last_seen'] = 0
+    try:
+        crew = [reg() for _ in range(3)]
+        for x in crew:
+            x['city'] = 'tide'
+            x['last_seen'] = S.now()
+        cid = 'crewtest2'
+        S.DB['crews'][cid] = {'id': cid, 'name': 'Tilt', 'tag': 'TLT', 'owner': crew[0]['uid'], 'members': [x['uid'] for x in crew], 'created': S.now()}
+        for x in crew:
+            x['crew'] = cid
+        others = [reg() for _ in range(3)]
+        for x in others:
+            x['city'] = 'ember'
+            x['last_seen'] = S.now()
+        P['/city/crew_move'](crew[0], {'city': 'ember'})
+        for x in crew[1:]:
+            P['/city/crew_move/yes'](x, {})
+        raises('too_uneven', lambda: P['/city/crew_move'](crew[0], {'go': True}))
+        assert all(x['city'] == 'tide' for x in crew)
+        return 'a move that would leave one city 6 to 0 is refused'
+    finally:
+        CLOCK[0] = saved
+        for x in S.DB['users'].values():
+            if x['uid'] in seen:
+                x['last_seen'] = seen[x['uid']]
+
+
+for n, f in [('placement + device', t_placement), ('launch split', t_launch_split), ('friend code', t_friend_code), ('crew move', t_crew_move), ('crew move uneven', t_crew_move_uneven),
              ('mining share', t_tithe), ('donate, no withdraw', t_donate_no_withdraw), ('dig + cap', t_dig),
              ('War Call', t_war_call), ('duel + combat', t_duel_and_combat), ('reserve rotates', t_reserve_rotates),
              ('crystal + idle', t_scoring_and_idle), ('leaving = KO', t_leave_counts_as_ko), ('payout', t_payout),
