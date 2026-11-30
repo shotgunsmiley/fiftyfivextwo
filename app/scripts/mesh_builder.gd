@@ -92,6 +92,11 @@ static func build(model_name: String, overrides: Dictionary = {}, hero: bool = f
 	if model.has("vc"):
 		vcols = Marshalls.base64_to_raw(model["vc"])
 	var smooth: bool = int(model.get("s", 0)) == 1
+	# "f": per-triangle flags for faceted pieces inside a smooth model (noses, ears, hair locks). Each
+	# such triangle gets its own UV so index() never welds it to a neighbour: its normal stays flat.
+	var flats := PackedByteArray()
+	if smooth and model.has("f"):
+		flats = Marshalls.base64_to_raw(model["f"])
 	var st_solid := SurfaceTool.new()
 	var st_glow := SurfaceTool.new()
 	st_solid.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -124,6 +129,8 @@ static func build(model_name: String, overrides: Dictionary = {}, hero: bool = f
 			elif ci == MD.WINDOW:
 				col.a = 0.5      # window glass: the glow shader lights it at night
 			st.set_color(col)
+			if flats.size() > 0 and not glow:
+				st.set_uv(Vector2(float(t + 1) if flats[t] == 1 else 0.0, 0.0))
 			if glow or not smooth:
 				st.set_normal(nrm)
 			st.add_vertex(p[n])

@@ -250,6 +250,8 @@ func on_sky(hor: Color, day: float, night: float, dusk: float) -> void:
 	for m in [HeroScript._kit_material(), COS._material()]:
 		m.set_shader_parameter("rim_color", rc)
 		m.set_shader_parameter("rim", 0.4 + 0.15 * night)
+		m.set_shader_parameter("spec_light", 1.0 - 0.55 * night)
+		m.set_shader_parameter("fill", 0.22 * night)
 	MB.set_glow_param("boost", 1.0 + 0.35 * night)
 	if particles != null:
 		_style_particles()

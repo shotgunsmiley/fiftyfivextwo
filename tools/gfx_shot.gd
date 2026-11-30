@@ -7,6 +7,8 @@ var quality := ""
 var season := "summer"
 var top_view := ""
 var people := false    # close-ups of the player and townsfolk instead of town views
+var look := "m"        # people mode: "m" or "f" hero
+var close_cam: Camera3D = null
 var t := 0.0
 var step := 0
 var world
@@ -28,6 +30,8 @@ func _initialize() -> void:
 		top_view = args[4]
 	if args.size() > 5 and args[5] == "people":
 		people = true
+	if args.size() > 6:
+		look = args[6]
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(720, 1280)
 	world = load("res://scripts/world.gd").new()
@@ -55,8 +59,16 @@ func _process(delta: float) -> bool:
 		world.build_hero({}, "starter")
 		world._update_sky(true)
 		if people:
-			world.build_hero({"body": 0, "hair_style": 4, "face": 3, "shirt": 2, "top": 1}, "iron")
+			if look == "f":
+				world.build_hero({"body": 1, "hair_style": 3, "face": 0, "shirt": 4, "top": 3, "legs": 1, "hair_color": 3}, "iron")
+			else:
+				world.build_hero({"body": 0, "hair_style": 4, "face": 3, "shirt": 2, "top": 1}, "iron")
+			# [name, pos, pitch, zoom, yaw, hero_rot, (close-up camera offset from the feet, look-at height, fov)]
 			plan = [
+				["p_face", Vector3(1.5, 0, 5.0), 14.0, 3.2, 180.0, 0.0, Vector3(0.0, 1.74, -1.1), 1.7, 30.0],
+				["p_face_34", Vector3(1.5, 0, 5.0), 14.0, 3.2, 180.0, 0.0, Vector3(-0.78, 1.76, -0.8), 1.7, 30.0],
+				["p_face_side", Vector3(1.5, 0, 5.0), 14.0, 3.2, 180.0, 0.0, Vector3(-1.1, 1.72, -0.02), 1.69, 30.0],
+				["p_side", Vector3(1.5, 0, 5.0), 12.0, 3.3, 180.0, 90.0],
 				["p_front", Vector3(1.5, 0, 5.0), 14.0, 3.2, 180.0, 0.0],
 				["p_three_q", Vector3(1.5, 0, 5.0), 18.0, 3.4, 225.0, 0.0],
 				["p_back", Vector3(1.5, 0, 5.0), 24.0, 3.6, 0.0, 0.0],
@@ -89,6 +101,17 @@ func _process(delta: float) -> bool:
 		world.cam_pitch = deg_to_rad(p[2])
 		world.cam_zoom = p[3]
 		world._snap_camera()
+		if p.size() > 6:
+			if close_cam == null:
+				close_cam = Camera3D.new()
+				world.add_child(close_cam)
+			close_cam.fov = p[8]
+			close_cam.near = 0.05
+			close_cam.position = p[1] + p[6]
+			close_cam.look_at(p[1] + Vector3(0, p[7], 0), Vector3.UP)
+			close_cam.current = true
+		elif close_cam != null:
+			world.camera.current = true
 		t = 1.0
 	else:
 		root.get_texture().get_image().save_png(out + "/" + p[0] + ".png")

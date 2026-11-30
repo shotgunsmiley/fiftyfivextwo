@@ -87,6 +87,10 @@ func build(appearance: Dictionary, tier: String) -> void:
 	}
 	if appearance.has("skin_col"):           # mannequins: pale carved wood
 		ov[int(slots["skin"])] = Color(str(appearance["skin_col"]))
+	# shaded skin (nostrils, inner ears, lid creases) and lips follow the chosen skin tone
+	var sk: Color = ov[int(slots["skin"])]
+	ov[MD.SKIN_D] = Color(sk.r * 0.74, sk.g * 0.62, sk.b * 0.58)
+	ov[MD.LIP] = sk.lerp(Color("#9a4048"), 0.38).darkened(0.08)
 	_ov = ov
 	body = "f" if int(appearance.get("body", 0)) == 1 else "m"
 	var top: String = TOPS[_pick(appearance, "top", TOPS.size())]
@@ -126,10 +130,13 @@ func build(appearance: Dictionary, tier: String) -> void:
 		pv.position = Vector3(0, -0.31 if body == "m" else -0.295, -0.012)
 		parts["forearm_r"].add_child(pv)
 		var tm := MB.instance("hero_" + t, ov, true)
+		tm.material_override = _kit_material()
 		pv.add_child(tm)
 		parts[t] = pv
 		if t == "pickaxe":
 			pick_mesh = tm
+	# a touch more head, the old-school way: faces and hats read from the gameplay camera
+	parts["head"].scale = Vector3.ONE * 1.05
 	# names older code uses
 	parts["arm_r"] = parts["uparm_r"]
 	parts["arm_l"] = parts["uparm_l"]

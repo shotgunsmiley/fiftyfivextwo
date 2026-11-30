@@ -66,6 +66,12 @@ PALETTE = [
     ('#6a7f8a', False),  # 56 fish back
     ('#c4ccd6', False),  # 57 polished steel (sword blades)
     ('#ffcf7a', True),   # 58 window glass (glow surface: dark by day, lit at night - see glow.gdshader)
+    ('#e6dccb', False),  # 59 eye whites (characters)
+    ('#3a2a1e', False),  # 60 irises
+    ('#9c6a4c', False),  # 61 skin in shadow: nostrils, inner ears (recoloured from the skin tone at runtime)
+    ('#a86458', False),  # 62 lips (recoloured from the skin tone at runtime)
+    ('#3a1d18', False),  # 63 mouth line
+    ('#5c3f27', False),  # 64 leather (boots, belts, pouches)
 ]
 P = {'skin': 0, 'hair': 1, 'shirt': 2, 'pants': 3, 'accent': 4, 'pick': 5, 'wood_d': 6, 'wood': 7, 'wood_l': 8,
      'stone_d': 9, 'stone': 10, 'stone_l': 11, 'boots': 12, 'belt': 13, 'gold': 14, 'iron_d': 15, 'iron': 16,
@@ -74,7 +80,8 @@ P = {'skin': 0, 'hair': 1, 'shirt': 2, 'pants': 3, 'accent': 4, 'pick': 5, 'wood
      'roof_d': 33, 'hall_roof': 34, 'plaster': 35, 'door': 36, 'parch': 37, 'cave_floor': 38, 'cave_wall': 39,
      'banner': 40, 'teal_d': 41, 'leaf': 42, 'leaf_d': 43, 'thatch': 44, 'thatch_d': 45, 'eye': 46,
      'slate': 47, 'slate_d': 48, 'amber': 49, 'garnet': 50, 'sapphire': 51, 'snow': 52, 'water': 53, 'mush': 54,
-     'fish_l': 55, 'fish': 56, 'steel': 57, 'window': 58}
+     'fish_l': 55, 'fish': 56, 'steel': 57, 'window': 58,
+     'eye_w': 59, 'iris': 60, 'skin_d': 61, 'lip': 62, 'mouth': 63, 'leather': 64}
 
 # Material id per palette index: picks the pixel-texture tile the v5 world shader lays over the colour.
 # 0 plain, 1 cloth, 2 wood, 3 stone, 4 cobble, 5 foliage, 6 dirt, 7 roof, 8 metal, 9 plaster, 10 leather, 11 hair, 12 straw, 13 ore
@@ -83,7 +90,8 @@ MAT_OF = {'skin': 0, 'hair': 11, 'shirt': 1, 'pants': 1, 'accent': 1, 'pick': 8,
           'rust': 13, 'grass': 5, 'grass_d': 5, 'dirt': 6, 'cobble': 4, 'cobble_d': 4, 'pine': 5, 'pine_d': 5, 'roof': 7,
           'roof_d': 7, 'hall_roof': 7, 'plaster': 9, 'door': 2, 'parch': 9, 'cave_floor': 6, 'cave_wall': 3, 'banner': 1,
           'teal_d': 3, 'leaf': 5, 'leaf_d': 5, 'thatch': 12, 'thatch_d': 12, 'eye': 0, 'slate': 7, 'slate_d': 7,
-          'snow': 9, 'water': 0, 'fish_l': 0, 'fish': 0, 'steel': 8}
+          'snow': 9, 'water': 0, 'fish_l': 0, 'fish': 0, 'steel': 8,
+          'eye_w': 14, 'iris': 14, 'skin_d': 0, 'lip': 0, 'mouth': 14, 'leather': 10}
 
 # --------------------------------------------------------------------------- mesh builder
 def shade_noise(p):
@@ -102,6 +110,7 @@ class Mesh:
         self.vcols = {}  # triangle index -> [(r,g,b)] * 3, overrides the palette (terrain blending)
         self.smooth = smooth
         self.wobble = wobble
+        self.hard = set()  # triangles drawn with hard (faceted) normals inside a smooth mesh
 
     def tri(self, a, b, c, col, vc=None):
         if vc is not None:
@@ -285,6 +294,8 @@ class Mesh:
                 out.append((dx + x * c + z * sn, dy + y, dz - x * sn + z * c))
             if t in other.vcols:
                 self.vcols[len(self.tris)] = other.vcols[t]
+            if self.smooth and (not other.smooth or t in getattr(other, "hard", ())):
+                self.hard.add(len(self.tris))
             self.tris.append((out[0], out[1], out[2], col))
 
     def data(self):
@@ -302,6 +313,8 @@ class Mesh:
                'k': base64.b64encode(bytes(k)).decode()}
         if self.smooth:
             out['s'] = 1
+            if self.hard:
+                out['f'] = base64.b64encode(bytes(1 if t in self.hard else 0 for t in range(len(self.tris)))).decode()
         if vc:
             out['vc'] = base64.b64encode(bytes(vc)).decode()
         return out
@@ -1108,6 +1121,8 @@ def export(path):
              'const MATS = %s' % gd_value([MAT_OF.get(next(k for k, v in P.items() if v == i), 0) for i in range(len(PALETTE))]),
              'const FACES = %d' % FACES,
              'const WINDOW = %d' % P['window'],
+             'const SKIN_D = %d' % P['skin_d'],
+             'const LIP = %d' % P['lip'],
              'const WANDER = %s' % gd_value(WANDER),
              'const CABIN = %s' % gd_value(CABIN),
              'const CABIN_LIGHTS = %s' % gd_value(CABIN_LIGHTS),
