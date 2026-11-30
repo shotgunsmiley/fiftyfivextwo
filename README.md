@@ -61,6 +61,7 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 | `sim_economy.py`, `sim_week.py` | Economy simulations with bot players on a fake clock. |
 | `boss_bots.py` | Helper that brings bot players to fight a town monster on a local server. |
 | `relaxed.env` | Looser rate limits for running the tests. Never use it on Render. |
+| `player_bots.py`, `bot_paths.json` | Server-run player bots (5 per city per world) and their walk paths. Rebuild the paths with `tools/bot_paths.gd`. |
 
 ---
 
@@ -75,6 +76,15 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 |---|---|
 | `DATABASE_URL` | A Postgres address (free Neon database). **Without it, the free plan wipes all accounts on every restart.** `/health` then shows `"storage": "postgres"`. |
 | `FIFTYFIVEXTWO_ADMIN_TOKEN` | A long random secret. Needed for every `/admin/...` page. Keep it private. |
+
+**Player bots** (`player_bots.py`): 5 bots per city in each open world log on and off on their own routine and play through the same handlers as phones (mining with a signed node, dig, Foreman, trade post, quests, luck games, staked duels, City War). They only run while the server is awake.
+
+| Setting | Why |
+|---|---|
+| `FIFTYFIVEXTWO_BOTS` | `0` logs every bot out and keeps them off. Default on. Turn it off before going public. |
+| `GROQ_API_KEY` | Free key from console.groq.com. Bots then answer players with `openai/gpt-oss-20b`; without it they use a line pool. Player chat near a bot is sent to Groq to write the reply. |
+| `FIFTYFIVEXTWO_BOT_LLM_DAY` | Most model replies a day (default 800; Groq's free plan allows 1,000). |
+| `FIFTYFIVEXTWO_BOTS_WITH_PLAYER` | Bots kept online in a world while a real player is in it (default 4). |
 
 Other `FIFTYFIVEXTWO_...` settings (rate limits, caps, backups) have safe defaults. `FIFTYFIVEXTWO_REQUIRE_AGE_TERMS=0` turns off the sign-up age and Terms check, for local testing only.
 
@@ -100,6 +110,7 @@ python3 test_v1_signup.py
 | `test_games.py` | Luck games, payout rates, bad inputs (takes about 5 minutes) |
 | `test_balance.py`, `test_bosses.py`, `test_extras.py`, `test_mint_policy.py`, `test_nodes.py` | Economy balance, monsters, extras, minting rules, phone nodes |
 | `test_app_contract.py` | Every field the app reads is in the server's answers |
+| `test_bots.py` | Player bots on a fake clock: accounts, routine, mining pay, no anti-cheat flags, chat replies, a staked duel, a Saturday war, the off switch (about 8 minutes) |
 
 Last full run (2026-11-28, 1.1.0): every suite passes. `test_games.py` checks payout rates on random seeds, so the high-risk Cart Drop sample can now and then land just outside its range; run it again if only that line fails.
 
