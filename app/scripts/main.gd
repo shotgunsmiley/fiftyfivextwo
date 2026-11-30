@@ -151,6 +151,7 @@ var boss_heard := {}          # "<k>:<what>" -> true, so each warning plays once
 var boss_rewards_seen := {}
 var boss_banner_t := 0.0
 var ps                        # popup_style.gd: how windows open (the player's pick)
+var toast_tween: Tween = null
 
 
 func _ready() -> void:
@@ -426,8 +427,8 @@ func _build_hud() -> void:
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	toast_label.offset_left = 30
-	toast_label.offset_right = -30
+	toast_label.offset_left = 130         # clear of the X in either corner, in every style
+	toast_label.offset_right = -130
 	toast_label.offset_top = 14
 	toast_label.visible = false
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -598,6 +599,8 @@ func update_hud() -> void:
 		hud["ore_" + k].text = UI.n(ore.get(k, 0))
 	var shown := str(profile.get("shown_title", ""))
 	hud["level"].text = "Lv %s %s" % [UI.n(profile.get("level", 1)), shown if shown != "" else str(profile.get("title", ""))]
+	if ps != null and ps.inbox_on():
+		hud["level"].text = "Lv %s" % UI.n(profile.get("level", 1))     # room for the INBOX button
 	var xs := float(profile.get("xp_level_start", 0))
 	var xn := float(profile.get("xp_next", 25))
 	hud["xp"].value = clampf((float(profile.get("xp", 0)) - xs) / maxf(1.0, xn - xs), 0.0, 1.0)
@@ -961,8 +964,12 @@ func toast(text: String, color: Color = UI.WHITE) -> void:
 	toast_label.add_theme_color_override("font_color", color)
 	toast_label.visible = true
 	toast_label.modulate.a = 1.0
+	# one fade at a time: an older toast's fade must not hide this one early
+	if toast_tween != null and toast_tween.is_valid():
+		toast_tween.kill()
 	var tw := create_tween()
-	tw.tween_interval(2.4)
+	toast_tween = tw
+	tw.tween_interval(1.4 if ps != null and ps.toasts_waiting() else 2.4)
 	tw.tween_property(toast_label, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(func():
 		toast_label.visible = false
@@ -999,6 +1006,8 @@ func _place_world_overlay() -> void:
 	msg_log.visible = not full
 	minimap.visible = not full and world.area != "cabin"
 	var y := SHORT_TOP if low else 1.0
+	if low and ps != null:
+		y = ps.short_top(current)          # the log sits just above the window, whatever the style
 	msg_log.anchor_left = 0.0
 	msg_log.anchor_right = 0.78
 	msg_log.anchor_top = y

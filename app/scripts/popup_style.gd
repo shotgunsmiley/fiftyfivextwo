@@ -74,6 +74,8 @@ func apply() -> void:
 		M.set_war_banner(M.war_banner_label.text)
 	if k != "centre":
 		toasts.clear()
+	if M.hud.has("level"):
+		M.update_hud()
 
 
 # ---------------------------------------------------------------- panels
@@ -92,6 +94,22 @@ func short_override(pname: String) -> int:
 			var sh = M.settings.get("sheet", {})
 			return 0 if typeof(sh) == TYPE_DICTIONARY and str(sh.get(pname, "short")) == "tall" else 1
 	return -1
+
+
+# Where the top of a short window sits (the game log goes just above it).
+func short_top(pname: String) -> float:
+	if pname in M.AREA_PANELS:
+		return M.SHORT_TOP
+	match key():
+		"side":
+			return 0.40
+		"sheet":
+			return 0.45
+		"talk":
+			return 0.46 if pname == "npc" else M.SHORT_TOP
+		"radial":
+			return 0.52
+	return M.SHORT_TOP
 
 
 func owns_geometry() -> bool:
@@ -130,13 +148,13 @@ func frame(h: PanelContainer, pname: String) -> void:
 	var short: bool = M.is_short(pname)
 	match k:
 		"side":
-			_anchors(h, 0, 0.40, 1, 1, 10, 0, -(RAIL_W + 14), -8)
+			_anchors(h, 0, short_top(pname), 1, 1, 10, 0, -(RAIL_W + 14), -8)
 			h.add_theme_stylebox_override("panel", _box(Color(0.11, 0.12, 0.14, 0.95), UI.AMBER, 4, 16))
 		"full":
 			_anchors(h, 0, 0, 1, 1, 0, 0, 0, 0)
 			h.add_theme_stylebox_override("panel", _box(Color(0.10, 0.11, 0.13, 1.0), UI.AMBER, 2, 0))
 		"sheet":
-			_anchors(h, 0, 0.45 if short else 0.04, 1, 1, 0, 0, 0, 0)
+			_anchors(h, 0, short_top(pname) if short else 0.04, 1, 1, 0, 0, 0, 0)
 			var sb := _box(Color(0.11, 0.12, 0.14, 0.97), UI.AMBER, 4, 0)
 			sb.corner_radius_top_left = 32
 			sb.corner_radius_top_right = 32
@@ -144,7 +162,7 @@ func frame(h: PanelContainer, pname: String) -> void:
 			h.add_theme_stylebox_override("panel", sb)
 		"talk":
 			if pname == "npc":
-				_anchors(h, 0, 0.46, 1, 1, 14, 0, -14, -10)
+				_anchors(h, 0, short_top(pname), 1, 1, 14, 0, -14, -10)
 				var tb := _box(Color(0.12, 0.10, 0.08, 0.97), UI.CREAM, 6, 24)
 				tb.shadow_color = Color(0, 0, 0, 0.5)
 				tb.shadow_size = 10
@@ -171,7 +189,7 @@ func frame(h: PanelContainer, pname: String) -> void:
 			db.border_width_left = 5
 			h.add_theme_stylebox_override("panel", db)
 		"radial":
-			_anchors(h, 0, 0.52, 1, 1, 18, 0, -18, -10)
+			_anchors(h, 0, short_top(pname), 1, 1, 18, 0, -18, -10)
 			h.add_theme_stylebox_override("panel", _box(Color(0.11, 0.12, 0.14, 0.96), UI.AMBER, 4, 24))
 		"ledger":
 			_anchors(h, 0, 0, 1, 1, 6, 4, -6, -4)
@@ -264,20 +282,33 @@ func on_swipe(pname: String, dx: float, dy: float) -> bool:
 func place_overlay(center: Control) -> void:
 	match key():
 		"talk", "radial", "side", "sheet":
-			center.anchor_top = 0.42          # down where the thumb is
+			# down where the thumb is, but never lower than fits: a tall box climbs back up
+			var box: Control = center.get_child(0)
+			var fit := func():
+				if not is_instance_valid(center) or not is_instance_valid(box):
+					return
+				var h: float = maxf(1.0, M.ui_root.size.y)
+				center.anchor_top = clampf(1.0 - (box.size.y + 60.0) / h, 0.0, 0.42)
+			box.resized.connect(fit)
+			fit.call()
 		"drawer":
 			center.anchor_left = 0.14
-		"full", "ledger":
-			pass
 
 
 # ---------------------------------------------------------------- toasts
 func hold_toast(text: String, color: Color) -> bool:
 	if key() != "centre" or M.toast_label == null or not M.toast_label.visible:
 		return false
+	# the same message twice in a row is only shown once
+	if M.toast_label.text == text or (not toasts.is_empty() and toasts[-1][0] == text):
+		return true
 	if toasts.size() < 6:
 		toasts.append([text, color])
 	return true
+
+
+func toasts_waiting() -> bool:
+	return key() == "centre" and not toasts.is_empty()
 
 
 func next_toast() -> void:
