@@ -172,6 +172,33 @@ def prism(m, path, radii, col, sides=4, ph=0.0, cap_end=True, squash=(1.0, 1.0),
     return rings
 
 
+def orient(mesh, centre=None):
+    """Wind every triangle so its normal (b - a) x (c - a) points away from the part's core, so the parts
+    can be drawn one-sided. The core is a segment along the part's longest axis (shrunk so end caps
+    face outward), or a fixed point for heads and hair."""
+    if not mesh.tris:
+        return
+    pts = [p for t in mesh.tris for p in t[:3]]
+    lo = [min(p[i] for p in pts) for i in range(3)]
+    hi = [max(p[i] for p in pts) for i in range(3)]
+    mid = [(lo[i] + hi[i]) * 0.5 for i in range(3)]
+    ax = max(range(3), key=lambda i: hi[i] - lo[i])
+    half = (hi[ax] - lo[ax]) * 0.3
+    out = []
+    for (a, b, c, col) in mesh.tris:
+        g = [(a[i] + b[i] + c[i]) / 3.0 for i in range(3)]
+        if centre is not None:
+            core = centre
+        else:
+            core = list(mid)
+            core[ax] = max(mid[ax] - half, min(mid[ax] + half, g[ax]))
+        n = v_cross(v_sub(b, a), v_sub(c, a))
+        if v_dot(n, v_sub(tuple(g), tuple(core))) < 0:
+            b, c = c, b
+        out.append((a, b, c, col))
+    mesh.tris = out
+
+
 def smooth01(e0, e1, x):
     t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
     return t * t * (3 - 2 * t)
@@ -189,15 +216,15 @@ HEAD_UPPER = [
 ]
 HEAD_LOWER = {
     # square jaw and chin, cheekbones that stand out under the eyes
-    'm': [(-0.04, -0.036, [(0.024, -0.031), (0.041, -0.016), (0.048, 0.012), (0.043, 0.039), (0.025, 0.054)], 0.059),   # neck
-          (0.034, -0.092, [(0.03, -0.09), (0.052, -0.064), (0.058, -0.022), (0.054, 0.024), (0.037, 0.05)], 0.056),    # under the jaw
+    'm': [(-0.045, -0.03, [(0.021, -0.026), (0.036, -0.012), (0.042, 0.014), (0.038, 0.04), (0.022, 0.054)], 0.058),   # neck
+          (0.04, -0.088, [(0.03, -0.086), (0.05, -0.062), (0.056, -0.02), (0.052, 0.026), (0.035, 0.05)], 0.056),      # under the jaw
           (0.062, -0.109, [(0.031, -0.106), (0.071, -0.068), (0.089, -0.012), (0.082, 0.044), (0.051, 0.074)], 0.08),  # chin and jaw corners
           (0.1, -0.114, [(0.034, -0.109), (0.077, -0.074), (0.094, -0.016), (0.093, 0.05), (0.061, 0.095)], 0.105),    # mouth
           (0.134, -0.112, [(0.04, -0.107), (0.089, -0.08), (0.1, -0.02), (0.099, 0.055), (0.069, 0.103)], 0.115)],     # cheekbones
     # narrower, softer jaw and a small rounded chin; the same cranium so every hat and hairstyle fits
-    'f': [(-0.04, -0.032, [(0.021, -0.028), (0.036, -0.014), (0.042, 0.011), (0.038, 0.035), (0.022, 0.049)], 0.053),
-          (0.04, -0.084, [(0.022, -0.082), (0.044, -0.06), (0.051, -0.02), (0.049, 0.024), (0.034, 0.048)], 0.054),
-          (0.07, -0.101, [(0.025, -0.098), (0.06, -0.068), (0.077, -0.014), (0.076, 0.044), (0.049, 0.074)], 0.08),
+    'f': [(-0.045, -0.026, [(0.018, -0.023), (0.031, -0.011), (0.036, 0.012), (0.033, 0.035), (0.019, 0.049)], 0.052),
+          (0.048, -0.08, [(0.022, -0.078), (0.043, -0.057), (0.05, -0.019), (0.048, 0.025), (0.033, 0.048)], 0.054),
+          (0.074, -0.099, [(0.025, -0.098), (0.06, -0.068), (0.077, -0.014), (0.076, 0.044), (0.049, 0.074)], 0.08),
           (0.102, -0.108, [(0.032, -0.104), (0.072, -0.074), (0.09, -0.017), (0.091, 0.05), (0.061, 0.095)], 0.105),
           (0.134, -0.109, [(0.038, -0.105), (0.086, -0.079), (0.099, -0.02), (0.099, 0.055), (0.069, 0.103)], 0.115)],
 }
@@ -214,7 +241,7 @@ def head_rings(b):
 
 
 def build_head_shell(Mesh, b):
-    h = Mesh(smooth=True, wobble=False)
+    h = Mesh(smooth=False, wobble=False)
     R = head_rings(b)
     loft(h, [(r, 'skin') for r in R], cap_bot=False, cap_top=False)
     top = R[-1]
@@ -225,90 +252,71 @@ def build_head_shell(Mesh, b):
 
 
 def face_features(Mesh, S, b):
-    """Nose, eyes, lids, brows, mouth, lips and ears: faceted pieces on the head surface S."""
+    """Classic-era face: a wedge nose, simple dark eyes with a catch-light under a strong brow, a short
+    mouth line, chunky ears. Bold shapes that read from the game camera, no painted realism."""
     f = Mesh(smooth=False, wobble=False)
     fem = b == 'f'
-    # ---- nose: a wedge with a bridge, a rounded tip, wings and nostrils
-    nl = 0.022 if fem else 0.032
+    # ---- nose: a wedge with a bridge, a blunt tip and nostrils
+    nl = 0.022 if fem else 0.03
     nw = 0.016 if fem else 0.02
     R = S.at(0.0, 0.17, -0.002)
-    Bm = S.at(0.0, 0.142, 0.011 if fem else 0.015)
+    Bm = S.at(0.0, 0.142, 0.011 if fem else 0.014)
     T = S.at(0.0, 0.117 if fem else 0.114, nl)
-    C = S.at(0.0, 0.1, 0.006)
+    C = S.at(0.0, 0.101, 0.006)
     for sx in (-1, 1):
-        Sd = S.at(sx * 0.014, 0.153, -0.001)
-        Ts = S.at(sx * nw * 0.45, 0.112, nl - 0.006)
-        W = S.at(sx * nw, 0.106, 0.006)
-        Wb = S.at(sx * nw * 0.9, 0.122, 0.004)
+        Sd = S.at(sx * 0.015, 0.152, -0.001)
+        Ts = S.at(sx * nw * 0.45, 0.112, nl - 0.007)
+        W = S.at(sx * nw, 0.105, 0.005)
         f.tri(R, Bm, Sd, 'skin')
         f.tri(Sd, Bm, Ts, 'skin')
         f.tri(Bm, T, Ts, 'skin')
-        f.tri(Sd, Ts, Wb, 'skin')
-        f.tri(Wb, Ts, W, 'skin')
+        f.tri(Sd, Ts, W, 'skin')
         f.tri(T, C, Ts, 'skin')
         f.tri(Ts, C, W, 'skin_d')             # nostril
-    # ---- eyes: almond whites, an iris, a dark upper lid and lash line, a soft lower lid
-    ey = 0.157
-    es = 1.12 if fem else 1.0
+    # ---- eyes: one dark shape each, set under the brow, with a small catch-light so they look alive
+    ey = 0.156
+    es = 1.35 if fem else 1.25
     for sx in (-1, 1):
         cx = sx * 0.04
-        o = [(-0.0155, 0.0), (-0.0075, 0.0058), (0.0075, 0.006), (0.0168, 0.0014), (0.0085, -0.0042), (-0.0075, -0.004)]
-        P = [S.at(cx + sx * dx * es, ey + dy * es, 0.0012) for dx, dy in o]
-        facet(f, [S.at(cx, ey, 0.0012)] + P + [P[0]], 'eye_w')
-        ir = [(0.0, 0.0062), (0.0066, 0.0028), (0.0066, -0.0032), (0.0, -0.0046), (-0.0066, -0.0032), (-0.0066, 0.0028)]
-        facet(f, [S.at(cx - sx * 0.001 + sx * dx * es, ey + dy * es, 0.0022) for dx, dy in ir], 'iris')
-        # upper lid + lashes: thicker toward the outer corner, a little flick on the women
-        up = [P[0], P[1], P[2], P[3]]
-        thick = [0.0012, 0.0024, 0.003, 0.0036 if not fem else 0.005]
-        top = [(p[0] + (sx * 0.002 if i == 3 and fem else 0.0), p[1] + thick[i], p[2] - 0.0012) for i, p in enumerate(up)]
-        strip(f, [(p[0], p[1], p[2] - 0.0012) for p in up], top, 'eye')
-        # lid crease: a thin shaded fold above the eye
-        crease = [S.at(cx + sx * dx * es, ey + 0.0115 * es + dy, 0.0006) for dx, dy in ((-0.014, -0.001), (-0.004, 0.0015), (0.008, 0.0015), (0.017, -0.002))]
-        strip(f, crease, [(p[0], p[1] + 0.003, p[2] - 0.0004) for p in crease], 'skin_d')
-        # lower lid line
-        lo = [P[0], P[5], P[4], P[3]]
-        strip(f, [(p[0], p[1] - 0.0016, p[2] - 0.0008) for p in lo], [(p[0], p[1], p[2] - 0.0008) for p in lo], 'skin_d')
-    # ---- eyebrows (hair colour): stern and heavy on the men, finer and arched on the women
+        o = [(-0.0135, -0.0005), (-0.006, 0.0055), (0.008, 0.0058), (0.0155, 0.0012), (0.006, -0.0045), (-0.007, -0.004)]
+        P = [S.at(cx + sx * dx * es, ey + dy * es, 0.0015) for dx, dy in o]
+        facet(f, [S.at(cx, ey, 0.0015)] + P + [P[0]], 'eye')
+        g = [(-0.0035, 0.0035), (0.0005, 0.0038), (-0.0015, 0.0008)]
+        facet(f, [S.at(cx + sx * dx * es, ey + dy * es, 0.0028) for dx, dy in g], 'eye_w')
+        if fem:   # a lash flick at the outer corner
+            f.tri(P[2], P[3], (P[3][0] + sx * 0.005, P[3][1] + 0.004, P[3][2] - 0.001), 'eye')
+    # ---- brows (hair colour): chunky blocks with a front and an underside, so they cast a little shade
     for sx in (-1, 1):
         if fem:
-            path = [(0.013, 0.177), (0.03, 0.184), (0.05, 0.1855), (0.068, 0.179)]
-            th = [0.0045, 0.005, 0.004, 0.0018]
+            path = [(0.014, 0.176), (0.032, 0.1835), (0.052, 0.1845), (0.068, 0.178)]
+            th = [0.0055, 0.006, 0.005, 0.0025]
         else:
-            path = [(0.012, 0.176), (0.03, 0.181), (0.05, 0.1835), (0.071, 0.178)]
-            th = [0.0085, 0.0085, 0.0065, 0.003]
-        lo = [S.at(sx * x, y - th[i] * 0.5, 0.0035) for i, (x, y) in enumerate(path)]
-        hi = [S.at(sx * x, y + th[i] * 0.5, 0.0035) for i, (x, y) in enumerate(path)]
+            path = [(0.012, 0.175), (0.03, 0.1795), (0.052, 0.183), (0.072, 0.1785)]
+            th = [0.011, 0.0105, 0.008, 0.004]
+        lo = [S.at(sx * x, y - th[i] * 0.5, 0.0045) for i, (x, y) in enumerate(path)]
+        hi = [S.at(sx * x, y + th[i] * 0.5, 0.004) for i, (x, y) in enumerate(path)]
+        under = [S.at(sx * x, y - th[i] * 0.5 - 0.002, 0.0005) for i, (x, y) in enumerate(path)]
         strip(f, lo, hi, 'hair')
-    # ---- mouth: a dark parting line, a defined upper lip and a fuller lower lip
+        strip(f, under, lo, 'hair')
+    # ---- mouth: a short line with the corners turned up a touch; a small lower lip on the women
     my = 0.083 if not fem else 0.086
-    mw = 0.024 if not fem else 0.021
-    line = [(-mw, my - 0.002), (-mw * 0.45, my + 0.0005), (0.0, my), (mw * 0.45, my + 0.0005), (mw, my - 0.002)]
-    strip(f, [S.at(x, y - 0.0016, 0.003) for x, y in line], [S.at(x, y + 0.0016, 0.003) for x, y in line], 'mouth')
-    # upper lip: cupid's bow
-    ub = [(-mw, my - 0.0015), (-mw * 0.4, my + 0.0016), (0.0, my + 0.0016), (mw * 0.4, my + 0.0016), (mw, my - 0.0015)]
-    ut = [(-mw * 0.9, my), (-mw * 0.38, my + (0.0075 if fem else 0.0055)), (0.0, my + (0.0058 if fem else 0.0045)),
-          (mw * 0.38, my + (0.0075 if fem else 0.0055)), (mw * 0.9, my)]
-    strip(f, [S.at(x, y, 0.0045 if abs(x) < mw * 0.5 else 0.003) for x, y in ub], [S.at(x, y, 0.0015) for x, y in ut], 'lip' if fem else 'skin_d')
-    # lower lip
-    lb = [(-mw * 0.85, my - 0.0018), (-mw * 0.35, my - 0.0016), (mw * 0.35, my - 0.0016), (mw * 0.85, my - 0.0018)]
-    lt = [(-mw * 0.7, my - 0.006), (-mw * 0.3, my - (0.0105 if fem else 0.0085)), (mw * 0.3, my - (0.0105 if fem else 0.0085)), (mw * 0.7, my - 0.006)]
-    strip(f, [S.at(x, y, 0.0062 if fem else 0.0055) for x, y in lb], [S.at(x, y, 0.002) for x, y in lt], 'lip' if fem else 'skin')
-    # a shadow fold under the lower lip, and a chin cleft on the men
-    sh = [(-mw * 0.55, my - 0.012), (0.0, my - 0.0135), (mw * 0.55, my - 0.012)]
-    strip(f, [S.at(x, y, 0.001) for x, y in sh], [S.at(x, y + 0.0035, 0.0018) for x, y in sh], 'skin_d')
-    if not fem:
-        cy = 0.052
-        f.tri(S.at(0.0, cy + 0.012, 0.001), S.at(-0.004, cy, 0.001), S.at(0.004, cy, 0.001), 'skin_d')
-    # ---- ears: an outer rim, a shaded bowl, and a back so the ear stands off the head
+    mw = 0.019 if not fem else 0.017
+    line = [(-mw, my + 0.0012), (-mw * 0.45, my - 0.0004), (0.0, my - 0.0006), (mw * 0.45, my - 0.0004), (mw, my + 0.0012)]
+    strip(f, [S.at(x, y - 0.0019, 0.003) for x, y in line], [S.at(x, y + 0.0019, 0.003) for x, y in line], 'mouth')
+    if fem:
+        lb = [(-mw * 0.8, my - 0.002), (-mw * 0.3, my - 0.0022), (mw * 0.3, my - 0.0022), (mw * 0.8, my - 0.002)]
+        lt = [(-mw * 0.6, my - 0.006), (-mw * 0.25, my - 0.0085), (mw * 0.25, my - 0.0085), (mw * 0.6, my - 0.006)]
+        strip(f, [S.at(x, y, 0.005) for x, y in lb], [S.at(x, y, 0.002) for x, y in lt], 'lip')
+    # ---- ears: a chunky rim and a shaded bowl, set off the head
     for sx in (-1, 1):
         def ep(x, y, z):
             return (sx * x, y, z)
-        rim = [ep(0.0995, 0.165, 0.004), ep(0.108, 0.173, 0.021), ep(0.117, 0.16, 0.04), ep(0.116, 0.133, 0.041),
-               ep(0.107, 0.112, 0.025), ep(0.099, 0.117, 0.006)]
+        rim = [ep(0.0995, 0.166, 0.004), ep(0.109, 0.174, 0.022), ep(0.118, 0.16, 0.041), ep(0.117, 0.132, 0.042),
+               ep(0.107, 0.11, 0.025), ep(0.099, 0.116, 0.006)]
         mid = ep(0.106, 0.141, 0.022)
         for i in range(len(rim)):
             f.tri(mid, rim[i], rim[(i + 1) % len(rim)], 'skin')
-        facet(f, [ep(0.1085, 0.155, 0.02), ep(0.1125, 0.142, 0.033), ep(0.109, 0.127, 0.026), ep(0.1055, 0.134, 0.014)], 'skin_d')
+        facet(f, [ep(0.1095, 0.155, 0.02), ep(0.1135, 0.142, 0.033), ep(0.11, 0.127, 0.026), ep(0.1065, 0.134, 0.014)], 'skin_d')
         hb = [ep(0.094, 0.164, 0.032), ep(0.093, 0.13, 0.036)]
         f.tri(rim[1], rim[2], hb[0], 'skin')
         f.tri(rim[2], rim[3], hb[1], 'skin')
@@ -366,7 +374,7 @@ def phi(u):
     return a - 360.0 if a > 180.0 else a
 
 
-def hair_shell(Mesh, SC, bottom, thick, ridge=0.006, lock=0.02, cols=24, rows=(0.0, 0.18, 0.4, 0.62, 0.82, 1.0),
+def hair_shell(Mesh, SC, bottom, thick, ridge=0.006, lock=0.02, cols=16, rows=(0.0, 0.18, 0.4, 0.62, 0.82, 1.0),
                hold=0.13, flare=0.12, sweep=0.0, part=False, col='hair', top=0.283):
     """A faceted hair shell. bottom(phi) -> y of the hairline in that column; below `hold` the hair
     falls straight with a little flare instead of following the face in. Odd columns stand proud
@@ -393,7 +401,7 @@ def hair_shell(Mesh, SC, bottom, thick, ridge=0.006, lock=0.02, cols=24, rows=(0
                 p = (p[0], y, p[2] + drop * 0.05)
             colpts.append(p)
         if tip >= hold:                     # fold the edge back to the scalp so it never floats
-            colpts = [SC.out(SC.at(u, tip + 0.006), 0.0015)] + colpts
+            colpts = [SC.out(SC.at(u, tip + 0.008), 0.005)] + colpts
         else:
             f = colpts[0]
             colpts = [(f[0] * 0.94, f[1] + 0.006, f[2] * 0.94 + 0.003)] + colpts
@@ -421,10 +429,10 @@ def build_hair(Mesh, M):
     SC = Scalp('m')
     H = {}
     # 0 swept fringe: a heavy fringe swept to one side, cut sideburns, a choppy nape
-    H[0] = hair_shell(Mesh, SC, hairline(0.198, 0.19, 0.15, 0.075), 0.014, ridge=0.007, lock=0.026, sweep=-0.55, hold=0.07)
+    H[0] = hair_shell(Mesh, SC, hairline(0.198, 0.19, 0.15, 0.075), 0.017, ridge=0.009, lock=0.03, sweep=-0.55, hold=0.07)
     H[1] = Mesh()                                                                      # bald
     # 2 short crop: tight to the skull, a straight hairline
-    H[2] = hair_shell(Mesh, SC, hairline(0.226, 0.214, 0.165, 0.09), 0.008, ridge=0.004, lock=0.008, hold=0.07)
+    H[2] = hair_shell(Mesh, SC, hairline(0.226, 0.214, 0.165, 0.09), 0.012, ridge=0.005, lock=0.012, hold=0.07)
     # 3 long hair: centre parting, frames the face and falls past the shoulders
     def hl_long(a):
         x = abs(a)
@@ -433,10 +441,10 @@ def build_hair(Mesh, M):
         if x < 80:
             return 0.187 + (-0.13 - 0.187) * smooth01(50, 80, x)
         return -0.13 - 0.07 * smooth01(80, 160, x)
-    H[3] = hair_shell(Mesh, SC, hl_long, 0.016, ridge=0.008, lock=0.035, part=True, hold=0.125, flare=0.16,
+    H[3] = hair_shell(Mesh, SC, hl_long, 0.018, ridge=0.009, lock=0.04, part=True, hold=0.125, flare=0.16,
                       rows=(0.0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0))
     # 4 ponytail: swept back and tied at the crown, a long faceted tail
-    m = hair_shell(Mesh, SC, hairline(0.224, 0.205, 0.16, 0.1), 0.011, ridge=0.005, lock=0.01, hold=0.07)
+    m = hair_shell(Mesh, SC, hairline(0.224, 0.205, 0.16, 0.1), 0.013, ridge=0.006, lock=0.014, hold=0.07)
     prism(m, [(0.0, 0.232, 0.1), (0.0, 0.212, 0.128)], [0.03, 0.03], 'accent', sides=6, cap_end=False)
     tail = [(0.0, 0.215, 0.118), (0.0, 0.17, 0.158), (0.0, 0.08, 0.172), (0.0, -0.03, 0.165), (0.0, -0.13, 0.15), (0.0, -0.21, 0.14)]
     prism(m, tail, [0.032, 0.042, 0.04, 0.032, 0.02, 0.003], 'hair', sides=6, ph=0.3, cap_end=False)
@@ -444,12 +452,12 @@ def build_hair(Mesh, M):
         prism(m, [(0.0, 0.0 - k * 0.05, 0.168), (dx, -0.12 - k * 0.04, 0.16 + dz), (dx * 1.4, -0.19 - k * 0.03, 0.15 + dz)], [0.016, 0.011, 0.002], 'hair', sides=4, cap_end=False)
     H[4] = m
     # 5 bun on top of the head
-    m = hair_shell(Mesh, SC, hairline(0.224, 0.205, 0.16, 0.1), 0.011, ridge=0.005, lock=0.01, hold=0.07)
+    m = hair_shell(Mesh, SC, hairline(0.224, 0.205, 0.16, 0.1), 0.013, ridge=0.006, lock=0.014, hold=0.07)
     m.ellipsoid(0, 0.3, 0.055, 0.058, 0.046, 0.056, 'hair', seg=8, rings=5, noise=0.12, seed=5)
     prism(m, [(0.0, 0.268, 0.046), (0.0, 0.282, 0.05)], [0.045, 0.047], 'accent', sides=8, cap_end=False)
     H[5] = m
     # 6 mohawk: a crest of tall spiked clumps, the sides shaved to stubble
-    m = hair_shell(Mesh, SC, hairline(0.235, 0.215, 0.17, 0.11), 0.0025, ridge=0.0, lock=0.0, hold=0.07)
+    m = hair_shell(Mesh, SC, hairline(0.235, 0.215, 0.17, 0.11), 0.007, ridge=0.0, lock=0.0, hold=0.07)
     mid = [SC.at(0.0, 0.222), SC.at(0.0, 0.256), SC.at(0.0, 0.278), HEAD_TOP, SC.at(6.0, 0.278), SC.at(6.0, 0.256),
            SC.at(6.0, 0.222), SC.at(6.0, 0.181), SC.at(6.0, 0.158), SC.at(6.0, 0.134)]
     for k in range(len(mid) - 1):
@@ -457,12 +465,13 @@ def build_hair(Mesh, M):
         n = v_norm(v_sub(v_lerp(a, c, 0.5), HEAD_C))
         h = 0.085 - 0.006 * abs(k - 3)
         tip = v_add(v_lerp(a, c, 0.75), v_add(v_mul(n, h), (0.0, 0.0, 0.03)))
+        a, c = SC.out(a, 0.006), SC.out(c, 0.006)      # crest sits on the stubble cap, not in the scalp
         for sx in (-1, 1):
-            m.tri((sx * 0.016, a[1], a[2]), (sx * 0.016, c[1], c[2]), tip, 'hair')
-        m.tri((-0.016, a[1], a[2]), (0.016, a[1], a[2]), tip, 'hair')
+            m.tri((sx * 0.018, a[1], a[2]), (sx * 0.018, c[1], c[2]), tip, 'hair')
+        m.tri((-0.018, a[1], a[2]), (0.018, a[1], a[2]), tip, 'hair')
     H[6] = m
     # 7 long braid down the back
-    m = hair_shell(Mesh, SC, hairline(0.222, 0.205, 0.16, 0.085), 0.012, ridge=0.006, lock=0.012, hold=0.07)
+    m = hair_shell(Mesh, SC, hairline(0.222, 0.205, 0.16, 0.085), 0.014, ridge=0.007, lock=0.016, hold=0.07)
     y, z = 0.1, 0.14
     for i in range(7):
         w = 0.034 - i * 0.002
@@ -487,8 +496,8 @@ def build_beards(Mesh, M, SC, S):
         # two drooping wedges from under the nose, combed out to the mouth corners, cut ends below
         for sx in (-1, 1):
             path = [(0.0, 0.098), (sx * 0.014, 0.096), (sx * 0.03, 0.09), (sx * 0.042, 0.078), (sx * 0.048, 0.064)]
-            top = [S.at(x, y, 0.004) for x, y in path]
-            bot = [S.at(x * 1.02, y - 0.012 + (0.004 if i == len(path) - 1 else 0.0), 0.011 - 0.002 * i) for i, (x, y) in enumerate(path)]
+            top = [S.at(x, y, 0.005) for x, y in path]
+            bot = [S.at(x * 1.03, y - 0.014 + (0.004 if i == len(path) - 1 else 0.0), 0.014 - 0.002 * i) for i, (x, y) in enumerate(path)]
             strip(m, top, bot, 'hair')
             for i in range(1, len(path) - 1):
                 a, b = bot[i], bot[i + 1]
@@ -521,7 +530,7 @@ def build_beards(Mesh, M, SC, S):
             return 0.07 + (0.112 - 0.07) * smooth01(22, 70, x)
         return 0.112 + (0.158 - 0.112) * smooth01(70, 100, x)
     m = Mesh(smooth=False, wobble=False)
-    cols = 16
+    cols = 10
     grid = []
     for ci in range(cols + 1):
         u = (-3.3 + 6.6 * ci / cols) % 12
@@ -530,7 +539,7 @@ def build_beards(Mesh, M, SC, S):
         yt = beard_top(a)
         front = max(0.0, 1.0 - abs(a) / 90.0)
         yb = 0.034 - 0.07 * front ** 1.5 - (0.014 if odd else 0.0)
-        th = 0.011 + (0.005 if odd else 0.0)
+        th = 0.014 + (0.007 if odd else 0.0)
         pts = []
         for t in (1.0, 0.7, 0.4, 0.15, 0.0):
             y = yb + (yt - yb) * t
@@ -572,7 +581,7 @@ def build_beards(Mesh, M, SC, S):
 def hand(m, sx, y0, L):
     """A closed fist round a grip that runs along the forearm (the tool's handle), at (0, y0-0.06, -0.012).
     Back of the hand faces out (+sx), fingers wrap round the front, the thumb locks over them."""
-    k = L ** 0.5
+    k = L ** 0.5 * 1.15
     loft(m, [(sec(y0 + 0.012, 0.027 * k, 0.03 * k, n=6, dx=sx * 0.004), 'skin'),
              (sec(y0 - 0.025, 0.031 * k, 0.042 * k, n=6, dx=sx * 0.006, dz=-0.004), 'skin'),
              (sec(y0 - 0.06, 0.03 * k, 0.045 * k, n=6, dx=sx * 0.007, dz=-0.006), 'skin'),
@@ -583,22 +592,21 @@ def hand(m, sx, y0, L):
         rf = 0.026 * k
         span = 175 if i < 3 else 150
         pts = []
-        for d in (0, 70, 125, span):
+        for d in (0, 90, span):
             a = math.radians(d)
             pts.append((sx * (0.006 + rf * math.cos(a)), y - 0.002 * (d / 175.0), gz - rf * math.sin(a) * 1.05))
-        prism(m, pts, [0.0092 * k, 0.0088 * k, 0.0082 * k, 0.0068 * k], 'skin', sides=4, ph=0.785, up=(0, 0, 1))
+        prism(m, pts, [0.0095 * k, 0.009 * k, 0.0072 * k], 'skin', sides=4, ph=0.785, up=(0, 0, 1))
     # thumb: from the base of the palm, over the index and middle fingers
-    tb = [(-sx * 0.012, y0 - 0.012, -0.026 * k), (-sx * 0.02, y0 - 0.03, -0.048 * k), (-sx * 0.006, y0 - 0.046, -0.06 * k), (sx * 0.01, y0 - 0.05, -0.054 * k)]
-    prism(m, tb, [0.012 * k, 0.01 * k, 0.0085 * k, 0.007 * k], 'skin', sides=5, ph=0.3)
+    tb = [(-sx * 0.012, y0 - 0.012, -0.026 * k), (-sx * 0.018, y0 - 0.034, -0.052 * k), (sx * 0.004, y0 - 0.05, -0.058 * k)]
+    prism(m, tb, [0.012 * k, 0.0098 * k, 0.0075 * k], 'skin', sides=5, ph=0.3)
 
 
 def boot(m, b):
     """A rounded leather boot with a welted sole, a heel block, a toe cap and laces. Sole at y -0.09 (the
     animation's ground contact), heel back at z 0.07, ball of the foot at z -0.08."""
-    fk = 1.0 if b == 'm' else 0.88
+    fk = 1.08 if b == 'm' else 0.95
     sole = -0.09
-    S = [(0.072, 0.044, -0.005), (0.04, 0.05, 0.0), (-0.02, 0.054, -0.028), (-0.075, 0.058, -0.048), (-0.125, 0.052, -0.058),
-         (-0.158, 0.038, -0.064), (-0.172, 0.018, -0.07)]          # (z, half width, top height)
+    S = [(0.072, 0.046, -0.005), (0.02, 0.052, 0.0), (-0.06, 0.06, -0.042), (-0.125, 0.054, -0.056), (-0.168, 0.026, -0.068)]          # (z, half width, top height)
     rings = []
     for z, w, top in S:
         w *= fk
@@ -625,7 +633,7 @@ def boot(m, b):
     m.quad(out[-1], lo_l[-1], lo_r[-1], out_r[-1], 'boots')
     m.box(0.0, sole + 0.004, 0.052 * fk, 0.088 * fk, 0.02, 0.05 * fk, 'boots')
     # toe cap seam and laces over the instep
-    c0 = rings[3][3]
+    c0 = rings[2][3]
     m.quad(c0, (-c0[0], c0[1], c0[2]), (-c0[0], c0[1] + 0.004, c0[2] + 0.008), (c0[0], c0[1] + 0.004, c0[2] + 0.008), 'boots')
     for i in range(3):
         z = (0.01 - i * 0.028) * fk
@@ -660,9 +668,9 @@ def build(Mesh, M):
             m.box(px + 0.016, 0.03, pz, 0.03, 0.075, 0.07, 'leather')
             m.box(px + 0.018, 0.062, pz, 0.035, 0.026, 0.074, 'boots')
             m.box(px + 0.036, 0.05, pz, 0.004, 0.01, 0.01, 'iron')
-        p = Mesh(smooth=True, wobble=False)
+        p = Mesh(smooth=False, wobble=False)
         loft(p, pelvis_rings())
-        ref = Mesh(smooth=True, wobble=False)
+        ref = Mesh(smooth=False, wobble=False)
         loft(ref, pelvis_rings())
         bb = Mesh(smooth=False, wobble=False)
         belt_bits(bb, Surface(ref).front)
@@ -674,9 +682,9 @@ def build(Mesh, M):
             return [(sec(-0.1, hw + 0.02, 0.14, n=10), 'pants'), (sec(0.06, hw - 0.012, 0.122, n=10, yf=dip), 'pants'),
                     (sec(0.066, hw - 0.004, 0.128, n=10, yf=dip), 'accent'), (sec(0.114, hw - 0.012, 0.122, n=10, yf=dip), 'accent'),
                     (sec(0.122, hw - 0.025, 0.115, n=10, yf=dip), 'accent')]
-        sk = Mesh(smooth=True, wobble=False)
+        sk = Mesh(smooth=False, wobble=False)
         loft(sk, skirt_top(), cap_bot=False)
-        ref = Mesh(smooth=True, wobble=False)
+        ref = Mesh(smooth=False, wobble=False)
         loft(ref, skirt_top(), cap_bot=False)
         bb = Mesh(smooth=False, wobble=False)
         belt_bits(bb, Surface(ref).front)
@@ -684,12 +692,12 @@ def build(Mesh, M):
         def pleat(y, w, d, amt):
             # fold ridges: alternate points pushed out so the cloth hangs in pleats
             return [(x * (1 + (amt if i % 2 else -amt * 0.3)), yy, z * (1 + (amt if i % 2 else -amt * 0.3))) for i, (x, yy, z) in enumerate(sec(y, w, d, n=20))]
-        low = Mesh(smooth=True, wobble=False)
+        low = Mesh(smooth=False, wobble=False)
         loft(low, [(pleat(-0.86, 0.30, 0.25, 0.07), 'pants'), (pleat(-0.5, 0.26, 0.2, 0.05), 'pants'), (sec(-0.06, hw + 0.025, 0.142, n=20), 'pants')],
              cap_bot=False, cap_top=False)
         loft(low, [(pleat(-0.862, 0.302, 0.252, 0.07), 'accent'), (pleat(-0.81, 0.29, 0.24, 0.07), 'accent')], cap_bot=False, cap_top=False)
         for half, keep in (('f', lambda z: z < 0.0), ('b', lambda z: z >= 0.0)):
-            pm = Mesh(smooth=True, wobble=False)
+            pm = Mesh(smooth=False, wobble=False)
             for (ta, tb, tc, col) in low.tris:
                 if keep((ta[2] + tb[2] + tc[2]) / 3.0):
                     pm.tris.append(tuple((x, y + 0.06, z) for (x, y, z) in (ta, tb, tc)) + (col,))
@@ -697,25 +705,24 @@ def build(Mesh, M):
         M['kit%s_pelvis_skirt' % b] = sk
 
         # ------------------------------------------------ torso variants
-        TN = dict(n=10, ph=math.pi / 10)
+        TN = dict(n=8, ph=math.pi / 8)       # a flat plane across the chest and the back
         bust = B['bust']
-        slope = lambda x, z: -0.115 * (abs(x) / B['top']) ** 1.35
-        nslope = lambda x, z: -0.03 * (abs(x) / (B['neck'] + 0.03)) ** 1.4
+        slope = lambda x, z: -0.1 * (abs(x) / B['top']) ** 1.35
+        nslope = lambda x, z: -0.02 * (abs(x) / (B['neck'] + 0.03)) ** 1.4
         def torso(base='shirt'):
-            t = Mesh(smooth=True, wobble=False)
+            t = Mesh(smooth=False, wobble=False)
             loft(t, [(sec(0.0, B['waist'], 0.11, **TN), base),
-                     (sec(0.03, B['waist'] + 0.012, 0.12, **TN), base),                         # shirt bloused over the belt
-                     (sec(0.065, B['waist'] + 0.002, 0.113, **TN), base),
-                     (sec(0.14, B['waist'] + 0.012, 0.116, **TN), base),
-                     (sec(0.215, B['chest'] * 0.93, 0.124, front=1.02 * bust, **TN), base),
-                     (sec(0.285, B['chest'] * 0.97, 0.132, front=1.1 * bust, **TN), base),           # chest / bust
-                     (sec(0.36, B['shoulder'] * 0.97, 0.128, front=1.05 * (1 + (bust - 1) * 0.4), **TN), base),
-                     (sec(0.405, B['shoulder'] * 0.95, 0.12, **TN), base),
-                     (sec(0.44, B['top'] * 1.02, 0.108, yf=lambda x, z: slope(x, z) * 0.55, **TN), base),
-                     (sec(0.468, B['top'] * 0.9, 0.096, yf=slope, **TN), base),
-                     (sec(0.49, B['neck'] + 0.03, 0.068, yf=nslope, dz=0.004, **TN), 'skin'),
-                     (sec(0.535, B['neck'], B['neck'] * 0.98, dz=0.008, **TN), 'skin'),
-                     (sec(0.6, B['neck'] * 0.96, B['neck'] * 0.94, dz=0.012, **TN), 'skin')], cap_bot=False)
+                     (sec(0.03, B['waist'] + 0.014, 0.12, **TN), base),                         # shirt bloused over the belt
+                     (sec(0.07, B['waist'] + 0.004, 0.114, **TN), base),
+                     (sec(0.15, B['waist'] + 0.02, 0.118, **TN), base),
+                     (sec(0.23, B['chest'] * 1.0, 0.128, front=1.04 * bust, **TN), base),
+                     (sec(0.3, B['chest'] * 1.05, 0.135, front=1.1 * bust, **TN), base),          # chest / bust
+                     (sec(0.37, B['shoulder'] * 1.04, 0.13, front=1.05 * (1 + (bust - 1) * 0.4), **TN), base),
+                     (sec(0.415, B['shoulder'] * 1.0, 0.12, **TN), base),
+                     (sec(0.448, B['top'] * 1.06, 0.106, yf=lambda x, z: slope(x, z) * 0.55, **TN), base),
+                     (sec(0.472, B['top'] * 0.9, 0.092, yf=slope, **TN), base),
+                     (sec(0.49, B['neck'] + 0.026, 0.064, yf=nslope, dz=0.004, **TN), 'skin'),
+                     (sec(0.535, B['neck'], B['neck'] * 0.98, dz=0.008, **TN), 'skin')], cap_bot=False)
             return t
         F = Surface(torso()).front
         def collar_band(t, col, h=0.026, grow=0.012):
@@ -806,54 +813,54 @@ def build(Mesh, M):
             sx = -1 if s == 'l' else 1
             def bare_upper(m):
                 # elbow pointed back, a full bicep, the deltoid tucked under the sleeve
-                loft(m, [(sec(-UP + 0.005, 0.044 * L, 0.046 * L, n=7, back=1.18), 'skin'), (sec(-UP + 0.045, 0.047 * L, 0.05 * L, n=7), 'skin'),
-                         (sec(-0.17, 0.057 * L, 0.06 * L, n=7, front=1.1), 'skin'), (sec(-0.09, 0.058 * L, 0.058 * L, n=7), 'skin'),
-                         (sec(-0.03, 0.054 * L, 0.058 * L, n=7), 'skin')])
+                loft(m, [(sec(-UP + 0.005, 0.044 * L, 0.046 * L, n=6, back=1.18), 'skin'), (sec(-UP + 0.045, 0.047 * L, 0.05 * L, n=6), 'skin'),
+                         (sec(-0.17, 0.057 * L, 0.06 * L, n=6, front=1.1), 'skin'), (sec(-0.09, 0.058 * L, 0.058 * L, n=6), 'skin'),
+                         (sec(-0.03, 0.054 * L, 0.058 * L, n=6), 'skin')])
             def short_sleeve(m, col):
                 bend = lambda x, z: 0.05 * (x * sx) / 0.1
-                loft(m, [(sec(-0.172, 0.088 * L, 0.082 * L, n=7, dx=sx * 0.012, yf=bend), col),
-                         (sec(-0.152, 0.094 * L, 0.088 * L, n=7, dx=sx * 0.012, yf=bend), col),     # hem
-                         (sec(-0.14, 0.086 * L, 0.084 * L, n=7, dx=sx * 0.01, yf=bend), col),
-                         (sec(-0.06, 0.082 * L, 0.086 * L, n=7), col), (sec(-0.006, 0.066 * L, 0.074 * L, n=7, dx=-sx * 0.008), col),
-                         (sec(0.016, 0.034 * L, 0.042 * L, n=7, dx=-sx * 0.014), col)])
+                loft(m, [(sec(-0.172, 0.088 * L, 0.082 * L, n=6, dx=sx * 0.012, yf=bend), col),
+                         (sec(-0.152, 0.094 * L, 0.088 * L, n=6, dx=sx * 0.012, yf=bend), col),     # hem
+                         (sec(-0.14, 0.086 * L, 0.084 * L, n=6, dx=sx * 0.01, yf=bend), col),
+                         (sec(-0.06, 0.082 * L, 0.086 * L, n=6), col), (sec(-0.006, 0.066 * L, 0.074 * L, n=6, dx=-sx * 0.008), col),
+                         (sec(0.016, 0.034 * L, 0.042 * L, n=6, dx=-sx * 0.014), col)])
             def fist(m):
                 hm = Mesh(smooth=False, wobble=False)
                 hand(hm, sx, -FA, L)
                 m.add(hm)
             def bare_fore(m, band=True):
-                loft(m, [(sec(-FA + 0.012, 0.031 * L, 0.03 * L, n=7), 'skin'),            # wrist
-                         (sec(-FA + 0.05, 0.035 * L, 0.033 * L, n=7), 'skin'),
-                         (sec(-0.13, 0.05 * L, 0.045 * L, n=7, dz=-0.003), 'skin'),       # forearm muscle
-                         (sec(-0.05, 0.054 * L, 0.05 * L, n=7, dz=-0.004), 'skin'),
-                         (sec(0.01, 0.045 * L, 0.046 * L, n=7, back=1.2), 'skin'),         # elbow
-                         (sec(0.055, 0.042 * L, 0.044 * L, n=7), 'skin')], cap_bot=False, cap_top=False)
+                loft(m, [(sec(-FA + 0.012, 0.031 * L, 0.03 * L, n=6), 'skin'),            # wrist
+                         (sec(-FA + 0.05, 0.035 * L, 0.033 * L, n=6), 'skin'),
+                         (sec(-0.13, 0.05 * L, 0.045 * L, n=6, dz=-0.003), 'skin'),       # forearm muscle
+                         (sec(-0.05, 0.054 * L, 0.05 * L, n=6, dz=-0.004), 'skin'),
+                         (sec(0.01, 0.045 * L, 0.046 * L, n=6, back=1.2), 'skin'),         # elbow
+                         (sec(0.055, 0.042 * L, 0.044 * L, n=6), 'skin')], cap_bot=False, cap_top=False)
                 if band:   # an iron bracer with rolled rims
-                    loft(m, [(sec(-FA + 0.005, 0.038 * L, 0.037 * L, n=7), 'iron'), (sec(-FA + 0.012, 0.041 * L, 0.04 * L, n=7), 'iron'),
-                             (sec(-FA + 0.02, 0.039 * L, 0.038 * L, n=7), 'iron'), (sec(-FA + 0.075, 0.046 * L, 0.042 * L, n=7), 'iron'),
-                             (sec(-FA + 0.082, 0.048 * L, 0.044 * L, n=7), 'iron'), (sec(-FA + 0.09, 0.045 * L, 0.041 * L, n=7), 'iron')], cap_bot=False, cap_top=False)
+                    loft(m, [(sec(-FA + 0.005, 0.038 * L, 0.037 * L, n=6), 'iron'), (sec(-FA + 0.012, 0.041 * L, 0.04 * L, n=6), 'iron'),
+                             (sec(-FA + 0.02, 0.039 * L, 0.038 * L, n=6), 'iron'), (sec(-FA + 0.075, 0.046 * L, 0.042 * L, n=6), 'iron'),
+                             (sec(-FA + 0.082, 0.048 * L, 0.044 * L, n=6), 'iron'), (sec(-FA + 0.09, 0.045 * L, 0.041 * L, n=6), 'iron')], cap_bot=False, cap_top=False)
                 fist(m)
             for top in ('tee', 'long', 'vest', 'bodice'):
-                ua, fa = Mesh(smooth=True, wobble=False), Mesh(smooth=True, wobble=False)
+                ua, fa = Mesh(smooth=False, wobble=False), Mesh(smooth=False, wobble=False)
                 if top == 'long':        # full, slightly puffed sleeve; wide turned-back cuff at the wrist
-                    loft(ua, [(sec(-UP - 0.025, 0.064 * L, 0.066 * L, n=7), 'shirt'), (sec(-UP + 0.03, 0.068 * L, 0.07 * L, n=7, back=1.1), 'shirt'),
-                              (sec(-0.15, 0.076 * L, 0.078 * L, n=7), 'shirt'), (sec(-0.04, 0.074 * L, 0.077 * L, n=7), 'shirt'),
-                              (sec(-0.008, 0.062 * L, 0.068 * L, n=7, dx=-sx * 0.006), 'shirt'), (sec(0.016, 0.036 * L, 0.044 * L, n=7, dx=-sx * 0.012), 'shirt')])
-                    loft(fa, [(sec(-FA - 0.004, 0.07 * L, 0.068 * L, n=7), 'accent'), (sec(-FA + 0.004, 0.086 * L, 0.082 * L, n=7, yf=lambda x, z: 0.02 * (x * sx) / 0.09), 'accent'),
-                              (sec(-FA + 0.07, 0.084 * L, 0.08 * L, n=7), 'accent'), (sec(-FA + 0.078, 0.07 * L, 0.068 * L, n=7), 'shirt'),
-                              (sec(-0.1, 0.062 * L, 0.06 * L, n=7), 'shirt'), (sec(-0.02, 0.068 * L, 0.068 * L, n=7, back=1.12), 'shirt'),
-                              (sec(0.05, 0.064 * L, 0.066 * L, n=7), 'shirt')], cap_bot=False, cap_top=False)
-                    loft(fa, [(sec(-FA + 0.01, 0.031 * L, 0.03 * L, n=7), 'skin'), (sec(-FA + 0.03, 0.034 * L, 0.032 * L, n=7), 'skin')], cap_bot=False, cap_top=False)
+                    loft(ua, [(sec(-UP - 0.025, 0.064 * L, 0.066 * L, n=6), 'shirt'), (sec(-UP + 0.03, 0.068 * L, 0.07 * L, n=6, back=1.1), 'shirt'),
+                              (sec(-0.15, 0.076 * L, 0.078 * L, n=6), 'shirt'), (sec(-0.04, 0.074 * L, 0.077 * L, n=6), 'shirt'),
+                              (sec(-0.008, 0.062 * L, 0.068 * L, n=6, dx=-sx * 0.006), 'shirt'), (sec(0.016, 0.036 * L, 0.044 * L, n=6, dx=-sx * 0.012), 'shirt')])
+                    loft(fa, [(sec(-FA - 0.004, 0.07 * L, 0.068 * L, n=6), 'accent'), (sec(-FA + 0.004, 0.086 * L, 0.082 * L, n=6, yf=lambda x, z: 0.02 * (x * sx) / 0.09), 'accent'),
+                              (sec(-FA + 0.07, 0.084 * L, 0.08 * L, n=6), 'accent'), (sec(-FA + 0.078, 0.07 * L, 0.068 * L, n=6), 'shirt'),
+                              (sec(-0.1, 0.062 * L, 0.06 * L, n=6), 'shirt'), (sec(-0.02, 0.068 * L, 0.068 * L, n=6, back=1.12), 'shirt'),
+                              (sec(0.05, 0.064 * L, 0.066 * L, n=6), 'shirt')], cap_bot=False, cap_top=False)
+                    loft(fa, [(sec(-FA + 0.01, 0.031 * L, 0.03 * L, n=6), 'skin'), (sec(-FA + 0.03, 0.034 * L, 0.032 * L, n=6), 'skin')], cap_bot=False, cap_top=False)
                     fist(fa)
                 elif top == 'vest':      # undershirt sleeves rolled to the elbow
                     bare_upper(ua)
                     short_sleeve(ua, 'parch')
-                    loft(ua, [(sec(-0.2, 0.072 * L, 0.07 * L, n=7), 'parch'), (sec(-0.175, 0.08 * L, 0.078 * L, n=7), 'parch'), (sec(-0.155, 0.074 * L, 0.072 * L, n=7), 'parch')], cap_bot=False, cap_top=False)
+                    loft(ua, [(sec(-0.2, 0.072 * L, 0.07 * L, n=6), 'parch'), (sec(-0.175, 0.08 * L, 0.078 * L, n=6), 'parch'), (sec(-0.155, 0.074 * L, 0.072 * L, n=6), 'parch')], cap_bot=False, cap_top=False)
                     bare_fore(fa, band=False)
                 elif top == 'bodice':    # puffed cap sleeve with a trimmed edge
                     bare_upper(ua)
-                    loft(ua, [(sec(-0.11, 0.074 * L, 0.074 * L, n=7, dx=sx * 0.01), 'accent'), (sec(-0.1, 0.09 * L, 0.088 * L, n=7, dx=sx * 0.01), 'accent'),
-                              (sec(-0.088, 0.096 * L, 0.093 * L, n=7, dx=sx * 0.01), 'shirt'),
-                              (sec(-0.025, 0.09 * L, 0.092 * L, n=7), 'shirt'), (sec(0.012, 0.058 * L, 0.066 * L, n=7, dx=-sx * 0.01), 'shirt')])
+                    loft(ua, [(sec(-0.11, 0.074 * L, 0.074 * L, n=6, dx=sx * 0.01), 'accent'), (sec(-0.1, 0.09 * L, 0.088 * L, n=6, dx=sx * 0.01), 'accent'),
+                              (sec(-0.088, 0.096 * L, 0.093 * L, n=6, dx=sx * 0.01), 'shirt'),
+                              (sec(-0.025, 0.09 * L, 0.092 * L, n=6), 'shirt'), (sec(0.012, 0.058 * L, 0.066 * L, n=6, dx=-sx * 0.01), 'shirt')])
                     bare_fore(fa, band=False)
                 else:
                     bare_upper(ua)
@@ -865,7 +872,7 @@ def build(Mesh, M):
             TH, SN = B['THIGH'], B['SHIN']
             k = 1.0 if b == 'm' else 0.88
             LP = dict(n=8, ph=-math.pi / 2)
-            th = Mesh(smooth=True, wobble=False)
+            th = Mesh(smooth=False, wobble=False)
             loft(th, [(sec(-TH - 0.03, 0.084 * k, 0.086 * k, **LP), 'pants'),
                       (sec(-TH + 0.015, 0.088 * k, 0.096 * k, front=1.14, **LP), 'pants'),                 # knee
                       (sec(-TH + 0.06, 0.092 * k, 0.094 * k, **LP), 'pants'),
@@ -880,18 +887,15 @@ def build(Mesh, M):
                     tf.tri((x0 * 1.04, yy, z0 * 1.04), (x0 * 1.04, yy - 0.03, z0 * 1.02), (x0 * 1.1, yy - 0.012 + ang * 0.01, z0 * 1.1), 'pants')
             th.add(tf)
             M['kit%s_thigh_%s' % (b, s)] = th
-            sn = Mesh(smooth=True, wobble=False)
+            sn = Mesh(smooth=False, wobble=False)
             # boot shaft with a turned-down cuff, trousers bunched over it, a calf and a kneecap
-            loft(sn, [(sec(-SN - 0.004, 0.052 * k, 0.058 * k, **LP), 'leather'), (sec(-SN + 0.04, 0.056 * k, 0.06 * k, **LP), 'leather'),
-                      (sec(-SN + 0.1, 0.062 * k, 0.064 * k, **LP), 'leather'), (sec(-SN + 0.106, 0.074 * k, 0.076 * k, **LP), 'leather'),
-                      (sec(-SN + 0.135, 0.075 * k, 0.077 * k, **LP), 'leather'), (sec(-SN + 0.14, 0.066 * k, 0.068 * k, **LP), 'pants'),
-                      (sec(-SN + 0.165, 0.078 * k, 0.08 * k, **LP), 'pants'),
-                      (sec(-SN + 0.2, 0.072 * k, 0.076 * k, **LP), 'pants'),
-                      (sec(-0.13, 0.09 * k, 0.096 * k, back=1.28, **LP), 'pants'),
-                      (sec(-0.03, 0.084 * k, 0.09 * k, front=1.1, **LP), 'pants'),
-                      (sec(0.03, 0.086 * k, 0.092 * k, front=1.12, **LP), 'pants')])
+            loft(sn, [(sec(-SN - 0.004, 0.054 * k, 0.06 * k, **LP), 'leather'), (sec(-SN + 0.1, 0.063 * k, 0.066 * k, **LP), 'leather'),
+                      (sec(-SN + 0.104, 0.076 * k, 0.078 * k, **LP), 'leather'), (sec(-SN + 0.138, 0.076 * k, 0.078 * k, **LP), 'pants'),     # cuff
+                      (sec(-SN + 0.17, 0.08 * k, 0.082 * k, **LP), 'pants'),                                    # trousers bunched on the boot
+                      (sec(-0.13, 0.092 * k, 0.098 * k, back=1.28, **LP), 'pants'),                               # calf
+                      (sec(0.03, 0.088 * k, 0.094 * k, front=1.12, **LP), 'pants')])
             M['kit%s_shin_%s' % (b, s)] = sn
-            ft = Mesh(smooth=True, wobble=False)
+            ft = Mesh(smooth=False, wobble=False)
             bm = Mesh(smooth=False, wobble=False)
             boot(bm, b)
             ft.add(bm)
@@ -928,6 +932,12 @@ def build(Mesh, M):
     SC = build_hair(Mesh, M)
     build_beards(Mesh, M, SC, S_m)
     build_tools(Mesh, M)
+    # one-sided drawing: wind every face outward (hair, beards and skirts are drawn two-sided anyway)
+    for name, m in M.items():
+        if name.startswith('kit') and '_head' in name or name.startswith('kit_hair') or name.startswith('kit_beard'):
+            orient(m, (0.0, 0.15, 0.0))
+        elif name.startswith('kit') or name in ('hero_pickaxe', 'hero_sword'):
+            orient(m)
     return rigs
 
 
@@ -937,9 +947,9 @@ def build_tools(Mesh, M):
     p = Mesh(smooth=False, wobble=False)
     # ash handle, slightly swelled toward the head, a leather grip wrap and an iron end cap
     prism(p, [(0, -0.1, 0), (0, 0.2, 0), (0, 0.62, 0), (0, 0.72, 0)], [0.021, 0.022, 0.025, 0.025], 'wood', sides=6, ph=0.26)
-    for i in range(5):
-        y = -0.07 + i * 0.03
-        prism(p, [(0, y, 0), (0, y + 0.022, 0)], [0.0245, 0.0245], 'leather', sides=6, ph=0.26 + i * 0.3, cap_end=False)
+    for i in range(3):
+        y = -0.07 + i * 0.045
+        prism(p, [(0, y, 0), (0, y + 0.03, 0)], [0.0245, 0.0245], 'leather', sides=6, ph=0.26 + i * 0.3, cap_end=False)
     prism(p, [(0, -0.115, 0), (0, -0.095, 0)], [0.026, 0.026], 'iron_d', sides=6, ph=0.26)
     # socket collar, eye block and a wedge
     prism(p, [(0, 0.64, 0), (0, 0.665, 0)], [0.031, 0.031], 'iron_d', sides=6, ph=0.26)

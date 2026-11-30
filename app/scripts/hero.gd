@@ -14,6 +14,7 @@ const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
 const COS = preload("res://scripts/cosmetics.gd")
 const KIT_SHADER = preload("res://shaders/hero.gdshader")
+const KIT_SOLID_SHADER = preload("res://shaders/hero_solid.gdshader")
 const ANIM_FPS := 15.0
 # appearance slot -> kit piece. hair_style keeps its old meaning for 0-3 (crop, long, braid, mohawk).
 const HAIR_KIT := [2, 3, 7, 6, 0, 1, 4, 5]      # crop, long, braid, mohawk, swept, bald, ponytail, bun
@@ -63,6 +64,7 @@ var _ov := {}
 var _wear_gen := 0
 static var _shadow_mat: StandardMaterial3D = null
 static var _kit_mat: ShaderMaterial = null
+static var _kit_solid: ShaderMaterial = null
 
 
 func build(appearance: Dictionary, tier: String) -> void:
@@ -121,7 +123,7 @@ func build(appearance: Dictionary, tier: String) -> void:
 			_: model = "kit%s_%s_%s" % [body, kind, side]
 		if model != "" and str(MD.MODELS[model]["c"]) != "":
 			var mi := MB.instance(model, ov, true)
-			mi.material_override = _kit_material()
+			mi.material_override = _kit_material() if kind in ["hair", "beard", "skirt"] else _kit_solid_material()
 			pivot.add_child(mi)
 	# tools hang from the right fist (the old rig's tool models, unchanged)
 	for t in ["pickaxe", "sword"]:
@@ -130,13 +132,13 @@ func build(appearance: Dictionary, tier: String) -> void:
 		pv.position = Vector3(0, -0.31 if body == "m" else -0.295, -0.012)
 		parts["forearm_r"].add_child(pv)
 		var tm := MB.instance("hero_" + t, ov, true)
-		tm.material_override = _kit_material()
+		tm.material_override = _kit_solid_material()
 		pv.add_child(tm)
 		parts[t] = pv
 		if t == "pickaxe":
 			pick_mesh = tm
-	# a touch more head, the old-school way: faces and hats read from the gameplay camera
-	parts["head"].scale = Vector3.ONE * 1.05
+	# a bigger head, the old-school way: faces and hats read from the gameplay camera
+	parts["head"].scale = Vector3.ONE * 1.12
 	# names older code uses
 	parts["arm_r"] = parts["uparm_r"]
 	parts["arm_l"] = parts["uparm_l"]
@@ -247,6 +249,13 @@ static func _kit_material() -> ShaderMaterial:
 	return _kit_mat
 
 
+static func _kit_solid_material() -> ShaderMaterial:
+	if _kit_solid == null:
+		_kit_solid = ShaderMaterial.new()
+		_kit_solid.shader = KIT_SOLID_SHADER
+	return _kit_solid
+
+
 func set_glow(on: bool, color: Color = Color("#ffd36b")) -> void:
 	var holder: String = "sword" if tool == "sword" else "pickaxe"
 	if not parts.has(holder):
@@ -349,9 +358,9 @@ func _rest_pose() -> void:
 		parts[k].rotation = Vector3.ZERO
 	parts["pelvis"].position.y = hip_y
 	parts["torso"].position.y = torso_y
-	_arms(6, 6, 14, 14)
-	parts["uparm_r"].rotation.z = deg_to_rad(7)
-	parts["uparm_l"].rotation.z = deg_to_rad(-7)
+	_arms(10, 10, 22, 22)
+	parts["uparm_r"].rotation.z = deg_to_rad(9)
+	parts["uparm_l"].rotation.z = deg_to_rad(-9)
 	_stance()
 
 
@@ -471,8 +480,10 @@ func _process(delta: float) -> void:
 	parts["torso"].position.y = torso_y + b * 0.006
 	parts["torso"].rotation.y = sin(idle_t * 0.5) * 0.03
 	parts["head"].rotation.y = sin(idle_t * 0.37) * 0.25 * clampf(sin(idle_t * 0.13) * 3.0, 0.0, 1.0)
-	_arms(6.0 + b * 2.0, 6.0 - b * 2.0, 14.0 + b * 2.0, 14.0 - b * 2.0)
-	_legs(0, 0, 2, 2)
+	# relaxed and grounded: knees a little bent, arms forward and loose
+	parts["pelvis"].position.y = hip_y - 0.007
+	_arms(10.0 + b * 1.5, 10.0 - b * 1.5, 22.0 + b * 2.0, 22.0 - b * 2.0)
+	_legs(7, 7, 14, 14)
 	_stance()
 
 
@@ -507,7 +518,7 @@ func swing() -> void:
 	var P: Dictionary = MD.POSES
 	var up := Vector4(P["raise"]["arm_r"], P["raise"]["arm_l"], P["raise"]["elbow_r"], P["raise"]["elbow_l"])
 	var down := Vector4(P["strike"]["arm_r"], P["strike"]["arm_l"], P["strike"]["elbow_r"], P["strike"]["elbow_l"])
-	var idle := Vector4(6, 6, 12, 12)
+	var idle := Vector4(10, 10, 22, 22)
 	var tw := create_tween()
 	tw.tween_method(_pose_v, _cur_arms(), up, 0.1).set_trans(Tween.TRANS_SINE)
 	tw.parallel().tween_property(parts["torso"], "rotation:x", -0.14, 0.1)
