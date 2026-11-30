@@ -467,7 +467,7 @@ func _open_item(item: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- the picker (LAYOUT, and once after the update)
-func picker(parent: Control, counts: Dictionary, on_pick: Callable) -> void:
+func picker(parent: Control, counts: Dictionary, on_pick: Callable, on_preview: Callable = Callable()) -> void:
 	var cur := key()
 	for s in STYLES:
 		var k: String = s[0]
@@ -479,9 +479,20 @@ func picker(parent: Control, counts: Dictionary, on_pick: Callable) -> void:
 		if n > 0:
 			UI.add_label(row, "%d player%s" % [n, "" if n == 1 else "s"], 14, UI.MUTED)
 		UI.add_label(card, s[2], 15, UI.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var b := UI.add_button(card, "IN USE" if k == cur else "USE THIS", "amber" if k != cur else "dark", 48, 16)
-		b.disabled = k == cur
+		var brow := UI.add_row(card, 8)
+		if on_preview.is_valid():
+			var pv := UI.add_button(brow, "PREVIEW", "teal", 48, 16)
+			pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pv.pressed.connect(func(): on_preview.call(k))
+		var b := UI.add_button(brow, "IN USE" if k == cur else "USE THIS", "amber" if k != cur else "dark", 48, 16)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = k == cur and not on_preview.is_valid()
 		b.pressed.connect(func(): on_pick.call(k))
+
+
+var _first_counts := {}
+var preview_bar: Control = null
+const PREVIEW_PANEL := "board"     # the window opened to show a style off
 
 
 func first_run_prompt() -> void:
@@ -494,6 +505,11 @@ func first_run_prompt() -> void:
 	var r: Dictionary = await M.api.get_json("/prefs/popup")
 	if M.overlay != null or M.current != "":
 		return
+	_first_counts = r.get("counts", {}) if r.get("ok", false) else {}
+	_first_picker()
+
+
+func _first_picker() -> void:
 	var v: Control = M._show_overlay()
 	M.overlay_soft = true
 	var sc := ScrollContainer.new()
@@ -505,8 +521,59 @@ func first_run_prompt() -> void:
 	inner.add_theme_constant_override("separation", 8)
 	sc.add_child(inner)
 	UI.add_label(inner, "HOW SHOULD WINDOWS OPEN?", 26, UI.GOLD, true)
-	UI.add_label(inner, "Pick the style you like. You can change it any time in MENU > LAYOUT.", 17, UI.CREAM, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	picker(inner, r.get("counts", {}) if r.get("ok", false) else {}, func(k):
+	UI.add_label(inner, "Tap PREVIEW to try a style on a real window first. You can change it any time in MENU > LAYOUT.", 17, UI.CREAM, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	picker(inner, _first_counts, func(k):
 		set_style(k)
 		M._close_overlay()
+		M.toast("Windows now open as %s." % name_of(k), UI.TEAL_L), preview)
+
+
+# 1.5.1: try a style before you pick it. The style is used for real (not saved), a sample window
+# opens in it, and a bar at the top asks KEEP THIS or BACK TO LIST.
+func preview(k: String) -> void:
+	M._close_overlay()
+	M.close_panel()
+	M.settings["popup_style"] = k      # in memory only until KEEP
+	apply()
+	M.open_panel(PREVIEW_PANEL)
+	_preview_bar(k)
+
+
+func _preview_bar(k: String) -> void:
+	_drop_preview_bar()
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", _box(Color(0.07, 0.08, 0.1, 0.94), UI.GOLD, 2, 10))
+	bar.anchor_left = 0.0
+	bar.anchor_right = 1.0
+	bar.offset_left = 16
+	bar.offset_right = -16
+	bar.offset_top = 70
+	bar.z_index = 50
+	M.ui_root.add_child(bar)
+	preview_bar = bar
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	bar.add_child(col)
+	UI.add_label(col, "PREVIEW: %s" % name_of(k), 20, UI.GOLD, true)
+	var row := UI.add_row(col, 8)
+	var back := UI.add_button(row, "BACK TO LIST", "dark", 52, 16)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.pressed.connect(func():
+		_drop_preview_bar()
+		M.close_panel()
+		M.settings.erase("popup_style")
+		apply()
+		_first_picker())
+	var keep := UI.add_button(row, "KEEP THIS", "amber", 52, 16)
+	keep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keep.pressed.connect(func():
+		_drop_preview_bar()
+		M.close_panel()
+		set_style(k)
 		M.toast("Windows now open as %s." % name_of(k), UI.TEAL_L))
+
+
+func _drop_preview_bar() -> void:
+	if preview_bar != null and is_instance_valid(preview_bar):
+		preview_bar.queue_free()
+	preview_bar = null

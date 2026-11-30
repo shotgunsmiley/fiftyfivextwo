@@ -309,7 +309,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 			var foot := clampf(maxf(bb.size.x, bb.size.z) * s * 0.5, 0.6, 3.0)
 			var ph := clampf(bb.size.y * s * 0.5, 0.5, 1.5)
 			pickables.append({"pos": mi.position + Vector3(0, ph, 0), "kind": "place", "id": PLACE_MODELS[item["m"]],
-				"nomap": item["m"] == "flower_green", "r": foot})
+				"nomap": item["m"] == "flower_green", "r": foot, "gate": item["m"] == "duel_gate"})
 		if town and item["m"] in ["name_board", "duel_gate", "garden_sign", "tailor_shop"]:
 			_name_plate(mi, item["m"])
 		if item.has("vein"):
@@ -1778,6 +1778,8 @@ func _tap(pos: Vector2) -> void:
 		return
 	var best = pick_thing(pos)
 	if best != null:
+		if best.get("gate", false) and _gate_walk_out(best, pos):
+			return
 		if best["kind"] == "place":
 			last_mannequin = int(best.get("mq", -1))
 			place_tapped.emit(best["id"])
@@ -1787,6 +1789,30 @@ func _tap(pos: Vector2) -> void:
 			vein_tapped.emit(best["id"])
 		return
 	_walk_tap(pos)
+
+
+# 1.5.1: the Sand Duel gate is a tap target that takes you INTO the duel ground. Seen from
+# inside, it fills the road out, so a tap to leave used to walk you back to the pits. From the
+# duel side a tap on the gate now walks you out through it: to the spot you tapped if that is
+# on the town side, else just past the gate.
+const GATE_OUT := 2.5   # metres past the gate on the town side
+
+func gate_inside(gate_x: float) -> bool:
+	return hero.position.x < gate_x - 0.3
+
+
+func _gate_walk_out(gate: Dictionary, pos: Vector2) -> bool:
+	var gx := float(gate["pos"].x)
+	if not gate_inside(gx):
+		return false
+	var at = _ground_at(pos)
+	var out := Vector3(gx + GATE_OUT, 0, clampf(float(gate["pos"].z), -1.0, 1.0))
+	if at != null and at.x > gx + 0.5:
+		out = at
+	tap_marker(out)
+	ground_tapped.emit()
+	walk_to_point(out)
+	return true
 
 
 # ================================================================== v5.2 polish
