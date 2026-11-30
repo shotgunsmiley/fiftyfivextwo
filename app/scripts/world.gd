@@ -297,8 +297,12 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		area_root.add_child(mi)
 		if town and PLACE_MODELS.has(item["m"]):
 			# the garden beds are tappable but only the garden sign gets a minimap letter
-			pickables.append({"pos": mi.position + Vector3(0, 1.5, 0), "kind": "place", "id": PLACE_MODELS[item["m"]],
-				"nomap": item["m"] == "flower_green"})
+			# 1.5: the tap target is the model's own footprint, so a bench is small and a hall is big
+			var bb: AABB = mi.get_aabb()
+			var foot := clampf(maxf(bb.size.x, bb.size.z) * s * 0.5, 0.6, 3.0)
+			var ph := clampf(bb.size.y * s * 0.5, 0.5, 1.5)
+			pickables.append({"pos": mi.position + Vector3(0, ph, 0), "kind": "place", "id": PLACE_MODELS[item["m"]],
+				"nomap": item["m"] == "flower_green", "r": foot})
 		if town and item["m"] in ["name_board", "duel_gate", "garden_sign", "tailor_shop"]:
 			_name_plate(mi, item["m"])
 		if item.has("vein"):
@@ -1652,14 +1656,16 @@ func _unhandled_input(event) -> void:
 		else:
 			if _pressed and not _dragged:
 				if tap_closes and not photo_mode:
+					# 1.5: one tap closes the short window AND walks there (it never opens another place)
 					tapped_away.emit()
+					_walk_tap(event.position)
 				elif Time.get_ticks_msec() - _press_ms >= 450:
 					_examine(event.position)
 				else:
 					_tap(event.position)
 			_pressed = false
 	elif event is InputEventMouseMotion and _pressed:
-		if event.position.distance_to(_press_pos) > 18.0:
+		if event.position.distance_to(_press_pos) > TAP_SLOP:
 			_dragged = true
 		if _dragged and _touches.size() < 2:
 			_yaw_goal = null
@@ -1702,13 +1708,58 @@ func _cam_keys(delta: float) -> void:
 		set_pitch(cam_pitch + tilt * delta * 1.4)
 
 
+# 1.5: how far (in screen px) a tap may land from a thing and still count as a tap on it.
+# It follows the thing's size on screen (so zooming in makes targets bigger), within these bounds.
+const TAP_SLOP := 30.0            # a finger moving further than this is a camera drag, not a tap
+const PICK_R := {"place": 1.2, "vein": 0.9, "boss": 1.8}   # metres around the pick point (a pickable's own "r" wins)
+const PICK_MIN := 44.0
+const PICK_MAX := 110.0
+
+
+func screen_radius(at: Vector3, metres: float, lo: float = PICK_MIN, hi: float = PICK_MAX) -> float:
+	var a := camera.unproject_position(at)
+	var b := camera.unproject_position(at + camera.global_transform.basis.x * metres)
+	return clampf(a.distance_to(b), lo, hi)
+
+
+# The place, vein or boss whose own target the tap is inside (nearest first), or null.
+func pick_thing(pos: Vector2):
+	var best = null
+	var best_score := 1.0
+	for p in pickables:
+		if camera.is_position_behind(p["pos"]):
+			continue
+		var r := screen_radius(p["pos"], float(p.get("r", PICK_R.get(p["kind"], 1.2))))
+		var score := camera.unproject_position(p["pos"]).distance_to(pos) / r
+		if score < best_score:
+			best_score = score
+			best = p
+	return best
+
+
+func _ground_at(pos: Vector2):
+	var origin := camera.project_ray_origin(pos)
+	var dir := camera.project_ray_normal(pos)
+	if dir.y < -0.01:
+		return origin + dir * (-origin.y / dir.y)
+	return null
+
+
+func _walk_tap(pos: Vector2) -> void:
+	var at = _ground_at(pos)
+	if at != null:
+		tap_marker(at)
+		ground_tapped.emit()
+		walk_to_point(at)
+
+
 func _tap(pos: Vector2) -> void:
 	if photo_mode:
 		photo_tapped.emit()
 		return
 	# a tap on your pet makes it do a trick
 	if pet != null and not camera.is_position_behind(pet.position + Vector3(0, 0.4, 0)):
-		if camera.unproject_position(pet.position + Vector3(0, 0.4, 0)).distance_to(pos) < 70.0:
+		if camera.unproject_position(pet.position + Vector3(0, 0.4, 0)).distance_to(pos) < screen_radius(pet.position, 0.5, 30.0, 60.0):
 			pet_trick()
 			return
 	# 1.4: other live players come first (they stand in front of the buildings)
@@ -1716,16 +1767,7 @@ func _tap(pos: Vector2) -> void:
 	if who != "":
 		player_tapped.emit(who)
 		return
-	var best = null
-	var best_d := 150.0
-	for p in pickables:
-		if camera.is_position_behind(p["pos"]):
-			continue
-		var sp := camera.unproject_position(p["pos"])
-		var d := sp.distance_to(pos)
-		if d < best_d:
-			best_d = d
-			best = p
+	var best = pick_thing(pos)
 	if best != null:
 		if best["kind"] == "place":
 			last_mannequin = int(best.get("mq", -1))
@@ -1735,14 +1777,7 @@ func _tap(pos: Vector2) -> void:
 		else:
 			vein_tapped.emit(best["id"])
 		return
-	var origin := camera.project_ray_origin(pos)
-	var dir := camera.project_ray_normal(pos)
-	if dir.y < -0.01:
-		var tt := -origin.y / dir.y
-		var at := origin + dir * tt
-		tap_marker(at)
-		ground_tapped.emit()
-		walk_to_point(at)
+	_walk_tap(pos)
 
 
 # ================================================================== v5.2 polish
@@ -2014,7 +2049,7 @@ func _spawn_merchant() -> void:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.position = Vector3(0, 2.4, 0)
 	merchant.add_child(l)
-	pickables.append({"pos": merchant.position + Vector3(0, 1.2, 0), "kind": "place", "id": "market"})
+	pickables.append({"pos": merchant.position + Vector3(0, 1.0, 0), "kind": "place", "id": "market", "r": 0.75})
 
 
 # The notice board shows this week's top three miners.
@@ -2539,7 +2574,7 @@ func _spawn_mannequins() -> void:
 			"shirt": 0, "pants": 0, "accent": 0, "mannequin": true}, at, at + Vector3(0, 0, 3), "none")
 		n.show_title = false
 		mannequins.append(n)
-		pickables.append({"pos": at + Vector3(0, 1.2, 0), "kind": "place", "id": "tailor", "nomap": true, "mq": k})
+		pickables.append({"pos": at + Vector3(0, 1.0, 0), "kind": "place", "id": "tailor", "nomap": true, "mq": k, "r": 0.6})
 	dress_mannequins(mannequin_sets)
 
 

@@ -83,7 +83,7 @@ func _process(delta: float) -> void:
 	for p in picks:
 		var n = p.get("node")
 		if n != null and is_instance_valid(n):
-			p["pos"] = n.position + Vector3(0, 1.3, 0)
+			p["pos"] = n.position + Vector3(0, 1.0, 0)
 	# the first /town load waits for sign-in; keep trying until the town's state is here
 	if state.is_empty() and not loading and not server_old:
 		retry_t -= delta
@@ -215,7 +215,7 @@ func _name(n: Node3D, key: String) -> void:
 	r.outline_modulate = Color(0, 0, 0, 0.85)
 	r.position = Vector3(0, 2.12, 0)
 	n.add_child(r)
-	var p := {"pos": n.position + Vector3(0, 1.3, 0), "kind": "place", "id": "npc:" + key, "nomap": true, "node": n}
+	var p := {"pos": n.position + Vector3(0, 1.0, 0), "kind": "place", "id": "npc:" + key, "nomap": true, "node": n, "r": 0.6}
 	world.pickables.append(p)
 	picks.append(p)
 
