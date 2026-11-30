@@ -39,6 +39,7 @@ const SCREENS := {
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
+const PopupStyle = preload("res://scripts/popup_style.gd")
 # 1.3 menu layout. Menus open as sheets from the bottom: short (bottom half, the world stays in view)
 # or tall (up to the top bar). These always open short: the areas, and screens that show your adventurer.
 const FIXED_SHORT := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor", "menu"]
@@ -149,11 +150,13 @@ var boss_banner_btn: Button = null
 var boss_heard := {}          # "<k>:<what>" -> true, so each warning plays once
 var boss_rewards_seen := {}
 var boss_banner_t := 0.0
+var ps                        # popup_style.gd: how windows open (the player's pick)
 
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
+	ps = PopupStyle.new(self)
 	api = ApiScript.new()
 	add_child(api)
 	if str(settings.get("server", "")) != "":
@@ -305,6 +308,8 @@ func _show_overlay() -> Control:
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(620, 0)
 	center.add_child(v)
+	if ps != null:
+		ps.place_overlay(center)
 	return v
 
 
@@ -351,6 +356,11 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 		tutorial.on_screen(current)
 	if live.world == 0:
 		choose_world(true)
+	ps.apply()
+	# 1.5: ask once how windows should open (not during the tutorial, not over another window)
+	get_tree().create_timer(8.0).timeout.connect(func():
+		if tutorial == null:
+			ps.first_run_prompt())
 
 
 func _set_hud_visible(v: bool) -> void:
@@ -391,6 +401,7 @@ func _build_hud() -> void:
 	hud["world"].custom_minimum_size = Vector2(84, 44)
 	hud["world"].size_flags_horizontal = Control.SIZE_SHRINK_END
 	hud["world"].pressed.connect(func(): play("click"); choose_world())
+	ps.make_inbox_button(r1)
 	var me := UI.add_button(r1, "ME", "teal", 55, 20)
 	me.custom_minimum_size = Vector2(84, 44)
 	me.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -480,6 +491,10 @@ func _apply_counters() -> void:
 
 
 func is_short(pname: String) -> bool:
+	if ps != null:
+		var o: int = ps.short_override(pname)
+		if o != -1:
+			return o == 1
 	if pname in FIXED_SHORT:
 		return true
 	if pname in SHEET_PANELS:
@@ -501,7 +516,10 @@ func set_sheet(pname: String, short: bool) -> void:
 	if current == pname:
 		var screen = screens.get(pname)
 		if screen != null and screen.get_parent() != null and screen.get_parent().get_parent() is Control:
-			screen.get_parent().get_parent().anchor_top = SHORT_TOP if short else 0.0
+			if ps != null and ps.owns_geometry():
+				ps.frame(screen.get_parent().get_parent(), pname)
+			else:
+				screen.get_parent().get_parent().anchor_top = SHORT_TOP if short else 0.0
 		_after_sheet_change()
 
 
@@ -517,6 +535,8 @@ func nav_to(key: String) -> void:
 		"menu":
 			if current == "menu":
 				back()
+			elif ps != null and ps.key() == "radial":
+				ps.radial_menu()
 			else:
 				open_panel("menu")
 		"wardrobe", "layout":
@@ -752,6 +772,8 @@ func open_panel(pname: String) -> void:
 			# room for the grab handle and the X above the screen's own title
 			var sb: StyleBox = holder.get_theme_stylebox("panel")
 			sb.content_margin_top = 48
+		if ps != null:
+			ps.frame(holder, pname)
 		content.add_child(holder)
 		# the screen fills a plain Control so the close button can sit over its top-right corner
 		var inner := Control.new()
@@ -765,6 +787,8 @@ func open_panel(pname: String) -> void:
 			close_btn = _make_close_button()
 			inner.add_child(close_btn)
 		content.move_child(toast_label, content.get_child_count() - 1)
+		if ps != null:
+			ps.after_add(holder, pname)
 	current = pname
 	_place_world_overlay()
 	_after_sheet_change()
@@ -799,6 +823,8 @@ func close_panel() -> void:
 				content.remove_child(holder)
 				holder.queue_free()
 	close_btn = null
+	if ps != null:
+		ps.on_close()
 
 
 func _make_close_button() -> Button:
@@ -846,12 +872,15 @@ func _make_grab(pname: String) -> Control:
 	pill.offset_top = 16
 	pill.offset_bottom = 24
 	g.add_child(pill)
-	var y0 := [0.0]
+	var y0 := [0.0, 0.0]
 	g.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
 				y0[0] = ev.global_position.y
+				y0[1] = ev.global_position.x
 			else:
+				if ps != null and ps.on_swipe(pname, ev.global_position.x - y0[1], ev.global_position.y - y0[0]):
+					return
 				_on_grab_release(pname, ev.global_position.y - y0[0]))
 	return g
 
@@ -924,6 +953,8 @@ func _notification(what: int) -> void:
 func toast(text: String, color: Color = UI.WHITE) -> void:
 	if toast_label == null:
 		return
+	if ps != null and ps.hold_toast(text, color):
+		return
 	toast_label.text = text
 	toast_label.add_theme_color_override("font_color", color)
 	toast_label.visible = true
@@ -931,7 +962,10 @@ func toast(text: String, color: Color = UI.WHITE) -> void:
 	var tw := create_tween()
 	tw.tween_interval(2.4)
 	tw.tween_property(toast_label, "modulate:a", 0.0, 0.5)
-	tw.tween_callback(func(): toast_label.visible = false)
+	tw.tween_callback(func():
+		toast_label.visible = false
+		if ps != null:
+			ps.next_toast())
 
 
 # ---------------------------------------------------------------- game log + minimap
@@ -1131,6 +1165,8 @@ func badge_toast(id: String) -> void:
 		toast("Your friend reached level 5 - you both got Lantern Trim!", UI.GOLD)
 	else:
 		toast("BADGE EARNED: %s" % BADGE_NAMES.get(id, id), UI.GOLD)
+	if ps != null and ps.inbox_on():
+		ps.inbox_add("Badge: %s" % BADGE_NAMES.get(id, id.capitalize()), "You earned this. See it in ME.")
 	play("rare")
 	vibrate(100)
 
@@ -1698,6 +1734,9 @@ func _city_lore() -> void:
 		["TWO CITIES", "EMBERHOLD, the forge city, says the Heartseam is its birthright. TIDEMARK, the harbour city, says it belongs to whoever reaches it first. Every week both cities dig toward it."],
 		["THE HOLLOW DEEP", "On Saturday the tunnels break through into the Hollow Deep. Sign up at the War Call, hold the Crystal, and your city takes a share of the enemy treasury."]]
 	var mine := str(city.get("city", ""))
+	if ps != null and ps.inbox_on():
+		ps.inbox_add("Story: The Heartseam", "", func(): _lore_page(pages, 0, mine))
+		return
 	_lore_page(pages, 0, mine)
 
 
@@ -1737,7 +1776,7 @@ func set_war_banner(text: String) -> void:
 		var b := UI.add_button(row, "CITY", "amber", 52, 18)
 		b.custom_minimum_size = Vector2(110, 48)
 		b.pressed.connect(func(): open_panel("city"))
-	war_banner.visible = text != ""
+	war_banner.visible = text != "" and not (ps != null and ps.inbox_on() and boss_banner != null and boss_banner.visible)
 	war_banner_label.text = text
 
 
@@ -1759,6 +1798,8 @@ func _show_announce(a) -> void:
 		return
 	announce_seen = text
 	toast("ANNOUNCEMENT: " + text, UI.GOLD)
+	if ps != null and ps.inbox_on():
+		ps.inbox_add("News from the moderators", text)
 	log_msg("ANNOUNCEMENT: " + text, UI.GOLD)
 
 

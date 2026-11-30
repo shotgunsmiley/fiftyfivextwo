@@ -116,7 +116,18 @@ def t_daily_quests_untouched():
     return 'the daily quests endpoint still works'
 
 
-for name, fn in [('gate', t_gate), ('steps', t_steps), ('grandfather', t_grandfather), ('daily quests', t_daily_quests_untouched)]:
+def t_popup_prefs():
+    a, b = reg(), reg()
+    raises('bad_style', lambda: P['/prefs/popup'](a, {'style': 'nope'}))
+    P['/prefs/popup'](a, {'style': 'inbox'})
+    P['/prefs/popup'](b, {'style': 'inbox'})
+    P['/prefs/popup'](b, {'style': 'talk'})
+    c = G['/prefs/popup'](a, {})['counts']
+    assert c['inbox'] == 1 and c['talk'] == 1 and len(c) == 11, c
+    return 'players save their pop-up style; everyone can see how many use each'
+
+
+for name, fn in [('popup prefs', t_popup_prefs), ('gate', t_gate), ('steps', t_steps), ('grandfather', t_grandfather), ('daily quests', t_daily_quests_untouched)]:
     check(name, fn)
 for s, n, d in RESULTS:
     print('%s: %s - %s' % (s, n, d))
