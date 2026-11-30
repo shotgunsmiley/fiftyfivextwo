@@ -151,6 +151,7 @@ var boss_heard := {}          # "<k>:<what>" -> true, so each warning plays once
 var boss_rewards_seen := {}
 var boss_banner_t := 0.0
 var ps                        # popup_style.gd: how windows open (the player's pick)
+var toast_tween: Tween = null
 
 
 func _ready() -> void:
@@ -424,8 +425,8 @@ func _build_hud() -> void:
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	toast_label.offset_left = 30
-	toast_label.offset_right = -30
+	toast_label.offset_left = 130         # clear of the X in either corner, in every style
+	toast_label.offset_right = -130
 	toast_label.offset_top = 14
 	toast_label.visible = false
 	toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -596,6 +597,8 @@ func update_hud() -> void:
 		hud["ore_" + k].text = UI.n(ore.get(k, 0))
 	var shown := str(profile.get("shown_title", ""))
 	hud["level"].text = "Lv %s %s" % [UI.n(profile.get("level", 1)), shown if shown != "" else str(profile.get("title", ""))]
+	if ps != null and ps.inbox_on():
+		hud["level"].text = "Lv %s" % UI.n(profile.get("level", 1))     # room for the INBOX button
 	var xs := float(profile.get("xp_level_start", 0))
 	var xn := float(profile.get("xp_next", 25))
 	hud["xp"].value = clampf((float(profile.get("xp", 0)) - xs) / maxf(1.0, xn - xs), 0.0, 1.0)
@@ -959,8 +962,12 @@ func toast(text: String, color: Color = UI.WHITE) -> void:
 	toast_label.add_theme_color_override("font_color", color)
 	toast_label.visible = true
 	toast_label.modulate.a = 1.0
+	# one fade at a time: an older toast's fade must not hide this one early
+	if toast_tween != null and toast_tween.is_valid():
+		toast_tween.kill()
 	var tw := create_tween()
-	tw.tween_interval(2.4)
+	toast_tween = tw
+	tw.tween_interval(1.4 if ps != null and ps.toasts_waiting() else 2.4)
 	tw.tween_property(toast_label, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(func():
 		toast_label.visible = false
@@ -997,6 +1004,8 @@ func _place_world_overlay() -> void:
 	msg_log.visible = not full
 	minimap.visible = not full and world.area != "cabin"
 	var y := SHORT_TOP if low else 1.0
+	if low and ps != null:
+		y = ps.short_top(current)          # the log sits just above the window, whatever the style
 	msg_log.anchor_left = 0.0
 	msg_log.anchor_right = 0.78
 	msg_log.anchor_top = y
@@ -1297,18 +1306,21 @@ func _build_boss_banner() -> void:
 	boss_banner = PanelContainer.new()
 	boss_banner.add_theme_stylebox_override("panel", UI.box(Color("#3a1712"), Color("#ff9a5a"), 3, 0))
 	boss_banner.visible = false
+	# 1.5: a thin strip; only its GO button catches taps, the rest lets taps through to the world
+	boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(boss_banner)
 	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8)
 	boss_banner.add_child(row)
 	boss_banner_label = Label.new()
-	boss_banner_label.add_theme_font_size_override("font_size", 21)
+	boss_banner_label.add_theme_font_size_override("font_size", 17)
 	boss_banner_label.add_theme_color_override("font_color", Color("#ffd36b"))
 	boss_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boss_banner_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	boss_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(boss_banner_label)
-	boss_banner_btn = UI.add_button(row, "GO", "red", 52, 20)
+	boss_banner_btn = UI.add_button(row, "GO", "red", 44, 18)
 	boss_banner_btn.custom_minimum_size = Vector2(124, 52)
 	boss_banner_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	boss_banner_btn.pressed.connect(open_boss)
@@ -1532,7 +1544,7 @@ func choose_world(first: bool = false) -> void:
 	UI.add_title(box, "CHOOSE A WORLD", "Same account, same bag. Only the crowd is different.")
 	var status := UI.add_label(box, "Checking who is playing...", 18, UI.MUTED, true)
 	var r: Dictionary = await api.get_json("/worlds")
-	if overlay != shade:
+	if overlay != shade or not is_instance_valid(status):
 		return
 	var list: Array = r.get("worlds", [])
 	if list.is_empty():
@@ -1689,7 +1701,8 @@ func _on_player_tapped(nm: String) -> void:
 		if not rr.get("ok", false) and str(rr.get("error", "")) != "slow_mode":
 			error_toast(rr))
 	var r: Dictionary = await api.get_json("/player?name=%s" % nm.uri_encode())
-	if overlay != shade:
+	# (closed while we waited: the card and its labels are gone)
+	if overlay != shade or not is_instance_valid(info):
 		return
 	if not r.get("ok", false):
 		info.text = str(r.get("message", "Could not look them up."))
@@ -1765,16 +1778,19 @@ func set_war_banner(text: String) -> void:
 			return
 		war_banner = PanelContainer.new()
 		war_banner.add_theme_stylebox_override("panel", UI.box(Color("#1d2440"), Color("#ffd36b"), 3, 0))
+		war_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layout.add_child(war_banner)
 		if boss_banner != null:
 			layout.move_child(war_banner, boss_banner.get_index() + 1)
 		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		war_banner.add_child(row)
-		war_banner_label = UI.add_label(row, "", 20, Color("#ffd36b"))
+		war_banner_label = UI.add_label(row, "", 16, Color("#ffd36b"))
 		war_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		war_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var b := UI.add_button(row, "CITY", "amber", 52, 18)
-		b.custom_minimum_size = Vector2(110, 48)
+		war_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var b := UI.add_button(row, "CITY", "amber", 44, 16)
+		b.custom_minimum_size = Vector2(96, 44)
 		b.pressed.connect(func(): open_panel("city"))
 	war_banner.visible = text != "" and not (ps != null and ps.inbox_on() and boss_banner != null and boss_banner.visible)
 	war_banner_label.text = text

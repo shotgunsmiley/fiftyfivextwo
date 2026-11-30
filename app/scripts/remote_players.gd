@@ -238,19 +238,23 @@ func position_of(nm: String):
 
 # The player whose body is under a tap, or "".
 func pick(screen_pos: Vector2, cam: Camera3D) -> String:
+	# 1.5: a direct hit on the body only (about half a metre round it on screen, 30-64 px),
+	# so tapping the ground near a passer-by walks instead of opening their card
 	var best := ""
-	var best_d := 70.0
+	var best_s := 1.0
 	for nm in others.keys():
 		var h: Node3D = others[nm]["n"]
 		if not is_instance_valid(h) or not h.visible:
 			continue
-		for y in [0.6, 1.3]:
+		for y in [0.5, 1.0, 1.5]:
 			var at := h.position + Vector3(0, y, 0)
 			if cam.is_position_behind(at):
 				continue
-			var d := cam.unproject_position(at).distance_to(screen_pos)
-			if d < best_d:
-				best_d = d
+			var a := cam.unproject_position(at)
+			var r := clampf(a.distance_to(cam.unproject_position(at + cam.global_transform.basis.x * 0.42)), 30.0, 64.0)
+			var sc := a.distance_to(screen_pos) / r
+			if sc < best_s:
+				best_s = sc
 				best = nm
 	return best
 
