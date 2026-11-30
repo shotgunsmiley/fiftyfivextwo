@@ -320,7 +320,8 @@ def session_user(token):
 # ---------------------------------------------------------------------------
 # LEVELS
 # ---------------------------------------------------------------------------
-LEVEL_TITLES = [(30, 'Void Walker'), (20, 'Crystal Warden'), (15, 'Deep Delver'), (10, 'Vein Seeker'),
+LEVEL_TITLES = [(99, 'Heartseam Legend'), (90, 'Elder of the Deep'), (75, 'Heartseam Keeper'), (60, 'Deepborn'),
+                (50, 'Vein Master'), (40, 'Rift Breaker'), (30, 'Void Walker'), (20, 'Crystal Warden'), (15, 'Deep Delver'), (10, 'Vein Seeker'),
                 (6, 'Ore Hound'), (3, 'Tunnel Rat'), (1, 'Pebble Picker')]
 
 def level_for(xp):

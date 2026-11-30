@@ -1,6 +1,6 @@
 extends VBoxContainer
 # 1.5 TOWN LIFE - your skills and the town's shared goals in one place.
-# Six skills to level 30 and a Total Level; the Wishing Well, the Emblem Crystal and the lamps,
+# Six skills to level 99 and a Total Level; the Wishing Well, the Emblem Crystal and the lamps,
 # which every player online fills together; your buffs; and the Town Crier's news.
 
 const UI = preload("res://scripts/ui.gd")
@@ -109,7 +109,7 @@ func redraw() -> void:
 		var stars := int(col.get("stars", {}).get(str(sk.get("id", "")), 0))
 		if stars > 0:
 			l.text += " " + "*".repeat(stars)
-		if int(sk.get("level", 1)) >= 30 and stars < 5:
+		if int(sk.get("level", 1)) >= 99 and stars < 5:
 			var sid := str(sk.get("id", ""))
 			var rb := UI.add_button(row, "REKINDLE", "void", 44, 16)
 			rb.custom_minimum_size.x = 130
