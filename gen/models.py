@@ -65,6 +65,7 @@ PALETTE = [
     ('#c9b48a', False),  # 55 fish belly
     ('#6a7f8a', False),  # 56 fish back
     ('#c4ccd6', False),  # 57 polished steel (sword blades)
+    ('#ffcf7a', True),   # 58 window glass (glow surface: dark by day, lit at night - see glow.gdshader)
 ]
 P = {'skin': 0, 'hair': 1, 'shirt': 2, 'pants': 3, 'accent': 4, 'pick': 5, 'wood_d': 6, 'wood': 7, 'wood_l': 8,
      'stone_d': 9, 'stone': 10, 'stone_l': 11, 'boots': 12, 'belt': 13, 'gold': 14, 'iron_d': 15, 'iron': 16,
@@ -73,7 +74,7 @@ P = {'skin': 0, 'hair': 1, 'shirt': 2, 'pants': 3, 'accent': 4, 'pick': 5, 'wood
      'roof_d': 33, 'hall_roof': 34, 'plaster': 35, 'door': 36, 'parch': 37, 'cave_floor': 38, 'cave_wall': 39,
      'banner': 40, 'teal_d': 41, 'leaf': 42, 'leaf_d': 43, 'thatch': 44, 'thatch_d': 45, 'eye': 46,
      'slate': 47, 'slate_d': 48, 'amber': 49, 'garnet': 50, 'sapphire': 51, 'snow': 52, 'water': 53, 'mush': 54,
-     'fish_l': 55, 'fish': 56, 'steel': 57}
+     'fish_l': 55, 'fish': 56, 'steel': 57, 'window': 58}
 
 # Material id per palette index: picks the pixel-texture tile the v5 world shader lays over the colour.
 # 0 plain, 1 cloth, 2 wood, 3 stone, 4 cobble, 5 foliage, 6 dirt, 7 roof, 8 metal, 9 plaster, 10 leather, 11 hair, 12 straw, 13 ore
@@ -557,12 +558,12 @@ def m_town_props():
 def window(m, x, y, z, face, w=0.7, h=0.8):
     """Dark window with a timber frame on a wall facing +z (face=1) or +x (face=2)."""
     if face == 1:
-        m.box(x, y, z + 0.02, w, h, 0.06, 'door')
+        m.box(x, y, z + 0.02, w, h, 0.06, 'window')
         m.box(x, y - h / 2 - 0.05, z + 0.06, w + 0.2, 0.1, 0.12, 'wood_d')
         m.box(x, y + h / 2 + 0.04, z + 0.05, w + 0.14, 0.08, 0.1, 'wood_d')
         m.box(x, y, z + 0.06, 0.06, h, 0.06, 'wood_d')
     else:
-        m.box(z + 0.02, y, x, 0.06, h, w, 'door')
+        m.box(z + 0.02, y, x, 0.06, h, w, 'window')
         m.box(z + 0.06, y - h / 2 - 0.05, x, 0.12, 0.1, w + 0.2, 'wood_d')
         m.box(z + 0.05, y + h / 2 + 0.04, x, 0.1, 0.08, w + 0.14, 'wood_d')
         m.box(z + 0.06, y, x, 0.06, h, 0.06, 'wood_d')
@@ -1056,6 +1057,8 @@ TOWN.extend(D_LAYOUT)
 TOWN_LIGHTS.extend(D_LIGHTS)
 SPOTS.update(D_SPOTS)
 FOOTPRINTS.update(D_FOOT)
+import dressing          # graphics polish: props beside the buildings, tufts and pebbles where the ground changes
+dressing.build(_sys.modules[__name__])
 TOWN_WALK = districts.TOWN_WALK
 TOWN_SOLIDS = solids(TOWN)
 MINE_SOLIDS = solids(MINE)
@@ -1104,6 +1107,7 @@ def export(path):
              'const MINE_SOLIDS = %s' % gd_value(MINE_SOLIDS),
              'const MATS = %s' % gd_value([MAT_OF.get(next(k for k, v in P.items() if v == i), 0) for i in range(len(PALETTE))]),
              'const FACES = %d' % FACES,
+             'const WINDOW = %d' % P['window'],
              'const WANDER = %s' % gd_value(WANDER),
              'const CABIN = %s' % gd_value(CABIN),
              'const CABIN_LIGHTS = %s' % gd_value(CABIN_LIGHTS),

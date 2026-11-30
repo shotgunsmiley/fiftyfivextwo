@@ -11,11 +11,14 @@ extends RefCounted
 const MD = preload("res://scripts/model_data.gd")
 const WORLD_SHADER = preload("res://shaders/world.gdshader")
 const ATLAS = preload("res://textures/atlas.png")
+const NOISE = preload("res://textures/noise.png")
+const GLOW_SHADER = preload("res://shaders/glow.gdshader")
 
 static var _cache := {}
 static var _solid: ShaderMaterial = null
 static var _hero: ShaderMaterial = null
-static var _glow: StandardMaterial3D = null
+static var _glow: ShaderMaterial = null
+static var _ground: ShaderMaterial = null
 
 
 static func solid_material() -> ShaderMaterial:
@@ -23,7 +26,17 @@ static func solid_material() -> ShaderMaterial:
 		_solid = ShaderMaterial.new()
 		_solid.shader = WORLD_SHADER
 		_solid.set_shader_parameter("atlas", ATLAS)
+		_solid.set_shader_parameter("noise", NOISE)
 	return _solid
+
+
+# graphics polish: the town terrain gets its own copy of the world material that picks the
+# texture per ground zone (grass, dirt, cobble, sand) and adds broad colour variation
+static func ground_material() -> ShaderMaterial:
+	if _ground == null:
+		_ground = solid_material().duplicate()
+		_ground.set_shader_parameter("is_ground", true)
+	return _ground
 
 
 static func hero_material() -> ShaderMaterial:
@@ -36,22 +49,31 @@ static func hero_material() -> ShaderMaterial:
 	return _hero
 
 
-static func glow_material() -> StandardMaterial3D:
+static func glow_material() -> ShaderMaterial:
 	if _glow == null:
-		_glow = StandardMaterial3D.new()
-		_glow.vertex_color_use_as_albedo = true
-		_glow.vertex_color_is_srgb = true
-		_glow.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_glow = ShaderMaterial.new()
+		_glow.shader = GLOW_SHADER
 	return _glow
 
 
 static func set_snow(amount: float) -> void:
 	solid_material().set_shader_parameter("snow", clampf(amount, 0.0, 1.0))
+	ground_material().set_shader_parameter("snow", clampf(amount, 0.0, 1.0))
 
 
 static func set_wind(amount: float) -> void:
 	solid_material().set_shader_parameter("wind", amount)
+	ground_material().set_shader_parameter("wind", amount)
+
+
+# graphics polish: one place to set the shader-wide look (LOW graphics, night windows)
+static func set_world_param(name: String, value) -> void:
+	solid_material().set_shader_parameter(name, value)
+	ground_material().set_shader_parameter(name, value)
+
+
+static func set_glow_param(name: String, value) -> void:
+	glow_material().set_shader_parameter(name, value)
 
 
 # overrides: {palette_index: Color} - used to recolour the hero (skin, hair, clothes, pickaxe).
@@ -99,6 +121,8 @@ static func build(model_name: String, overrides: Dictionary = {}, hero: bool = f
 					var f := float(bright[vi]) / 128.0
 					col = Color(col.r * f, col.g * f, col.b * f, 1.0)
 				col.a = mat_a
+			elif ci == MD.WINDOW:
+				col.a = 0.5      # window glass: the glow shader lights it at night
 			st.set_color(col)
 			if glow or not smooth:
 				st.set_normal(nrm)

@@ -26,6 +26,7 @@ const SKY_SHADER = preload("res://shaders/sky.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
 const CLOUDS = preload("res://textures/clouds.png")
 const PixelFont = preload("res://scripts/pixel_font.gd")
+const GfxScript = preload("res://scripts/gfx.gd")
 const PLACE_NAMES := {"mine": "The Deep Veins", "forge": "Forge", "arena": "Sand Duel", "hall": "Hall of Chance", "exchange": "Ultimate Exchange",
 	"garden": "Flower Garden", "tavern": "Tavern", "board": "Notice Board", "market": "Market", "network": "Emblem Crystal", "tailor": "The Tailor"}
 # long-press "examine" lines
@@ -150,6 +151,8 @@ var pet_t := 0.0
 var weather: CPUParticles3D = null
 var season := ""
 var night := 0.0
+var gfx = null             # graphics polish (1.5): blob shadows, bloom, haze, motes - see gfx.gd
+var gfx_quality := "auto"  # player setting (ME > MORE > GRAPHICS): "auto", "high" or "low"
 var brightness := 1.0      # player setting (ME > MORE > BRIGHTNESS): 1.0, 1.2 or 1.4
 var sky_timer := 0.0
 var lantern: OmniLight3D = null
@@ -201,6 +204,10 @@ func _ready() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	add_child(sun)
+	gfx = GfxScript.new()
+	add_child(gfx)
+	gfx.setup(self)
+	gfx.set_quality(gfx_quality)
 	camera = Camera3D.new()
 	camera.fov = 55.0
 	camera.far = 160.0
@@ -412,6 +419,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		lantern.light_energy = 1.6
 		lantern.position = Vector3(0.3, 1.6, 0.2)
 		hero.add_child(lantern)
+	gfx.on_area(area_name, layout)
 	_set_weather_visible(town)
 	_build_grid({"town": 14.5, "cabin": 3.9}.get(area_name, 8.5))
 	var spawn_key: String = {"town": "town_spawn", "cabin": "cabin_spawn", "lake": "lake_spawn", "expedition": "exped_spawn"}.get(area_name, "mine_spawn")
@@ -532,6 +540,7 @@ func _update_sky(force: bool = false) -> void:
 	env.ambient_light_energy = lerpf(1.0, 1.15, day)
 	env.tonemap_exposure = (1.0 + 0.2 * night) * brightness
 	env.fog_light_color = hor
+	gfx.on_sky(hor, day, night, dusk)
 	for f in flickers:
 		if f["kind"] == "fire":
 			f["base_now"] = float(f["base"]) * (1.0 + night * 0.9)
@@ -1854,29 +1863,13 @@ func _build_signs() -> void:
 		to_b = to_b.normalized()
 		var side := to_b.cross(Vector3.UP).normalized()
 		var at := sp + to_b * 1.1 + side * 1.25
-		var post := Node3D.new()
+		var name: String = PLACE_NAMES.get(id, id.capitalize())
+		# 1.5: a framed plank board on a capped post (gfx.gd), same size as before
+		var post: Node3D = gfx.signpost(0.24 + 0.115 * name.length(), 0.46, 1.75)
 		post.position = at
 		area_root.add_child(post)
-		var wood := StandardMaterial3D.new()
-		wood.albedo_color = Color("#6b4a2e")
-		var dark := StandardMaterial3D.new()
-		dark.albedo_color = Color("#3f2a18")
-		var pole := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.12, 1.9, 0.12)
-		pm.material = dark
-		pole.mesh = pm
-		pole.position = Vector3(0, 0.95, 0)
-		post.add_child(pole)
-		var board := MeshInstance3D.new()
-		var bmesh := BoxMesh.new()
-		var name: String = PLACE_NAMES.get(id, id.capitalize())
-		bmesh.size = Vector3(0.24 + 0.115 * name.length(), 0.42, 0.07)
-		bmesh.material = wood
-		board.mesh = bmesh
-		board.position = Vector3(0, 1.75, 0)
-		post.add_child(board)
-		for side_z in [0.045, -0.045]:
+		var face_z: float = post.get_meta("face_z")
+		for side_z in [face_z, -face_z]:
 			var l := Label3D.new()
 			l.text = name
 			l.font_size = 46

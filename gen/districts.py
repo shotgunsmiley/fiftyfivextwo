@@ -494,13 +494,15 @@ def build(g):
                 xa, xb, za, zb = x0 + i * cell, x0 + (i + 1) * cell, z0 + k * cell, z0 + (k + 1) * cell
                 p = [(xa, ground_height(xa, za), za), (xb, ground_height(xb, za), za), (xb, ground_height(xb, zb), zb), (xa, ground_height(xa, zb), zb)]
                 h = math.sin(i * 12.9898 + k * 78.233) * 43758.5453
-                tint = 0.93 + 0.12 * (h - math.floor(h))
+                tint = 0.955 + 0.07 * (h - math.floor(h))   # gentler patchwork: the shader adds broad variation
                 c = [[v * tint for v in ground_colour(q[0], q[2])] for q in p]
                 m.tri(p[0], p[3], p[2], 'grass', vc=[c[0], c[3], c[2]])
                 m.tri(p[0], p[2], p[1], 'grass', vc=[c[0], c[2], c[1]])
         return m
     M['town_ground'] = tiled_field(-66, 66, -32, 32, 1.5)
     g.town_height = ground_height
+    g.ground_colour = ground_colour
+    g.walk_dist = walk_dist
 
     # ================================================================== TOWN DRESSING (v1.1 overhaul)
     fence = Mesh()               # 3 m of split-rail fence
