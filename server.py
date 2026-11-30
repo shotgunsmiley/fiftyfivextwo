@@ -19,7 +19,7 @@ SESSION_DAYS = 30
 MINT_POLICY = os.environ.get('FIFTYFIVEXTWO_MINT_POLICY', 'nodes_only').strip()
 if MINT_POLICY not in ('nodes_only', 'classic'):
     MINT_POLICY = 'nodes_only'
-STARTER_EMBLEMS = int(os.environ.get('FIFTYFIVEXTWO_STARTER_EMBLEMS', '10'))
+STARTER_EMBLEMS = int(os.environ.get('FIFTYFIVEXTWO_STARTER_EMBLEMS', '0'))   # 1.5: 0 - only mining makes Emblems; new players get a starter pickaxe instead
 DB_LOCK = threading.RLock()
 
 def now():
@@ -822,6 +822,11 @@ def h_register(b, ip):
         move('mint', U(u['uid']), 25, 'welcome_bonus')
     elif STARTER_EMBLEMS > 0:
         move('mint', U(u['uid']), STARTER_EMBLEMS, 'starter grant (one time)')
+    if 'pickaxe' not in u['gear']:
+        # 1.5: a free iron pickaxe instead of starter Emblems (it opens the Crystal Grotto once you reach level 8)
+        r = RECIPES['iron_pickaxe']
+        u['gear']['pickaxe'] = {'recipe': 'iron_pickaxe', 'name': r['name'], 'slot': 'pickaxe', 'tier': 'iron', 'stars': 0,
+                                'dur': r['durability'], 'max_dur': r['durability'], 'starter': True}
     token = create_session(u['uid'])
     save()
     return {'ok': True, 'token': token, 'profile': profile_view(u)}

@@ -42,17 +42,17 @@ def t_prices():
     assert r['crystal_pickaxe']['cost_emblems'] == 35 and r['void_pickaxe']['cost_emblems'] == 90
     assert S.T_ENTRY == 20
     u = reg()
+    assert u['gear']['pickaxe']['recipe'] == 'iron_pickaxe' and u['gear']['pickaxe']['max_dur'] == 600   # 1.5: starter pickaxe
+    S.move('house', S.U(u['uid']), 10, 'test')
     u['ore']['iron'], u['ore']['coal'] = 12, 8
-    S.h_forge(u, {'recipe': 'iron_pickaxe'})          # the 10 Emblems starter grant is enough
-    assert u['balance'] == 0 and u['gear']['pickaxe']['max_dur'] == 600
-    return 'iron gear 10 Emblems / 600 durability (starter grant buys a first pickaxe); crystal 35, void 90; cup 20 Emblems'
+    S.h_forge(u, {'recipe': 'iron_gauntlets'})
+    assert u['balance'] == 0
+    return 'iron gear 10 Emblems / 600 durability (new players start with an iron pickaxe); crystal 35, void 90; cup 20 Emblems'
 
 
 def t_repair_ore():
     u = reg()
-    u['ore']['iron'], u['ore']['coal'] = 12, 8
-    S.h_forge(u, {'recipe': 'iron_pickaxe'})
-    g = u['gear']['pickaxe']
+    g = u['gear']['pickaxe']                         # the starter iron pickaxe
     g['dur'] = 0
     v = S.gear_view(u)['pickaxe']
     assert v['repair_cost'] == 0 and v['repair_ore'] == {'iron': 150} and not v['can_repair']
@@ -97,8 +97,6 @@ def t_old_gear():
 
 def t_upgrade_ore():
     u = reg()
-    u['ore']['iron'], u['ore']['coal'] = 12, 8
-    S.h_forge(u, {'recipe': 'iron_pickaxe'})
     c = S.upgrade_cost(u['gear']['pickaxe'])
     assert c['ore'] == {'iron': 25} and c['emblems'] == 6
     return 'upgrades soak up ore: 25 / 50 / 75 iron per star'

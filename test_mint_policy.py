@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mint-policy tests (default nodes_only): Emblems are created ONLY by hourly phone-node rewards,
-plus a one-time starter grant per new account. Veins and quests give ore and XP, not Emblems."""
+(1.5: no starter grant; new accounts get an iron pickaxe). Veins and quests give ore and XP, not Emblems."""
 import os, sys, tempfile, importlib.util, traceback
 
 os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
@@ -37,9 +37,10 @@ def t_starter():
     r = S.h_register({'username': 'Fresh', 'password': 'secret123', 'dob': '1990-01-01', 'terms_accepted': True, 'terms_version': '2026-11-21'}, '1.1.1.1')
     u = S.DB['users'][r['profile']['uid']]
     STATE['u'] = u
-    assert u['balance'] == S.STARTER_EMBLEMS == 10, u['balance']
-    assert reasons() == {'starter grant (one time)': 10}
-    return 'new account gets a one-time %d Emblems starter grant' % S.STARTER_EMBLEMS
+    assert u['balance'] == S.STARTER_EMBLEMS == 0, u['balance']
+    assert reasons() == {}
+    assert u['gear']['pickaxe']['tier'] == 'iron'
+    return 'new account gets a free iron pickaxe and no Emblems (only mining makes Emblems)'
 
 def perfect_strike(u):
     st = S.h_mine_start(u, {'tier': 1})
@@ -81,11 +82,11 @@ def t_node_mints():
     before = u['balance']
     paid = S.settle_node_rewards(up_to_epoch=2)
     assert paid == 4 and u['balance'] == before + 4          # 9 units / 2 per Emblems = 4, 1 unit carried
-    assert set(reasons()) == {'starter grant (one time)', 'node reward'}
+    assert set(reasons()) == {'node reward'}
     acc = S.DB['accounts']
     circ = sum(x['balance'] for x in S.DB['users'].values())
     assert circ + sum(acc.values()) == 0
-    return 'only two sources of new Emblems in the ledger: starter grant + node rewards; ledger balanced'
+    return 'only one source of new Emblems in the ledger: node rewards; ledger balanced'
 
 def t_classic_switch():
     S.MINT_POLICY = 'classic'

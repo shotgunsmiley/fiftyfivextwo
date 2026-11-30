@@ -165,7 +165,7 @@ def t_luck_limit():
 
 def t_only_mining_mints():
     """Every new Emblem must come from mining: node rewards, the Foreman, and the city's share of those."""
-    allowed = ('node reward', 'foreman buyback', 'city mining share', 'starter grant (one time)')
+    allowed = ('node reward', 'foreman buyback', 'city mining share')
     bad = []
     for e in S.DB.get('ledger', [])[-5000:]:
         if e.get('from') == 'mint' or e.get('src') == 'mint':
