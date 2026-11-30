@@ -15,7 +15,16 @@ rm -rf "$W"; mkdir -p "$W/sdk/platform-tools" "$W/sdk/build-tools/34.0.0" "$W/cl
 printf '#!/bin/sh\necho "Android Debug Bridge version 1.0.41"\n' > "$W/sdk/platform-tools/adb"
 printf '#!/bin/sh\nexit 1\n' > "$W/sdk/build-tools/34.0.0/apksigner"
 chmod +x "$W/sdk/platform-tools/adb" "$W/sdk/build-tools/34.0.0/apksigner"
-curl -sfLo "$W/apksig.jar" https://repo1.maven.org/maven2/com/android/tools/build/apksig/2.3.0/apksig-2.3.0.jar
+# APKSIG_JAR=/path/to/apksig-2.3.0.jar skips the download (Maven Central is sometimes flaky); else retry a few times
+if [ -n "$APKSIG_JAR" ] && [ -f "$APKSIG_JAR" ]; then
+  cp "$APKSIG_JAR" "$W/apksig.jar"
+else
+  for i in 1 2 3 4; do
+    curl -sfLo "$W/apksig.jar" https://repo1.maven.org/maven2/com/android/tools/build/apksig/2.3.0/apksig-2.3.0.jar && break
+    echo "apksig download failed, retrying ($i)" >&2; sleep $((i * 3))
+  done
+  [ -s "$W/apksig.jar" ] || { echo "could not download apksig" >&2; exit 1; }
+fi
 cp -r "$ROOT/app" "$W/app"
 sed -i 's/package\/signed=true/package\/signed=false/' "$W/app/export_presets.cfg"
 CFG="$HOME/.config/godot/editor_settings-4.4.tres"

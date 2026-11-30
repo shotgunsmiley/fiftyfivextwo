@@ -69,7 +69,7 @@ func _here() -> Dictionary:
 
 
 func on_area(area: String) -> void:
-	_area = area if area in ["town", "mine", "lake"] else ""
+	_area = area if area in ["town", "mine", "lake", "hollow"] else ""
 	_busy = ""
 	var m := _here()
 	m["t"] = "at"

@@ -176,11 +176,11 @@ def t_legend_fish():
 def t_rekindle():
     u = reg()
     raises('not_yet', lambda: P['/town/rekindle'](u, {'skill': 'fishing'}))
-    TL.add_skill_xp(u, 'fishing', 25 * 30 * 30)
+    TL.add_skill_xp(u, 'fishing', 25 * TL.SKILL_CAP * TL.SKILL_CAP)
     assert 'cap_fishing' in TL.T()['firsts'] and 'Master of Fishing' in S.earned_titles(u)
     r = P['/town/rekindle'](u, {'skill': 'fishing'})
     assert r['stars'] == 1 and TL.L(u)['skills']['fishing'] == 0 and 'Rekindled' in S.earned_titles(u)
-    return 'level 30 is a world first and a title; Rekindle resets the skill for a star'
+    return 'level 99 is a world first and a title; Rekindle resets the skill for a star'
 
 
 def t_charter():
@@ -290,7 +290,19 @@ def t_no_mint():
     return 'nothing in collections mints Emblems'
 
 
-for name, fn in [('view', t_view), ('curios + scraps', t_curios_and_scraps), ('drops from play', t_drops_from_play),
+def t_skill_cape():
+    u = reg()
+    TL.add_skill_xp(u, 'mining', 25 * 98 * 98 - 1)
+    assert not TL.L(u).get('capes')
+    TL.add_skill_xp(u, 'mining', 5)
+    assert TL.L(u)['capes'].get('mining')
+    TL.add_skill_xp(u, 'mining', 1000)            # only one cape per skill
+    capes = [w for w in S.DB['items'].values() if w.get('owner') == u['uid'] and w.get('source') == 'skill99']
+    assert len(capes) == 1 and capes[0]['bound'] and capes[0]['name'] == 'Mining Cape', capes
+    return 'reaching 99 gives that skill\'s cape once (bound, cosmetic)'
+
+
+for name, fn in [('skill cape', t_skill_cape), ('view', t_view), ('curios + scraps', t_curios_and_scraps), ('drops from play', t_drops_from_play),
                  ('legendary fish', t_legend_fish), ('rekindle + firsts', t_rekindle), ('charter', t_charter),
                  ('commission + riddle', t_commission_and_riddle), ('seeds + plot', t_seeds), ('spectators', t_spectators),
                  ('apprentice', t_apprentice), ('monster tiers', t_monster_tiers), ('no mint', t_no_mint)]:

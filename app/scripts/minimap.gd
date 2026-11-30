@@ -68,7 +68,7 @@ func _draw() -> void:
 		return
 	var w = M.world
 	var c := Vector2(R + 4, R + 4)
-	var cave: bool = w.area in ["mine", "lake", "expedition"]
+	var cave: bool = w.area in ["mine", "lake", "expedition", "hollow"]
 	# frame and ground
 	draw_circle(c, R + 4, Color("#2b2724"))
 	draw_circle(c, R, Color("#3a5a2e") if w.area == "town" else (Color("#4a3d30") if cave else Color("#5a4632")))

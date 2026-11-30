@@ -10,6 +10,7 @@ const WorldScript = preload("res://scripts/world.gd")
 const NodeScript = preload("res://scripts/node_client.gd")
 const LoginScript = preload("res://scripts/screens/login.gd")
 const LiveScript = preload("res://scripts/live.gd")
+const WarScript = preload("res://scripts/war.gd")
 const SCREENS := {
 	"mine": preload("res://scripts/screens/mine_panel.gd"),
 	"forge": preload("res://scripts/screens/forge.gd"),
@@ -23,6 +24,8 @@ const SCREENS := {
 	"expedition": preload("res://scripts/screens/expedition.gd"),
 	"fishing": preload("res://scripts/screens/fishing.gd"),
 	"cabin": preload("res://scripts/screens/cabin.gd"),
+	"mod": preload("res://scripts/screens/mod_panel.gd"),
+	"city": preload("res://scripts/screens/city.gd"),
 	"market": preload("res://scripts/screens/market.gd"),
 	"network": preload("res://scripts/screens/network.gd"),
 	"boss": preload("res://scripts/screens/boss_panel.gd"),
@@ -36,6 +39,7 @@ const SCREENS := {
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
+const PopupStyle = preload("res://scripts/popup_style.gd")
 # 1.3 menu layout. Menus open as sheets from the bottom: short (bottom half, the world stays in view)
 # or tall (up to the top bar). These always open short: the areas, and screens that show your adventurer.
 const FIXED_SHORT := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor", "menu"]
@@ -51,8 +55,8 @@ const DEST := {"town": ["house", "TOWN"], "mine": ["pickaxe", "MINE"], "forge": 
 	"hall": ["dice", "HALL"], "exchange": ["coin", "TRADE"], "tavern": ["bubble", "TAVERN"], "board": ["scroll", "BOARD"],
 	"garden": ["flower", "GARDEN"], "market": ["stall", "MARKET"], "tailor": ["scissors", "TAILOR"], "wardrobe": ["hanger", "WARDROBE"],
 	"network": ["emblem_crystal", "CRYSTAL"], "cabin": ["house", "HOME"], "settings": ["gear", "SETTINGS"], "layout": ["layout", "LAYOUT"],
-	"life": ["star", "TOWN LIFE"]}
-const DEST_ORDER := ["town", "life", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
+	"life": ["star", "TOWN LIFE"], "city": ["banner", "CITY WAR"]}
+const DEST_ORDER := ["town", "city", "life", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
 	"network", "cabin", "settings", "layout"]
 const BAR_DEFAULT := ["town", "mine", "exchange", "tavern"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
@@ -122,6 +126,14 @@ var audio    # audio.gd: ambience and music
 # 1.4 worlds + live players
 var live                      # live.gd
 var overlay_soft := false     # the open overlay is a menu that back / CLOSE may shut
+var war_ctl                   # war.gd: City War battles
+var city_signed := false
+var city := {}                # the latest /city answer
+var war_banner: PanelContainer = null
+var war_banner_label: Label = null
+var is_mod := false           # the server lists this account as a moderator (MOD panel)
+var mod_target := ""          # the player the MOD panel should open on
+var announce_seen := ""
 var follow_name := ""         # FOLLOW: the player your adventurer is walking after
 var follow_t := 0.0
 var friends_t := 0.0
@@ -138,11 +150,13 @@ var boss_banner_btn: Button = null
 var boss_heard := {}          # "<k>:<what>" -> true, so each warning plays once
 var boss_rewards_seen := {}
 var boss_banner_t := 0.0
+var ps                        # popup_style.gd: how windows open (the player's pick)
 
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
+	ps = PopupStyle.new(self)
 	api = ApiScript.new()
 	add_child(api)
 	if str(settings.get("server", "")) != "":
@@ -170,6 +184,9 @@ func _ready() -> void:
 	world.hero_moved.connect(live.on_hero_moved)
 	world.area_ready.connect(live.on_area)
 	world.player_tapped.connect(_on_player_tapped)
+	war_ctl = WarScript.new()
+	war_ctl.setup(self)
+	add_child(war_ctl)
 	world.ground_tapped.connect(func(): follow_name = "")
 	live.ticked.connect(_on_live_tick)
 	live.welcomed.connect(_on_live_welcome)
@@ -293,6 +310,8 @@ func _show_overlay() -> Control:
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(620, 0)
 	center.add_child(v)
+	if ps != null:
+		ps.place_overlay(center)
 	return v
 
 
@@ -315,6 +334,8 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 	go("town")
 	api.post("/heartbeat", {})
 	node.start_session(str(prof.get("uid", "")))
+	_check_staff(me)
+	_city_hello()
 	var ev: Dictionary = me.get("events", {})
 	if ev.has("season"):
 		world.set_season(str(ev["season"]))
@@ -337,6 +358,11 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 		tutorial.on_screen(current)
 	if live.world == 0:
 		choose_world(true)
+	ps.apply()
+	# 1.5: ask once how windows should open (not during the tutorial, not over another window)
+	get_tree().create_timer(8.0).timeout.connect(func():
+		if tutorial == null:
+			ps.first_run_prompt())
 
 
 func _set_hud_visible(v: bool) -> void:
@@ -377,6 +403,7 @@ func _build_hud() -> void:
 	hud["world"].custom_minimum_size = Vector2(84, 44)
 	hud["world"].size_flags_horizontal = Control.SIZE_SHRINK_END
 	hud["world"].pressed.connect(func(): play("click"); choose_world())
+	ps.make_inbox_button(r1)
 	var me := UI.add_button(r1, "ME", "teal", 55, 20)
 	me.custom_minimum_size = Vector2(84, 44)
 	me.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -466,6 +493,10 @@ func _apply_counters() -> void:
 
 
 func is_short(pname: String) -> bool:
+	if ps != null:
+		var o: int = ps.short_override(pname)
+		if o != -1:
+			return o == 1
 	if pname in FIXED_SHORT:
 		return true
 	if pname in SHEET_PANELS:
@@ -487,7 +518,10 @@ func set_sheet(pname: String, short: bool) -> void:
 	if current == pname:
 		var screen = screens.get(pname)
 		if screen != null and screen.get_parent() != null and screen.get_parent().get_parent() is Control:
-			screen.get_parent().get_parent().anchor_top = SHORT_TOP if short else 0.0
+			if ps != null and ps.owns_geometry():
+				ps.frame(screen.get_parent().get_parent(), pname)
+			else:
+				screen.get_parent().get_parent().anchor_top = SHORT_TOP if short else 0.0
 		_after_sheet_change()
 
 
@@ -503,6 +537,8 @@ func nav_to(key: String) -> void:
 		"menu":
 			if current == "menu":
 				back()
+			elif ps != null and ps.key() == "radial":
+				ps.radial_menu()
 			else:
 				open_panel("menu")
 		"wardrobe", "layout":
@@ -648,6 +684,8 @@ func refresh_profile() -> void:
 	if r.get("ok", false):
 		profile = r["profile"]
 		update_hud()
+		is_mod = r.get("mod", false) == true
+		_show_announce(r.get("announce"))
 
 
 # ---------------------------------------------------------------- travel + panels
@@ -701,6 +739,8 @@ func go(place: String) -> void:
 
 
 func _on_vein_tapped(tier: int) -> void:
+	if world.area == "hollow":
+		return
 	if current != "mine":
 		open_panel("mine")
 	screens["mine"].select_tier(tier)
@@ -734,6 +774,8 @@ func open_panel(pname: String) -> void:
 			# room for the grab handle and the X above the screen's own title
 			var sb: StyleBox = holder.get_theme_stylebox("panel")
 			sb.content_margin_top = 48
+		if ps != null:
+			ps.frame(holder, pname)
 		content.add_child(holder)
 		# the screen fills a plain Control so the close button can sit over its top-right corner
 		var inner := Control.new()
@@ -747,6 +789,8 @@ func open_panel(pname: String) -> void:
 			close_btn = _make_close_button()
 			inner.add_child(close_btn)
 		content.move_child(toast_label, content.get_child_count() - 1)
+		if ps != null:
+			ps.after_add(holder, pname)
 	current = pname
 	_place_world_overlay()
 	_after_sheet_change()
@@ -781,6 +825,8 @@ func close_panel() -> void:
 				content.remove_child(holder)
 				holder.queue_free()
 	close_btn = null
+	if ps != null:
+		ps.on_close()
 
 
 func _make_close_button() -> Button:
@@ -828,12 +874,15 @@ func _make_grab(pname: String) -> Control:
 	pill.offset_top = 16
 	pill.offset_bottom = 24
 	g.add_child(pill)
-	var y0 := [0.0]
+	var y0 := [0.0, 0.0]
 	g.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			if ev.pressed:
 				y0[0] = ev.global_position.y
+				y0[1] = ev.global_position.x
 			else:
+				if ps != null and ps.on_swipe(pname, ev.global_position.x - y0[1], ev.global_position.y - y0[0]):
+					return
 				_on_grab_release(pname, ev.global_position.y - y0[0]))
 	return g
 
@@ -906,6 +955,8 @@ func _notification(what: int) -> void:
 func toast(text: String, color: Color = UI.WHITE) -> void:
 	if toast_label == null:
 		return
+	if ps != null and ps.hold_toast(text, color):
+		return
 	toast_label.text = text
 	toast_label.add_theme_color_override("font_color", color)
 	toast_label.visible = true
@@ -913,7 +964,10 @@ func toast(text: String, color: Color = UI.WHITE) -> void:
 	var tw := create_tween()
 	tw.tween_interval(2.4)
 	tw.tween_property(toast_label, "modulate:a", 0.0, 0.5)
-	tw.tween_callback(func(): toast_label.visible = false)
+	tw.tween_callback(func():
+		toast_label.visible = false
+		if ps != null:
+			ps.next_toast())
 
 
 # ---------------------------------------------------------------- game log + minimap
@@ -1113,6 +1167,8 @@ func badge_toast(id: String) -> void:
 		toast("Your friend reached level 5 - you both got Lantern Trim!", UI.GOLD)
 	else:
 		toast("BADGE EARNED: %s" % BADGE_NAMES.get(id, id), UI.GOLD)
+	if ps != null and ps.inbox_on():
+		ps.inbox_add("Badge: %s" % BADGE_NAMES.get(id, id.capitalize()), "You earned this. See it in ME.")
 	play("rare")
 	vibrate(100)
 
@@ -1457,7 +1513,20 @@ func _poll_boss_book() -> void:
 
 # ================================================================== 1.4 worlds + live players
 # Two worlds share one map, one account and one bag; only the crowd differs.
+# World 2 is closed for now (2026-11-29): everyone plays on World 1 and the picker stays hidden.
+# Set this back to true (and open World 2 on the server) to bring the picker back.
+const WORLD_PICKER := false
+
+
 func choose_world(first: bool = false) -> void:
+	if not WORLD_PICKER:
+		if first or live.world == 0:
+			settings["world"] = 1
+			save_settings()
+			_join_world(1)
+		else:
+			toast("Everyone plays on one world for now.", UI.TEAL_L)
+		return
 	var cover := _show_overlay()
 	overlay_soft = not first
 	var shade := overlay
@@ -1519,7 +1588,7 @@ func _on_live_welcome(wid: int, _worlds: Array) -> void:
 	save_settings()
 	_update_world_badge()
 	_refresh_friend_names()
-	log_msg("You are on World %d. Tap another player to say hello." % wid, UI.TEAL_L)
+	log_msg(("You are on World %d. Tap another player to say hello." % wid) if WORLD_PICKER else "Other players are in town with you. Tap one to say hello.", UI.TEAL_L)
 
 
 func _on_live_tick(p: Dictionary) -> void:
@@ -1545,7 +1614,7 @@ func _update_world_badge() -> void:
 		UI.style_button(b, "stone")
 		return
 	var n: int = world.others.count() + 1
-	b.text = "W%d  %d" % [live.world, n]
+	b.text = ("W%d  %d" % [live.world, n]) if WORLD_PICKER else ("%d HERE" % n)
 	UI.style_button(b, "teal" if live.mode == "live" else ("amber" if live.mode == "poll" else "stone"))
 
 
@@ -1561,6 +1630,13 @@ func _refresh_friend_names() -> void:
 
 # Tap another player: who they are, and what you can do together.
 func _on_player_tapped(nm: String) -> void:
+	if war_ctl != null and war_ctl.in_battle:
+		var mine := str(city.get("city", ""))
+		if world.others.city_of(nm) != "" and world.others.city_of(nm) == mine:
+			toast("%s is on your side." % nm, UI.TEAL_L)
+		else:
+			war_ctl.attack(nm)
+		return
 	play("click")
 	var cover := _show_overlay()
 	overlay_soft = true
@@ -1577,6 +1653,17 @@ func _on_player_tapped(nm: String) -> void:
 	var wave := UI.add_button(r2, "WAVE", "stone", 58, 20)
 	for b in [add, duel, fol, wave]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var r3 := UI.add_row(box, 8)
+	var rep := UI.add_button(r3, "REPORT", "stone", 50, 18)
+	rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rep.pressed.connect(func(): _report_player(nm))
+	if is_mod:
+		var mb := UI.add_button(r3, "MOD", "amber", 50, 18)
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.pressed.connect(func():
+			_close_overlay()
+			mod_target = nm
+			open_panel("mod"))
 	UI.add_button(box, "CLOSE", "stone", 50, 20).pressed.connect(_close_overlay)
 	add.pressed.connect(func():
 		var rr: Dictionary = await api.post("/friend/request", {"username": nm})
@@ -1625,6 +1712,115 @@ func _on_player_tapped(nm: String) -> void:
 	if p.get("friend", false):
 		add.text = "FRIENDS"
 		add.disabled = true
+	if p.get("staff", false):
+		info.text += "\nMODERATOR"
+
+
+# ---------------------------------------------------------------- City War
+func _city_hello() -> void:
+	var r: Dictionary = await api.post("/city/hello", {"dev": OS.get_unique_id()})
+	if not r.get("ok", false):
+		return
+	city = r
+	if not r.get("lore_seen", false):
+		_city_lore()
+
+
+func city_name(key: String) -> String:
+	return {"ember": "Emberhold", "tide": "Tidemark"}.get(key, key)
+
+
+func _city_lore() -> void:
+	var pages := [
+		["THE HEARTSEAM", "Long ago one kingdom stood over a glowing vein of ore called the Heartseam. When the old king died, his twin heirs split the land, and a great quake buried the vein deep beneath the hills."],
+		["TWO CITIES", "EMBERHOLD, the forge city, says the Heartseam is its birthright. TIDEMARK, the harbour city, says it belongs to whoever reaches it first. Every week both cities dig toward it."],
+		["THE HOLLOW DEEP", "On Saturday the tunnels break through into the Hollow Deep. Sign up at the War Call, hold the Crystal, and your city takes a share of the enemy treasury."]]
+	var mine := str(city.get("city", ""))
+	if ps != null and ps.inbox_on():
+		ps.inbox_add("Story: The Heartseam", "", func(): _lore_page(pages, 0, mine))
+		return
+	_lore_page(pages, 0, mine)
+
+
+func _lore_page(pages: Array, i: int, mine: String) -> void:
+	var cover := _show_overlay()
+	var box := UI.add_card(cover, "deep")
+	if i < pages.size():
+		UI.add_label(box, pages[i][0], 34, UI.GOLD, true)
+		var l := UI.add_label(box, pages[i][1], 20, UI.CREAM, true)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UI.add_button(box, "NEXT", "amber", 64, 24).pressed.connect(func(): _lore_page(pages, i + 1, mine))
+		return
+	UI.add_label(box, "WELCOME, CITIZEN OF", 22, UI.CREAM, true)
+	UI.add_label(box, city_name(mine).to_upper(), 40, Color("#ff7a66") if mine == "ember" else Color("#7ab0ff"), true)
+	var l2 := UI.add_label(box, "The game placed you here to keep the cities even. It's your city for good. Got a friend in the other city? You have 24 hours to use their name as a friend code (CITY WAR > MY CITY).", 18, UI.MUTED, true)
+	l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.add_button(box, "FOR %s!" % city_name(mine).to_upper(), "amber", 64, 24).pressed.connect(func():
+		_close_overlay()
+		play("horn")
+		api.post("/city/lore", {}))
+
+
+func set_war_banner(text: String) -> void:
+	if war_banner == null:
+		if layout == null:
+			return
+		war_banner = PanelContainer.new()
+		war_banner.add_theme_stylebox_override("panel", UI.box(Color("#1d2440"), Color("#ffd36b"), 3, 0))
+		layout.add_child(war_banner)
+		if boss_banner != null:
+			layout.move_child(war_banner, boss_banner.get_index() + 1)
+		var row := HBoxContainer.new()
+		war_banner.add_child(row)
+		war_banner_label = UI.add_label(row, "", 20, Color("#ffd36b"))
+		war_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		war_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var b := UI.add_button(row, "CITY", "amber", 52, 18)
+		b.custom_minimum_size = Vector2(110, 48)
+		b.pressed.connect(func(): open_panel("city"))
+	war_banner.visible = text != "" and not (ps != null and ps.inbox_on() and boss_banner != null and boss_banner.visible)
+	war_banner_label.text = text
+
+
+# ---------------------------------------------------------------- moderators + reports
+func _check_staff(me: Dictionary = {}) -> void:
+	if me.is_empty():
+		me = await api.get_json("/me")
+	is_mod = me.get("mod", false) == true
+	_show_announce(me.get("announce"))
+	if me.get("muted") != null:
+		log_msg("A moderator muted your chat %s." % str(me["muted"]), UI.RED)
+
+
+func _show_announce(a) -> void:
+	if typeof(a) != TYPE_DICTIONARY:
+		return
+	var text := str(a.get("text", ""))
+	if text == "" or text == announce_seen:
+		return
+	announce_seen = text
+	toast("ANNOUNCEMENT: " + text, UI.GOLD)
+	if ps != null and ps.inbox_on():
+		ps.inbox_add("News from the moderators", text)
+	log_msg("ANNOUNCEMENT: " + text, UI.GOLD)
+
+
+func _report_player(nm: String) -> void:
+	var cover := _show_overlay()
+	overlay_soft = true
+	var box := UI.add_card(cover, "deep")
+	UI.add_title(box, "REPORT %s" % nm.to_upper(), "A moderator will look at it. False reports can get you muted.")
+	var note := UI.add_input(box, "What happened? (optional)")
+	for pair in [["cheating", "CHEATING OR BOTTING"], ["abuse", "ABUSE OR HARASSMENT"], ["spam", "SPAM"], ["name", "BAD NAME"], ["other", "SOMETHING ELSE"]]:
+		var why: String = pair[0]
+		UI.add_button(box, pair[1], "stone", 52, 18).pressed.connect(func():
+			var rr: Dictionary = await api.post("/report", {"name": nm, "reason": why, "note": note.text})
+			_close_overlay()
+			if rr.get("ok", false):
+				toast("Thanks. Your report was sent.", UI.TEAL_L)
+			else:
+				error_toast(rr))
+	UI.add_button(box, "CANCEL", "stone", 50, 20).pressed.connect(_close_overlay)
 
 
 func _follow_tick(delta: float) -> void:
@@ -1635,7 +1831,7 @@ func _follow_tick(delta: float) -> void:
 		return
 	follow_t = 1.2
 	var at = world.others.position_of(follow_name)
-	if at == null or world.area != "town" and not world.area in ["mine", "lake"]:
+	if at == null or world.area != "town" and not world.area in ["mine", "lake", "hollow"]:
 		toast("%s is not here any more." % follow_name, UI.MUTED)
 		follow_name = ""
 		return

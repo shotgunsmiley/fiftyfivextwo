@@ -320,6 +320,67 @@ func _foreman(st: Dictionary) -> void:
 			var c := UI.add_card(body)
 			_bar(c, "Mining level %d" % int(s["level"]), float(s["xp"]) - float(s["floor"]), maxf(1.0, float(s["next"]) - float(s["floor"])), UI.AMBER)
 	UI.add_button(body, "GO MINING", "amber").pressed.connect(func(): M.go("mine"))
+	await _rift_quest()
+	_buyback()
+
+
+# 1.5: Gutch's quest, "The Rift Below", opens the Void Rift.
+func _rift_quest() -> void:
+	var c := UI.add_card(body, "deep")
+	UI.add_label(c, "QUEST: THE RIFT BELOW", 22, UI.GOLD)
+	var st := UI.add_label(c, "...", 17, UI.MUTED)
+	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var r: Dictionary = await M.api.get_json("/story")
+	if not is_instance_valid(st):
+		return
+	if not r.get("ok", false) or (r.get("story", []) as Array).is_empty():
+		st.text = "Gutch has nothing for you right now."
+		return
+	var q: Dictionary = r["story"][0]
+	var step := str(q.get("step", ""))
+	st.text = str(q.get("text", ""))
+	st.add_theme_color_override("font_color", UI.TEAL_L if step == "done" else UI.CREAM)
+	if step == "veins":
+		_bar(c, "Crystal veins", float(q.get("veins", 0)), float(q.get("veins_need", 5)), UI.TEAL)
+	if step == "new":
+		var b := UI.add_button(c, "TAKE THE JOB" if q.get("can_start", false) else "REACH LEVEL %d FIRST" % int(q.get("start_level", 12)), "amber", 50, 18)
+		b.disabled = not q.get("can_start", false)
+		b.pressed.connect(func(): _act("/story/rift", {"action": "start"}, "Gutch: crack 5 crystal veins and bring me 150 crystal."))
+	elif step == "bring":
+		var h := UI.add_button(c, "HAND IN %d CRYSTAL" % int(q.get("crystal_need", 150)), "amber", 50, 18)
+		h.disabled = not q.get("can_hand_in", false)
+		h.pressed.connect(func(): _act("/story/rift", {"action": "hand_in"}, "The Void Rift is open to you!"))
+
+
+# 1.5: Gutch buys spare ore for a few Emblems a day.
+func _buyback() -> void:
+	var c := UI.add_card(body, "teal")
+	UI.add_label(c, "SELL SPARE ORE", 22, UI.GOLD)
+	var st := UI.add_label(c, "Asking Gutch...", 18, UI.MUTED)
+	var r: Dictionary = await M.api.get_json("/foreman")
+	if not is_instance_valid(st):
+		return
+	if not r.get("ok", false):
+		st.text = str(r.get("message", "Gutch is busy."))
+		return
+	var left := int(r.get("left_today", 0))
+	st.text = "He pays %d more Emblems today (up to %d a day)." % [left, int(r.get("day_cap", 10))]
+	st.add_theme_color_override("font_color", UI.CREAM)
+	var rates: Dictionary = r.get("rates", {})
+	var ore: Dictionary = r.get("ore", {})
+	for k in ["coal", "iron", "crystal", "void"]:
+		var kind: String = k
+		var rate := int(rates.get(kind, 0))
+		var have := int(ore.get(kind, 0))
+		var can := mini(left, have / maxi(1, rate))
+		var row := UI.add_row(c, 8)
+		var l := UI.add_label(row, "%s: %s for 1 Emblem  (you have %s)" % [UI.ore_name(kind), UI.n(rate), UI.n(have)], 17, UI.CREAM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var b := UI.add_button(row, ("SELL FOR %d" % can) if can > 0 else "SELL", "amber", 50, 16)
+		b.custom_minimum_size.x = 150
+		b.disabled = can <= 0
+		b.pressed.connect(func(): _act("/foreman/sell", {"ore": kind}, "Gutch pays you %d Emblems." % can))
 
 
 func _cook(st: Dictionary) -> void:

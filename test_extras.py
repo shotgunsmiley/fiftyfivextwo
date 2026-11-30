@@ -133,8 +133,7 @@ def t_titles_taunt_name():
     assert S.profile_view(u)['shown_title'] == 'Pebble Picker'
     P['/taunt'](u, {'taunt': 3})
     assert S._look(u['uid'])['taunt'] == S.TAUNTS[3]
-    u['ore']['iron'], u['ore']['coal'] = 12, 8
-    S.h_forge(u, {'recipe': 'iron_pickaxe'})
+    assert u['gear'].get('pickaxe'), 'new players start with an iron pickaxe'
     P['/gear/name'](u, {'slot': 'pickaxe', 'name': "Old Betsy"})
     raises('bad_name', lambda: P['/gear/name'](u, {'slot': 'pickaxe', 'name': '<script>'}))
     assert S.profile_view(u)['gear']['pickaxe']['nick'] == 'Old Betsy'

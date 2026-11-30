@@ -78,6 +78,14 @@ var cart_btn: Button
 var chest_btn: Button
 var crack_played := false
 var sess := {}            # this visit to the mine, for the recap when you leave
+# 1.5 steady swing: hands-free mining at about 40% while this screen stays open
+var steady_btn: Button
+var steady_label: Label
+var steady_sid := ""
+var steady_t := 0.0
+var steady_busy := false
+var steady_check: Button
+var steady_check_id := ""
 const MASTERY_COL := {"bronze": Color("#d08a50"), "silver": Color("#d8dde4"), "gold": Color("#ffd36b")}
 const TRAIT_TXT := {"stubborn": "STUBBORN - tougher, +1 ore a hit", "rich": "RICH - +50% ore"}
 
@@ -128,6 +136,16 @@ func init(m) -> void:
 	ex.pressed.connect(func(): M.open_expedition())
 	var lk := UI.add_button(more, "UNDERGROUND LAKE", "teal", 46, 17)
 	lk.pressed.connect(func(): M.open_lake())
+	steady_btn = UI.add_button(more, "STEADY SWING", "stone", 46, 17)
+	steady_btn.pressed.connect(_toggle_steady)
+	steady_label = UI.add_label(self, "", 16, UI.TEAL_L, true)
+	steady_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	steady_label.visible = false
+	steady_check = UI.add_button(self, "STILL MINING?", "amber", 64, 20)
+	steady_check.top_level = true
+	steady_check.custom_minimum_size = Vector2(240, 64)
+	steady_check.visible = false
+	steady_check.pressed.connect(_answer_check)
 	node_label = UI.add_label(self, "", 17, UI.MUTED, true)
 	node_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	M.node.status_changed.connect(func(text: String, color: Color):
@@ -148,6 +166,9 @@ func on_open() -> void:
 
 func on_close() -> void:
 	active = false
+	if steady_sid != "":
+		_steady_off("Steady swing stopped when you left the mine.")
+		M.api.post("/mine/steady", {"action": "stop"})
 	challenge_id = ""
 	bar.setup({})
 	M.world.hero.set_glow(false)
@@ -197,7 +218,7 @@ func _claim_chest() -> void:
 	M.apply(r)
 	var got: Dictionary = r["got"]
 	var what := ("a %s dye" % str(got["dye"])) if got.has("dye") else ("a %s" % str(got.get("gem", "gem")))
-	M.toast("WEEKLY CHEST: %s + 20 coal!" % what, UI.GOLD)
+	M.toast("WEEKLY CHEST: %s + 20 coal%s!" % [what, " + a satchel" if got.has("satchel") else ""], UI.GOLD)
 	M.log_msg("You open the weekly chest: %s and 20 coal." % what, UI.GOLD)
 	M.play("rare")
 	M.vibrate_pattern("gem")
@@ -248,6 +269,9 @@ func select_tier(t: int, walk: bool = true) -> void:
 		M.toast("%s is locked: %s" % [v["name"], v["locked_reason"]], UI.AMBER)
 		M.play("buzz")
 		return
+	if steady_sid != "" and t != tier:
+		M.api.post("/mine/steady", {"action": "stop"})
+		_steady_off("Steady swing stopped when you changed veins. Tap STEADY SWING to start it here.")
 	tier = t
 	M.settings["last_tier"] = t
 	for k in tier_btns.keys():
@@ -303,9 +327,92 @@ func _new_challenge() -> void:
 		_new_challenge()
 
 
+func _process(dt: float) -> void:
+	if steady_sid == "" or not active:
+		return
+	steady_t += dt
+	if steady_t >= 5.0 and not steady_busy:
+		steady_t = 0.0
+		_steady_tick()
+
+
+func _toggle_steady() -> void:
+	M.play("click")
+	if steady_sid != "":
+		M.api.post("/mine/steady", {"action": "stop"})
+		_steady_off("Steady swing off. Strike by hand for full ore.")
+		return
+	var r: Dictionary = await M.api.post("/mine/steady", {"action": "start", "tier": tier})
+	if not r.get("ok", false):
+		M.error_toast(r)
+		return
+	steady_sid = str(r.get("sid", ""))
+	steady_t = 0.0
+	UI.style_button(steady_btn, "teal")
+	steady_btn.text = "STOP STEADY"
+	steady_label.visible = true
+	steady_label.text = "Steady swing: your miner swings on their own (about 40% of the ore and XP of striking by hand). Keep this screen open and answer \"Still mining?\" when it pops up."
+	M.toast("Steady swing on.", UI.TEAL_L)
+
+
+func _steady_off(msg: String) -> void:
+	steady_sid = ""
+	steady_check.visible = false
+	UI.style_button(steady_btn, "stone")
+	steady_btn.text = "STEADY SWING"
+	if steady_label != null:
+		steady_label.text = msg
+		steady_label.visible = msg != ""
+
+
+func _steady_tick() -> void:
+	steady_busy = true
+	var r: Dictionary = await M.api.post("/mine/steady", {"action": "tick", "sid": steady_sid})
+	steady_busy = false
+	if steady_sid == "":
+		return
+	if not r.get("ok", false):
+		_steady_off(str(r.get("message", "Steady swing stopped.")))
+		return
+	if r.has("ore_inv"):
+		M.profile["ore"] = r["ore_inv"]
+	var got := int(r.get("ore_gained", 0))
+	steady_label.text = "Steady swing: %s swings, +%s ore so far." % [UI.n(r.get("swings", 0)), UI.n(r.get("ore_total", 0))]
+	if got > 0:
+		info.text = "+%d %s" % [got, UI.ore_name(str(_vein(tier).get("ore", "coal")))]
+	if r.has("stopped"):
+		_steady_off(str(r["stopped"]))
+		M.toast(str(r["stopped"]), UI.AMBER)
+		return
+	var chk = r.get("check")
+	if chk is Dictionary:
+		if steady_check_id != str(chk.get("id", "")) or not steady_check.visible:
+			steady_check_id = str(chk.get("id", ""))
+			var vs := get_viewport_rect().size
+			var pos := Vector2(float(chk.get("x", 0.5)) * vs.x, float(chk.get("y", 0.5)) * vs.y) - steady_check.custom_minimum_size * 0.5
+			steady_check.position = pos.clamp(Vector2.ZERO, vs - steady_check.custom_minimum_size)
+			steady_check.visible = true
+			M.play("buzz")
+			M.vibrate(60)
+	else:
+		steady_check.visible = false
+
+
+func _answer_check() -> void:
+	steady_check.visible = false
+	var r: Dictionary = await M.api.post("/mine/steady", {"action": "check", "sid": steady_sid, "id": steady_check_id})
+	if not r.get("ok", false):
+		_steady_off(str(r.get("message", "Steady swing stopped.")))
+		M.error_toast(r)
+	else:
+		M.toast("Still mining!", UI.TEAL_L)
+
+
 func _on_strike() -> void:
 	if busy or not active:
 		return
+	if steady_sid != "":
+		_steady_off("You picked up the pick yourself, so steady swing is off.")
 	if challenge_id == "":
 		_new_challenge()
 		return
@@ -454,6 +561,12 @@ func _show_result(r: Dictionary) -> void:
 		M.vibrate(80)
 		w.vein_cleared(tier)
 		M.log_msg("The %s is cleared. It grows back in a moment." % str(_vein(tier).get("name", "vein")).to_lower(), UI.GOLD)
+		var qv = r.get("quest")
+		if qv is Dictionary:
+			if str(qv.get("step", "")) == "bring":
+				M.log_msg("The Rift Below: that's 5 crystal veins. Take 150 crystal to Foreman Gutch.", UI.TEAL_L)
+			else:
+				M.log_msg("The Rift Below: %d of %d crystal veins." % [int(qv.get("veins", 0)), int(qv.get("veins_need", 5))], UI.TEAL_L)
 	if r.get("level_up", false):
 		M.toast("LEVEL UP!  Lv %s %s" % [UI.n(r["level"]), str(r["title"])], UI.GOLD)
 		M.play("levelup")

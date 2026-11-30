@@ -319,7 +319,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		v.rotation_degrees.y = float(opts.get("floor", 1)) * 47.0
 		area_root.add_child(v)
 		vein_nodes[tier] = v
-	var cave := area_name in ["mine", "lake", "expedition"]
+	var cave := area_name in ["mine", "lake", "expedition", "hollow"]
 	for L in lights:
 		var o := OmniLight3D.new()
 		var lp: Array = L["p"]
@@ -382,8 +382,8 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 		headlamp.light_energy = 1.6
 		headlamp.position = Vector3(0, 2.2, 0.6)
 		hero.add_child(headlamp)
-	headlamp.visible = area_name in ["mine", "lake"]
-	if area_name in ["mine", "lake", "expedition"]:
+	headlamp.visible = area_name in ["mine", "lake", "hollow"]
+	if area_name in ["mine", "lake", "expedition", "hollow"]:
 		# daylight falling down the exit shaft by the ladder
 		var shaft := OmniLight3D.new()
 		shaft.light_color = Color("#cfe0ff")
@@ -1446,7 +1446,7 @@ func _cam_target() -> Vector3:
 	var c := _cam_raw()
 	if area == "cabin":
 		c = Vector3(clampf(c.x, -4.2, 4.2), minf(c.y, 3.3), clampf(c.z, -4.2, 4.2))
-	elif area in ["mine", "lake", "expedition"]:
+	elif area in ["mine", "lake", "expedition", "hollow"]:
 		# the cave walls ring the centre (0, -1) at about 11 m and the exit ladder stands at
 		# about 9.6 m; keep the camera inside both and lift it a little when it is pulled in
 		var cen := Vector2(0.0, -1.0)

@@ -20,6 +20,8 @@ var friends := {}            # username (lower case) -> true: their name plates 
 var _cull_t := 0.0
 var my_bubble: Label3D = null
 var my_bubble_t := 0.0
+var war_colors := false       # City War: name plates show each player's city colour in the Hollow Deep
+const CITY_COLORS := {"ember": Color("#ff7a66"), "tide": Color("#7ab0ff")}
 
 
 func setup(w) -> void:
@@ -81,7 +83,8 @@ func _add(r: Dictionary) -> void:
 	h.add_child(tag)
 	W.add_player_body(h)   # soft: you walk through other players but never stop on one
 	others[nm] = {"n": h, "tag": tag, "path": [], "speed": 2.0, "busy": null, "bubble": null, "bubble_t": 0.0,
-		"key": JSON.stringify(look), "lv": lv, "walking": false}
+		"key": JSON.stringify(look), "lv": lv, "walking": false, "city": str(look.get("city", ""))}
+	_tint(nm)
 	_move(r)
 	_busy(nm, str(r.get("b", "")))
 	if str(r.get("say", "")) != "":
@@ -147,6 +150,8 @@ func _relook(r: Dictionary) -> void:
 	var look = r.get("k", {})
 	look = look if typeof(look) == TYPE_DICTIONARY else {}
 	var key := JSON.stringify(look)
+	o["city"] = str(look.get("city", o.get("city", "")))
+	_tint(str(r["i"]))
 	var lv := int(r.get("lv", o["lv"]))
 	if lv != int(o["lv"]):
 		o["lv"] = lv
@@ -200,9 +205,28 @@ func set_friends(names: Array) -> void:
 	for n in names:
 		friends[str(n).to_lower()] = true
 	for nm in others.keys():
-		var o: Dictionary = others[nm]
-		if is_instance_valid(o["tag"]):
-			o["tag"].modulate = FRIEND_COLOR if friends.has(nm.to_lower()) else NAME_COLOR
+		_tint(nm)
+
+
+func set_war_colors(on: bool) -> void:
+	war_colors = on
+	for nm in others.keys():
+		_tint(nm)
+
+
+func city_of(nm: String) -> String:
+	var o = others.get(nm)
+	return "" if o == null else str(o.get("city", ""))
+
+
+func _tint(nm: String) -> void:
+	var o = others.get(nm)
+	if o == null or not is_instance_valid(o["tag"]):
+		return
+	var col: Color = FRIEND_COLOR if friends.has(nm.to_lower()) else NAME_COLOR
+	if war_colors and CITY_COLORS.has(str(o.get("city", ""))):
+		col = CITY_COLORS[str(o["city"])]
+	o["tag"].modulate = col
 
 
 func position_of(nm: String):
