@@ -7854,6 +7854,11 @@ import steady
 steady.install(globals())
 
 
+# ---------------------------------------------------------------- 1.5 player preferences (prefs.py): pop-up style picks
+import prefs
+prefs.install(globals())
+
+
 # ---------------------------------------------------------------- player bots (player_bots.py): 5 per city per world
 import player_bots
 player_bots.install(globals())
