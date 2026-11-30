@@ -1073,6 +1073,7 @@ def h_marks_buy(u, b):
             raise S.ApiError('satchels_full', 'Your satchel bag is full. Open some first.')
         u['marks_week'] = {wk: mw.get(wk, 0) + 1}
         u['satchels'] = u.get('satchels', 0) + 1
+        u['satchels_bound'] = u.get('satchels_bound', 0) + 1      # Marks satchels can't be sold for Emblems
     u['war_marks'] = marks - it['cost']
     S.save()
     out = marks_shop_view(u)

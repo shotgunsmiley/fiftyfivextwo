@@ -117,6 +117,63 @@ def _luck_info_wrap(fn):
     return h_luck_info
 
 
+# ---------------------------------------------------------------- tradeable satchels (1.5)
+# Unopened Lost Satchels can go on the trade post like ore. Satchels bought with War Marks stay bound to you,
+# so War Marks never turn into Emblems. The usual 5% market fee is burned.
+SATCHEL_LIST_MAX = 10
+
+
+def _tradeable_satchels(u):
+    return max(0, u.get('satchels', 0) - u.get('satchels_bound', 0))
+
+
+def _take_wrap(fn):
+    def w(u, kind, item, qty):
+        if kind != 'satchel':
+            return fn(u, kind, item, qty)
+        if item != 'satchel' or qty < 1 or qty > SATCHEL_LIST_MAX:
+            raise S.ApiError('bad_listing', 'You can list 1 to %d satchels at a time.' % SATCHEL_LIST_MAX)
+        if _tradeable_satchels(u) < qty:
+            raise S.ApiError('not_enough', 'You do not have that many tradeable satchels (ones bought with War Marks stay yours).')
+        u['satchels'] -= qty
+    return w
+
+
+def _give_wrap(fn):
+    def w(u, kind, item, qty):
+        if kind != 'satchel':
+            return fn(u, kind, item, qty)
+        u['satchels'] = u.get('satchels', 0) + qty
+    return w
+
+
+def _buy_wrap(fn):
+    def w(u, b):
+        x = next((x for x in S.DB['market'] if x['id'] == b.get('id') and x['state'] == 'open'), None)
+        if x and x['kind'] == 'satchel' and u.get('satchels', 0) + x['qty'] > S.SATCHEL_MAX:
+            raise S.ApiError('satchels_full', 'Your satchel bag would be too full. Open some first.')
+        return fn(u, b)
+    return w
+
+
+def _open_wrap(fn):
+    def w(u, b):
+        out = fn(u, b)
+        if isinstance(out, dict) and out.get('ok', True) and u.get('satchels_bound', 0) > 0:
+            u['satchels_bound'] = min(u['satchels_bound'] - 1, u.get('satchels', 0))
+        return out
+    return w
+
+
+def _wardrobe_wrap(fn):
+    def w(u, q):
+        out = fn(u, q)
+        if isinstance(out, dict):
+            out['satchels_tradeable'] = _tradeable_satchels(u)
+        return out
+    return w
+
+
 def install(g):
     global S
     S = _NS(g)
@@ -125,3 +182,8 @@ def install(g):
     S.GET_AUTH['/luck/info'] = _luck_info_wrap(S.GET_AUTH['/luck/info'])
     g['GET_AUTH']['/foreman'] = h_foreman
     g['POST_AUTH']['/foreman/sell'] = h_foreman_sell
+    S._take_item = _take_wrap(S._take_item)
+    S._give_item = _give_wrap(S._give_item)
+    g['POST_AUTH']['/market/buy'] = _buy_wrap(g['POST_AUTH']['/market/buy'])
+    g['POST_AUTH']['/wardrobe/satchel'] = _open_wrap(g['POST_AUTH']['/wardrobe/satchel'])
+    g['GET_AUTH']['/wardrobe'] = _wardrobe_wrap(g['GET_AUTH']['/wardrobe'])

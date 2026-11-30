@@ -163,6 +163,36 @@ def t_luck_limit():
     return 'at most %d Emblems bet a day; resets the next day' % EC.LUCK_DAY_WAGER
 
 
+def t_satchel_trade():
+    a, b = reg(age_h=24 * 30), reg(age_h=24 * 30)
+    a['satchels'], a['satchels_bound'] = 3, 1
+    P = S.POST_AUTH
+    err(lambda: P['/market/sell'](a, {'kind': 'satchel', 'item': 'satchel', 'qty': 3, 'price': 40}), 'not_enough')
+    r = P['/market/sell'](a, {'kind': 'satchel', 'item': 'satchel', 'qty': 2, 'price': 40})
+    assert a['satchels'] == 1
+    S.move('house', S.U(b['uid']), 100, 'test grant')
+    burn0 = S.DB['accounts'].get('burn', 0)
+    s0 = b.get('satchels', 0)
+    P['/market/buy'](b, {'id': r['listing']})
+    assert b['satchels'] == s0 + 2 and b['balance'] == 60
+    assert S.DB['accounts'].get('burn', 0) - burn0 == 2, 'the 5% fee is burned'
+    view = S.GET_AUTH['/wardrobe'](a, {})
+    assert view['satchels_tradeable'] == 0, view.get('satchels_tradeable')
+    P['/wardrobe/satchel'](a, {})
+    assert a['satchels'] == 0 and a['satchels_bound'] == 0
+    c = reg(age_h=24 * 30)
+    c['satchels'] = S.SATCHEL_MAX - 1
+    b['satchels'] = 5
+    r2 = P['/market/sell'](b, {'kind': 'satchel', 'item': 'satchel', 'qty': 2, 'price': 10})
+    S.move('house', S.U(c['uid']), 100, 'test grant')
+    err(lambda: P['/market/buy'](c, {'id': r2['listing']}), 'satchels_full')
+    new = reg(age_h=2)
+    new['satchels'] = 2
+    err(lambda: P['/market/sell'](new, {'kind': 'satchel', 'item': 'satchel', 'qty': 1, 'price': 10}), 'new_account')
+    assert balanced()
+    return 'unopened satchels sell on the trade post (5% burned); War Marks satchels and new accounts cannot sell'
+
+
 def t_only_mining_mints():
     """Every new Emblem must come from mining: node rewards, the Foreman, and the city's share of those."""
     allowed = ('node reward', 'foreman buyback', 'city mining share')
@@ -177,7 +207,7 @@ def t_only_mining_mints():
 
 
 for name, fn in (('luck limit', t_luck_limit), ('foreman rates', t_foreman_rates), ('foreman daily cap', t_foreman_cap),
-                 ('foreman new accounts', t_foreman_new_accounts), ('skill bonus', t_skill_bonus), ('only mining mints', t_only_mining_mints)):
+                 ('foreman new accounts', t_foreman_new_accounts), ('skill bonus', t_skill_bonus), ('satchel trade', t_satchel_trade), ('only mining mints', t_only_mining_mints)):
     check(name, fn)
 for r in RESULTS:
     print('%-5s %-20s %s' % r)
