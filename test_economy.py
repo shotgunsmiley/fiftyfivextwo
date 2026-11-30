@@ -193,6 +193,96 @@ def t_satchel_trade():
     return 'unopened satchels sell on the trade post (5% burned); War Marks satchels and new accounts cannot sell'
 
 
+def t_steady_swing():
+    ST = importlib.import_module('steady')
+    u = reg(age_h=24 * 30)
+    u['xp'] = 25 * 4 * 4
+    S.REQ.ip = u['_ip']
+    r = P['/mine/steady'](u, {'action': 'start', 'tier': 2})
+    sid = r['sid']
+    iron0, xp0 = u['ore']['iron'], u['xp']
+    dur0 = u['gear']['pickaxe']['dur']
+    s = u['steady']
+    s['check_at'] = S.now() + 10 ** 6          # no check for the rate part
+    for _ in range(60):                       # 10 minutes of ticks
+        tick(10)
+        P['/mine/steady'](u, {'action': 'tick', 'sid': sid})
+    swings = u['steady']['swings']
+    assert swings == 200, swings
+    assert u['ore']['iron'] - iron0 == int(200 * ST.STEADY_ORE), u['ore']['iron'] - iron0
+    assert u['xp'] > xp0 and u['gear']['pickaxe']['dur'] == dur0 - 200
+    # a long gap pays at most one gap's worth
+    tick(3600)
+    out = P['/mine/steady'](u, {'action': 'tick', 'sid': sid})
+    assert u['steady']['swings'] - swings == int(ST.TICK_MAX_GAP // ST.STEADY_SWING), u['steady']['swings'] - swings
+    # another phone takes over
+    r2 = P['/mine/steady'](u, {'action': 'start', 'tier': 2})
+    err(lambda: P['/mine/steady'](u, {'action': 'tick', 'sid': sid}), 'steady_elsewhere')
+    sid = r2['sid']
+    # the "Still mining?" check
+    out = {}
+    while 'check' not in out:
+        tick(10)
+        out = P['/mine/steady'](u, {'action': 'tick', 'sid': sid})
+    chk = out['check']
+    assert 0.1 < chk['x'] < 0.9
+    err(lambda: P['/mine/steady'](u, {'action': 'check', 'sid': sid, 'id': 'nope'}), 'bad_check')
+    P['/mine/steady'](u, {'action': 'check', 'sid': sid, 'id': chk['id']})
+    assert 'check' not in P['/mine/steady'](u, {'action': 'tick', 'sid': sid})
+    # ignore the next one and it stops
+    for _ in range(int((ST.CHECK_EVERY[1] + ST.CHECK_WINDOW) // 10) + 2):
+        tick(10)
+        out = P['/mine/steady'](u, {'action': 'tick', 'sid': sid})
+        if out.get('stopped'):
+            break
+    assert u['steady']['state'] == 'asleep', u['steady']['state']
+    err(lambda: P['/mine/steady'](u, {'action': 'tick', 'sid': sid}), 'not_on')
+    # locked veins stay locked
+    err(lambda: P['/mine/steady'](u, {'action': 'start', 'tier': 4}), 'locked')
+    return 'hands-free: 200 swings in 10 min (%d iron), no pay for gaps, one phone, missed check stops it' % int(200 * ST.STEADY_ORE)
+
+
+def t_steady_node():
+    ST = importlib.import_module('steady')
+    real = S._sig_ok
+    S._sig_ok = lambda *a: True
+    try:
+        u = reg(age_h=24 * 30)
+        nid, tok = _node(u)
+        u['gear']['pickaxe']['dur'] = u['gear']['pickaxe']['max_dur'] = 10 ** 6
+        S.REQ.ip = u['_ip']
+        r = P['/mine/steady'](u, {'action': 'start', 'tier': 1})
+        u['steady']['check_at'] = S.now() + 10 ** 7
+        u.pop('last_strike', None)
+        u.pop('last_good_strike', None)
+        seq = 0
+        for _ in range(40):
+            tick(30)
+            S.REQ.ip = u['_ip']
+            P['/mine/steady'](u, {'action': 'tick', 'sid': r['sid']})
+            seq += 1
+            S.h_node_heartbeat(u, {'node_token': tok, 'seq': seq, 'ts': int(S.now()), 'mining': True, 'sig': 'x'})
+        units = S.DB['nodes'][nid]['day_units']
+        assert units == 20, units                       # half rate
+        for _ in range(400):
+            tick(30)
+            S.REQ.ip = u['_ip']
+            P['/mine/steady'](u, {'action': 'tick', 'sid': r['sid']})
+            seq += 1
+            S.h_node_heartbeat(u, {'node_token': tok, 'seq': seq, 'ts': int(S.now()), 'mining': True, 'sig': 'x'})
+        units = S.DB['nodes'][nid]['day_units']
+        assert units == ST.STEADY_NODE_CAP, units
+        # stopped: nothing
+        P['/mine/steady'](u, {'action': 'stop'})
+        tick(30)
+        seq += 1
+        out = S.h_node_heartbeat(u, {'node_token': tok, 'seq': seq, 'ts': int(S.now()), 'mining': True, 'sig': 'x'})
+        assert not out['counted']
+    finally:
+        S._sig_ok = real
+    return 'steady swing earns node units at half rate, at most %d a day' % ST.STEADY_NODE_CAP
+
+
 def t_only_mining_mints():
     """Every new Emblem must come from mining: node rewards, the Foreman, and the city's share of those."""
     allowed = ('node reward', 'foreman buyback', 'city mining share')
@@ -207,7 +297,7 @@ def t_only_mining_mints():
 
 
 for name, fn in (('luck limit', t_luck_limit), ('foreman rates', t_foreman_rates), ('foreman daily cap', t_foreman_cap),
-                 ('foreman new accounts', t_foreman_new_accounts), ('skill bonus', t_skill_bonus), ('satchel trade', t_satchel_trade), ('only mining mints', t_only_mining_mints)):
+                 ('foreman new accounts', t_foreman_new_accounts), ('skill bonus', t_skill_bonus), ('satchel trade', t_satchel_trade), ('steady swing', t_steady_swing), ('steady node', t_steady_node), ('only mining mints', t_only_mining_mints)):
     check(name, fn)
 for r in RESULTS:
     print('%-5s %-20s %s' % r)
