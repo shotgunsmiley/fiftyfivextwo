@@ -14,6 +14,8 @@ os.environ['FIFTYFIVEXTWO_EXTRA_BONUSES'] = '0'
 os.environ.pop('DATABASE_URL', None)
 sys.path.insert(0, HERE)
 S = importlib.import_module('server')
+import economy as _EC
+_EC.LUCK_DAY_WAGER = 10 ** 9      # these tests check the luck maths over many bets; the daily limit has its own test (test_economy.py)
 E = S.ApiError
 P, G = S.POST_AUTH, S.GET_AUTH
 CLOCK = [time.time()]
