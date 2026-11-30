@@ -7859,6 +7859,11 @@ import prefs
 prefs.install(globals())
 
 
+# ---------------------------------------------------------------- player bots (player_bots.py): 5 per city per world
+import player_bots
+player_bots.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
@@ -7867,6 +7872,8 @@ if __name__ == '__main__':
     threading.Thread(target=saver_loop, daemon=True).start()
     threading.Thread(target=node_loop, daemon=True).start()
     threading.Thread(target=live_loop, daemon=True).start()
+    if player_bots.enabled():
+        player_bots.start()
     signal.signal(signal.SIGTERM, shutdown)
     print('fiftyfiveXtwo v%s listening on %d (storage: %s, node policy: %s, mint policy: %s)' % (VERSION, port, STORE.name, NODE_POLICY, MINT_POLICY), flush=True)
     try:
