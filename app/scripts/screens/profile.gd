@@ -384,6 +384,18 @@ func _settings() -> void:
 		M.world.set_brightness(float(levels[nb][1]))
 		_set_tab("settings"))
 	UI.add_label(c, "Brighter picture for dark screens or night time.", 15, UI.MUTED)
+	# 1.5 graphics: AUTO starts on HIGH and drops to LOW by itself if the phone can't keep up
+	var gq: String = str(M.settings.get("gfx", "auto"))
+	var names := {"auto": "AUTO", "high": "HIGH", "low": "LOW"}
+	var gl: String = "AUTO (LOW for now)" if gq == "auto" and M.world.gfx.low else names.get(gq, "AUTO")
+	var gb := UI.add_button(c, "GRAPHICS: %s" % gl, "teal" if gq != "low" else "stone", 60, 22)
+	gb.pressed.connect(func():
+		var nq: String = {"auto": "high", "high": "low", "low": "auto"}.get(gq, "auto")
+		M.settings["gfx"] = nq
+		M.save_settings()
+		M.world.gfx.set_quality(nq)
+		_set_tab("settings"))
+	UI.add_label(c, "HIGH adds soft glow on lamps and crystals, floating motes and fireflies, and finer ground. LOW is smoother on older phones.", 15, UI.MUTED)
 	UI.add_label(c, "CAMERA", 18, UI.GOLD)
 	UI.add_label(c, "Drag to turn and tilt. Pinch to zoom. Tap the minimap to face north, hold it to reset the view.", 15, UI.MUTED)
 	for opt in [["cam_tall", "HIGH CAMERA"], ["cam_far", "EXTRA ZOOM"], ["cam_inv_yaw", "INVERT LEFT/RIGHT"], ["cam_inv_pitch", "INVERT UP/DOWN"]]:

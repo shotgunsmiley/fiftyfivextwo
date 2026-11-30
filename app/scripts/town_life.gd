@@ -156,14 +156,9 @@ func _build() -> void:
 # 1.6 the World Firsts plaque in the square: a stone slab with the names of the firsts
 func _build_plaque() -> void:
 	var at := Vector3(-4.6, 0, -1.6)
-	var slab := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.6, 1.3, 0.22)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#7d7468")
-	bm.material = mat
-	slab.mesh = bm
-	slab.position = at + Vector3(0, 0.65, 0)
+	# 1.5: a carved stone plaque on a stepped base (gfx.gd) instead of a plain grey slab
+	var slab: Node3D = world.gfx.plaque(1.6, 1.3)
+	slab.position = at
 	slab.rotation.y = atan2(-at.x, -at.z)
 	built_root.add_child(slab)
 	plaque_label = Label3D.new()
@@ -173,7 +168,7 @@ func _build_plaque() -> void:
 	plaque_label.outline_size = 6
 	plaque_label.modulate = Color("#ffe6b0")
 	plaque_label.outline_modulate = Color(0, 0, 0, 0.85)
-	plaque_label.position = at + Vector3(0, 1.75, 0)
+	plaque_label.position = at + Vector3(0, 2.15, 0)
 	plaque_label.text = "WORLD FIRSTS\n(be the first!)"
 	built_root.add_child(plaque_label)
 	world.pickables.append({"pos": at + Vector3(0, 1.0, 0), "kind": "place", "id": "life", "nomap": true})
