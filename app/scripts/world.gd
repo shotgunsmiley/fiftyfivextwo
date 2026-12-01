@@ -21,6 +21,7 @@ signal ground_tapped                             # 1.4: a tap on open ground (st
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
 const HeroScript = preload("res://scripts/hero.gd")
+const PaperHeroScript = preload("res://scripts/paper/paper_hero.gd")
 const MonsterScript = preload("res://scripts/monster.gd")
 const SKY_SHADER = preload("res://shaders/sky.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
@@ -153,6 +154,9 @@ var season := ""
 var night := 0.0
 var gfx = null             # graphics polish (1.5): blob shadows, bloom, haze, motes - see gfx.gd
 var gfx_quality := "auto"  # player setting (ME > MORE > GRAPHICS): "auto", "high" or "low"
+var art_style := "classic"   # paper style prototype (ME > MORE > SETTINGS): "classic" or "paper"
+var _hero_look := {}
+var _hero_tier := "starter"
 var brightness := 1.0      # player setting (ME > MORE > BRIGHTNESS): 1.0, 1.2 or 1.4
 var sky_timer := 0.0
 var lantern: OmniLight3D = null
@@ -215,8 +219,9 @@ func _ready() -> void:
 	add_child(camera)
 	area_root = Node3D.new()
 	add_child(area_root)
-	hero = HeroScript.new()
+	hero = (PaperHeroScript if art_style == "paper" else HeroScript).new()
 	add_child(hero)
+	MB.set_paper(art_style == "paper")
 	others = preload("res://scripts/remote_players.gd").new()
 	add_child(others)
 	others.setup(self)
@@ -225,7 +230,35 @@ func _ready() -> void:
 
 
 func build_hero(appearance: Dictionary, pick_tier: String) -> void:
+	_hero_look = appearance
+	_hero_tier = pick_tier
 	hero.build(appearance, pick_tier)
+	rod = null
+	if area == "lake":
+		_hold_rod(true)
+
+
+# Paper style prototype: swap the hero's body between the classic 3D one and the paper cut-out.
+# Everything the world hangs on the hero (head lamp, lantern) moves across; gameplay is untouched.
+func set_art_style(style: String) -> void:
+	style = "paper" if style == "paper" else "classic"
+	if style == art_style:
+		return
+	art_style = style
+	MB.set_paper(style == "paper")
+	if hero == null:
+		return
+	_stop_hero_walk()
+	var old: Node3D = hero
+	var nh = (PaperHeroScript if style == "paper" else HeroScript).new()
+	add_child(nh)
+	nh.transform = old.transform
+	for c in old.get_children():
+		if c is OmniLight3D or c.name in ["headlamp", "lantern"]:
+			c.reparent(nh, false)
+	hero = nh
+	old.queue_free()
+	hero.build(_hero_look, _hero_tier)
 	rod = null
 	if area == "lake":
 		_hold_rod(true)

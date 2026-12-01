@@ -396,6 +396,23 @@ func _settings() -> void:
 		M.world.gfx.set_quality(nq)
 		_set_tab("settings"))
 	UI.add_label(c, "HIGH adds soft glow on lamps and crystals, floating motes and fireflies, and finer ground. LOW is smoother on older phones.", 15, UI.MUTED)
+	# paper style prototype: switch the look between the classic 3D one and paper cut-outs
+	var art: String = str(M.settings.get("art", "classic"))
+	var ab := UI.add_button(c, "ART STYLE: %s" % ("PAPER (PREVIEW)" if art == "paper" else "CLASSIC"), "teal" if art == "paper" else "stone", 60, 22)
+	ab.pressed.connect(func():
+		var na: String = "classic" if art == "paper" else "paper"
+		M.settings["art"] = na
+		M.save_settings()
+		M.world.set_art_style(na)
+		_set_tab("settings"))
+	UI.add_label(c, "PAPER is an early preview of a storybook look: you as a paper cut-out miner in a painted town. Other people stay classic for now.", 15, UI.MUTED)
+	var cb2 := UI.add_button(c, "CROWD TEST", "stone", 60, 22)
+	cb2.pressed.connect(func():
+		M.close_panel()
+		var b = preload("res://scripts/paper/paper_bench.gd").new()
+		M.add_child(b)
+		b.start(M.world))
+	UI.add_label(c, "Walks 1, 10, 25 and 50 extra people around you and measures the frame rate (about 45 seconds). Run it in each art style to compare.", 15, UI.MUTED)
 	UI.add_label(c, "CAMERA", 18, UI.GOLD)
 	UI.add_label(c, "Drag to turn and tilt. Pinch to zoom. Tap the minimap to face north, hold it to reset the view.", 15, UI.MUTED)
 	for opt in [["cam_tall", "HIGH CAMERA"], ["cam_far", "EXTRA ZOOM"], ["cam_inv_yaw", "INVERT LEFT/RIGHT"], ["cam_inv_pitch", "INVERT UP/DOWN"]]:

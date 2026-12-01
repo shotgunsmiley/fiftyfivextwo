@@ -58,6 +58,7 @@ const SIT_ELBOW := 40.0
 var seated := false          # 1.4 town life: sitting on a bench
 var still := false           # mannequins: no idle sway
 var show_title := true
+var step_anim := true         # held 15 fps poses (the classic rhythm); paper style turns it off
 var pick_mesh: MeshInstance3D = null
 var set_light: OmniLight3D = null
 var _ov := {}
@@ -470,7 +471,7 @@ func _process(delta: float) -> void:
 		walk_t += delta
 		var C: Dictionary = RUN if move_speed >= 3.0 else WALK
 		var cycle: float = float(C["stride"]) / maxf(0.5, move_speed)
-		var stepped: float = floor(walk_t * ANIM_FPS) / ANIM_FPS      # held poses: the old-school choppy rhythm
+		var stepped: float = floor(walk_t * ANIM_FPS) / ANIM_FPS if step_anim else walk_t      # held poses: the old-school choppy rhythm
 		_cycle_pose(C, fmod(stepped / cycle, 1.0), not swinging and not acting)
 		return
 	if swinging or acting or stance:
