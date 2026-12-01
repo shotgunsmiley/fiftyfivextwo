@@ -9,13 +9,13 @@ from geo import Part, TAU, gauss, smooth, angdiff, theta_of_u, loft
 # t, half width, front depth, back depth, centre z, power, tilt (y per unit of -z: negative = front lower)
 HEAD_TABLE = {
     'm': [(-0.70, .060, .058, .062, .016, 2.2, 0.00),
-          (-0.42, .057, .053, .059, .018, 2.2, -0.04),
-          (-0.18, .055, .049, .058, .020, 2.2, -0.26),
-          (-0.04, .054, .060, .060, .012, 2.2, -0.55),
-          (0.04, .058, .074, .064, .004, 2.3, -0.50),
-          (0.12, .067, .081, .072, .000, 2.4, -0.36),
-          (0.20, .074, .086, .080, -.002, 2.45, -0.22),
-          (0.30, .078, .090, .088, -.003, 2.45, -0.10),
+          (-0.42, .053, .050, .057, .018, 2.2, -0.04),
+          (-0.18, .051, .043, .056, .024, 2.2, -0.15),
+          (-0.04, .052, .047, .060, .020, 2.2, -0.40),
+          (0.04, .050, .074, .064, .004, 2.3, -0.50),
+          (0.12, .059, .081, .072, .000, 2.4, -0.36),
+          (0.20, .068, .086, .080, -.002, 2.45, -0.22),
+          (0.30, .075, .090, .088, -.003, 2.45, -0.10),
           (0.42, .082, .094, .096, -.003, 2.4, -0.03),
           (0.55, .087, .096, .103, -.002, 2.4, 0.0),
           (0.66, .089, .098, .106, 0.000, 2.35, 0.0),
@@ -26,14 +26,14 @@ HEAD_TABLE = {
           (1.00, .012, .012, .014, 0.006, 2.0, 0.0)],
 }
 # the female head: narrower jaw, softer chin, rounder cranium
-HEAD_TABLE['f'] = [(-0.70, .050, .049, .053, .016, 2.2, 0.00),
-                   (-0.42, .047, .044, .050, .018, 2.2, -0.04),
-                   (-0.18, .046, .042, .050, .020, 2.2, -0.26),
-                   (-0.04, .046, .054, .054, .012, 2.2, -0.52),
-                   (0.04, .051, .068, .058, .004, 2.2, -0.48),
-                   (0.12, .059, .076, .066, .000, 2.3, -0.34),
-                   (0.20, .067, .082, .074, -.002, 2.3, -0.2),
-                   (0.30, .072, .087, .082, -.003, 2.35, -0.09),
+HEAD_TABLE['f'] = [(-0.70, .044, .044, .050, .016, 2.2, 0.00),
+                   (-0.42, .041, .040, .047, .018, 2.2, -0.04),
+                   (-0.18, .040, .037, .047, .022, 2.2, -0.15),
+                   (-0.04, .043, .042, .052, .018, 2.2, -0.38),
+                   (0.04, .049, .068, .058, .004, 2.2, -0.48),
+                   (0.12, .058, .076, .066, .000, 2.3, -0.34),
+                   (0.20, .065, .082, .074, -.002, 2.3, -0.2),
+                   (0.30, .070, .087, .082, -.003, 2.35, -0.09),
                    (0.42, .077, .091, .091, -.003, 2.35, -0.03),
                    (0.55, .082, .093, .099, -.002, 2.3, 0.0),
                    (0.66, .084, .095, .103, 0.000, 2.3, 0.0),
@@ -44,7 +44,7 @@ HEAD_TABLE['f'] = [(-0.70, .050, .049, .053, .016, 2.2, 0.00),
                    (1.00, .012, .012, .014, 0.006, 2.0, 0.0)]
 
 # where the head sits (bind pose, metres): chin height, chin-to-crown height
-HEAD_POS = {'m': (1.600, 0.236), 'f': (1.558, 0.222)}
+HEAD_POS = {'m': (1.598, 0.236), 'f': (1.535, 0.222)}
 HEAD_SCALE = {'m': 1.07, 'f': 1.08}     # a touch larger than life, so faces read from the game camera
 # rings of the head mesh (t values) and the around-count per LOD
 HEAD_T = [-0.70, -0.45, -0.24, -0.10, -0.03, 0.03, 0.08, 0.13, 0.18, 0.23, 0.27, 0.30, 0.325, 0.35, 0.38, 0.415, 0.45,
@@ -111,7 +111,7 @@ def bumps(b, th, t):
     if m:
         r += 0.008 * gauss(a, 0.13, 0.16) * gauss(t, 0.12, 0.05)
     else:
-        r += 0.006 * gauss(th, 0.0, 0.2) * gauss(t, 0.12, 0.05)
+        r += 0.0045 * gauss(th, 0.0, 0.32) * gauss(t, 0.12, 0.05)
     # jaw angle and the neck muscles
     r += (0.005 if m else 0.002) * gauss(a, 1.25, 0.25) * gauss(t, 0.16, 0.06)
     r += 0.004 * gauss(a, 0.55, 0.25) * gauss(t, -0.35, 0.18)                  # sternomastoid
@@ -119,11 +119,23 @@ def bumps(b, th, t):
     return r
 
 
+# Features (bumps, paint, hairlines, ears, beards) are placed in "feature t"; the skull profile and the
+# height use "shape t". This map sets the facial proportions: eyes near the middle of the head, a
+# lower face about a third of it, and a full forehead.
+FEAT_T, SHAPE_T = [-2.0, 0.0, 0.13, 0.32, 0.44, 0.62, 0.72, 1.0], [-2.0, 0.0, 0.085, 0.20, 0.31, 0.49, 0.58, 1.0]
+
+
+def shape_t(t):
+    return np.interp(t, FEAT_T, SHAPE_T)
+
+
 def surface(b, th, t, lift=0.0):
     """Points on the head (bind-pose world space) for arrays of theta and t; lift pushes outward
     along the surface normal direction in the ring plane (for hair, beards, helmets)."""
     th = np.asarray(th, dtype=float)
     t = np.asarray(t, dtype=float)
+    tf = t
+    t = shape_t(tf)
     tab = HEAD_TABLE[b]
     chin, H = HEAD_POS[b]
     W = _cr_interp(tab, t.ravel(), 1).reshape(t.shape)
@@ -142,7 +154,7 @@ def surface(b, th, t, lift=0.0):
     xm = 1.0 - jaw * np.clip(c, 0, 1) ** 2
     x = -W * sx * xm
     z = -depth * cz_
-    r = bumps(b, th, t) + lift
+    r = bumps(b, th, tf) + lift
     nx, nz = x / np.maximum(W, 1e-6) ** 2, z / np.maximum(depth, 1e-6) ** 2
     ln = np.sqrt(nx * nx + nz * nz) + 1e-9
     # near the crown the outward direction turns upward

@@ -59,10 +59,10 @@ void fragment() {
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	float ndl = dot(NORMAL, normalize(vec3(-0.45, 0.55, 0.7)));
 	float k = smoothstep(-0.6, 0.2, ndl) * 0.5 + smoothstep(0.1, 0.8, ndl) * 0.5;
-	float shade = mix(0.58, 1.0, k) * mix(0.86, 1.03, smoothstep(-0.6, 0.7, up));
+	float shade = mix(0.5, 1.0, k) * mix(0.86, 1.03, smoothstep(-0.6, 0.7, up));
 	col *= mix(1.0, shade, form);
 	if (mat == 3) {
-		col *= mix(vec3(1.04, 0.9, 0.84), vec3(1.0), k);    // shaded skin warms, never greys
+		col *= 0.86 * mix(vec3(1.04, 0.88, 0.82), vec3(1.0), k);    // shaded skin warms, never greys
 	}
 	ALBEDO = col;
 	if (debug == 1) { ALBEDO = t.rgb; }

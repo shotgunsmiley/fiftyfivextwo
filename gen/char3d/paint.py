@@ -430,9 +430,9 @@ def p_face(c, b):
     m = b == 'm'
     # metric face-plane coordinates around the front
     X = th * 0.092
-    Y = t * HD.HEAD_POS[b][1]
+    Y = HD.shape_t(t) * HD.HEAD_POS[b][1]
     s = c.seed
-    val = 0.5 + 0.018 * fbm(c.h, c.w, s, base=6) + 0.01 * noise(c.h, c.w, 1.0, s + 1)
+    val = 0.47 + 0.018 * fbm(c.h, c.w, s, base=6) + 0.01 * noise(c.h, c.w, 1.0, s + 1)
     col = gray(val, (1.04, 0.99, 0.95))
     tint = np.ones((c.h, c.w))
 
@@ -446,6 +446,8 @@ def p_face(c, b):
     col *= tmul((0.06 * gauss(a, 0.75, 0.35) * gauss(t, 0.5, 0.08)), [1.0, 0.96, 0.95])
     col *= tmul((0.06 * gauss(th, 0, 0.12) * gauss(t, 0.47, 0.06)), [1.02, 0.95, 0.94])
     col *= (1 - 0.14 * smooth(0.12, -0.1, t))[..., None]
+    # the shadow the jaw casts on the neck: a firm edge just under the jawline, softer down the throat
+    col *= (1 - 0.16 * smooth(0.03, -0.03, t) * smooth(-0.5, -0.2, t) * (0.6 + 0.4 * smooth(0.3, 1.2, a)))[..., None]
     col *= (1 - 0.06 * smooth(0.82, 1.0, t))[..., None]
     if m:
         # a shaved shadow on the jaw and upper lip
@@ -453,10 +455,10 @@ def p_face(c, b):
         col *= tmul(-(0.09 * stub), [1.0, 1.0, 1.03])
     # eye sockets and lids: soft shadow above and below
     for sg in (-1, 1):
-        ex, ey = sg * 0.42 * 0.092, 0.622 * HD.HEAD_POS[b][1]
+        ex, ey = sg * 0.42 * 0.092, HD.shape_t(0.622) * HD.HEAD_POS[b][1]
         dx, dy = X - ex, Y - ey
         sock = np.exp(-((dx / 0.022) ** 2 + (dy / 0.016) ** 2))
-        col *= tmul(-(0.12 * sock), [1.0, 0.97, 0.98])
+        col *= tmul(-(0.2 * sock), [1.0, 0.96, 0.97])
         # almond eye: white, iris, pupil, a dark upper lid line and lashes
         hw, hh = (0.0145 if m else 0.0155), (0.0058 if m else 0.0066)
         lid = dy - hh * (1 - (dx / hw) ** 2) * 1.0
@@ -495,30 +497,33 @@ def p_face(c, b):
     # nose: nostrils and a shaded underside
     for sg in (-1, 1):
         nx = X - sg * 0.0085
-        ny = Y - 0.44 * HD.HEAD_POS[b][1]
+        ny = Y - HD.shape_t(0.44) * HD.HEAD_POS[b][1]
         nos = np.exp(-((nx / 0.0026) ** 2 + (ny / 0.0016) ** 2))
         col *= tmul(-(0.35 * nos), [1.0, 0.92, 0.92])
-    col *= (1 - 0.1 * gauss(th, 0, 0.18) * gauss(t, 0.425, 0.012))[..., None]
+    col *= (1 - 0.22 * gauss(th, 0, 0.2) * gauss(t, 0.425, 0.014))[..., None]
+    # the sides of the nose and the fold from nose to mouth
+    col *= (1 - 0.13 * gauss(a, 0.15, 0.05) * smooth(0.42, 0.48, t) * smooth(0.68, 0.58, t))[..., None]
+    col *= (1 - 0.08 * gauss(a - (0.22 + 0.9 * (0.45 - np.clip(t, 0.3, 0.45))), 0.0, 0.04) * smooth(0.30, 0.34, t) * smooth(0.46, 0.42, t))[..., None]
     # lips: a red-brown upper and fuller lower lip, a dark line between
     mx = X / (0.024 if m else 0.026)
-    up_ = (Y - 0.352 * HD.HEAD_POS[b][1]) / 0.0042
-    lo_ = (Y - 0.292 * HD.HEAD_POS[b][1]) / (0.0048 if m else 0.0056)
+    up_ = (Y - HD.shape_t(0.352) * HD.HEAD_POS[b][1]) / 0.0042
+    lo_ = (Y - HD.shape_t(0.292) * HD.HEAD_POS[b][1]) / (0.0048 if m else 0.0056)
     lips = (np.exp(-(mx ** 2) ** 2 - up_ ** 2) * 0.9 + np.exp(-(mx ** 2) ** 1.5 - lo_ ** 2)).clip(0, 1)
     lip_col = np.array([1.0, 0.72, 0.70]) if m else np.array([1.05, 0.62, 0.64])
     col = col * (1 - lips[..., None] * 0.75) + col * lip_col * lips[..., None] * 0.75
     col *= (1 - 0.12 * np.exp(-(mx ** 2) ** 2 - up_ ** 2))[..., None]
-    mline = np.clip(1 - np.abs((Y - 0.322 * HD.HEAD_POS[b][1])) / 0.0011, 0, 1) * np.clip(1 - np.abs(mx) ** 4, 0, 1)
+    mline = np.clip(1 - np.abs((Y - HD.shape_t(0.322) * HD.HEAD_POS[b][1])) / 0.0011, 0, 1) * np.clip(1 - np.abs(mx) ** 4, 0, 1)
     col *= (1 - 0.65 * mline)[..., None]
-    col *= (1 + 0.06 * np.exp(-((Y - 0.292 * HD.HEAD_POS[b][1] - 0.002) / 0.002) ** 2 - mx ** 4))[..., None]
+    col *= (1 + 0.06 * np.exp(-((Y - HD.shape_t(0.292) * HD.HEAD_POS[b][1] - 0.002) / 0.002) ** 2 - mx ** 4))[..., None]
     # hand-painted planes: light down the nose bridge and forehead, shade under the cheekbones and lip
     col *= (1 + 0.07 * gauss(th, 0, 0.1) * smooth(0.45, 0.6, t) * smooth(0.85, 0.7, t))[..., None]
     col *= (1 + 0.05 * gauss(th, 0, 0.5) * gauss(t, 0.8, 0.06))[..., None]
-    col *= (1 - 0.08 * gauss(a, 0.75, 0.25) * gauss(t, 0.40, 0.05))[..., None]
-    col *= (1 - 0.10 * gauss(th, 0, 0.35) * gauss(t, 0.255, 0.018))[..., None]
+    col *= (1 - 0.15 * gauss(a, 0.75, 0.25) * gauss(t, 0.40, 0.05))[..., None]
+    col *= (1 - 0.18 * gauss(th, 0, 0.35) * gauss(t, 0.255, 0.02))[..., None]
     col *= (1 - 0.06 * gauss(a, 0.95, 0.3) * gauss(t, 0.62, 0.06))[..., None]
     # the sides of the face turn away from the light; the jaw line and temples carry a painted shadow
-    col *= (1 - 0.16 * smooth(0.7, 1.5, a) * smooth(0.95, 0.75, t))[..., None]
-    col *= (1 - 0.12 * gauss(a, 1.1, 0.35) * gauss(t, 0.12, 0.06))[..., None]
+    col *= (1 - 0.24 * smooth(0.7, 1.5, a) * smooth(0.95, 0.75, t))[..., None]
+    col *= (1 - 0.18 * gauss(a, 1.1, 0.35) * gauss(t, 0.12, 0.06))[..., None]
     col *= (1 - 0.10 * gauss(a, 0.18, 0.06) * gauss(t, 0.53, 0.07))[..., None]
     if not m:
         blush = gauss(a, 0.7, 0.22) * gauss(t, 0.47, 0.06)

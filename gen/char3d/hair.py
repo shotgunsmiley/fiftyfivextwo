@@ -13,7 +13,8 @@ def _hairline(th, front, temple, side, back, jag=0.0, n=0):
     a = np.abs(th)
     t = np.interp(a, [0.0, 0.55, 0.95, 1.6, 2.2, math.pi], [front, front - 0.01, temple, side, (side + back) * 0.5, back])
     if jag:
-        t = t - jag * np.abs(np.sin(th * n * 0.5)) ** 0.6
+        # rounded lock tips (a soft scallop, not a saw edge), fading out toward the back
+        t = t - jag * (0.5 + 0.5 * np.cos(th * n)) ** 1.5 * (1.0 - 0.6 * smooth(1.2, 2.4, a))
     return t
 
 
@@ -114,7 +115,7 @@ def build_hair(b, style, lod=0):
         return out
     if style in (0, 2, 6, 7):            # short cap; braid, ponytail and bun pull it back
         back = 0.30 if style == 0 else 0.34
-        hl = lambda th: _hairline(th, 0.86, 0.80, 0.70, back, jag=0.05 if style == 0 else 0.02, n=16)
+        hl = lambda th: _hairline(th, 0.86, 0.80, 0.70, back, jag=0.022 if style == 0 else 0.012, n=7)
         lift = 0.010 if style == 0 else 0.008
         lf = (lambda th, t, v: 0.006 * gauss(th, 0.0, 0.5) * gauss(t, 0.86, 0.06)) if style == 0 else None
         out.append(shell(b, 'hair', reg, hl, lift, K=K, rows=rows, lift_fn=lf))
@@ -147,7 +148,7 @@ def build_hair(b, style, lod=0):
             tube(bun, path, [0.01, 0.034, 0.034, 0.01], K=12 if not lod else 7, up=(1, 0, 0))
             out.append(bun)
     elif style == 1:                       # long: parted, over the ears, down the back
-        hl = lambda th: _hairline(th, 0.86, 0.72, 0.40, 0.30, jag=0.02, n=18)
+        hl = lambda th: _hairline(th, 0.86, 0.72, 0.40, 0.30, jag=0.015, n=8)
         lf = lambda th, t, v: 0.006 * smooth(0.5, 1.2, np.abs(th)) * smooth(0.75, 0.45, t) + 0.004 * np.sin(th * 9)
         out.append(shell(b, 'hair', reg, hl, 0.012, K=K, rows=rows, lift_fn=lf))
         chin, H = HD.HEAD_POS[b]
@@ -182,7 +183,7 @@ def build_hair(b, style, lod=0):
         _rewind(crest, b)
         out.append(crest)
     elif style == 4:                       # swept: a fringe brushed to one side
-        hl = lambda th: _hairline(th, 0.79, 0.75, 0.66, 0.30, jag=0.06, n=14)
+        hl = lambda th: _hairline(th, 0.79, 0.75, 0.66, 0.30, jag=0.025, n=6)
         lf = lambda th, t, v: 0.016 * gauss(th, -0.35, 0.6) * gauss(t, 0.84, 0.07) + 0.004 * smooth(0.6, 1.0, t)
         out.append(shell(b, 'hair', reg, hl, 0.013, K=K, rows=rows, lift_fn=lf))
     return out
@@ -216,12 +217,12 @@ def build_beard(b, face, lod=0):
         for i in range(rows + 1):
             v = i / rows
             # from under the jaw up to the cheeks; sideburns climb toward the ears
-            t_low = -0.14
+            t_low = -0.14 if grand else -0.03
             t_top = 0.30 + 0.24 * smooth(0.5, 1.4, np.abs(th))
             t = t_low + (t_top - t_low) * v
             # keep the lips clear: dip the beard away round the mouth
             mouth = gauss(th, 0.0, 0.38) * gauss(t, 0.31, 0.05)
-            L = (0.010 if not grand else 0.016) * (1.0 - 0.6 * v ** 2) * (1.0 - mouth) + 0.0012
+            L = (0.0065 if not grand else 0.016) * (1.0 - 0.6 * v ** 2) * (1.0 - mouth) + 0.0012
             L = L * (1.0 - 0.85 * smooth(1.3, 1.5, np.abs(th)) * (v > 0.6))
             rings.append(HD.surface(b, th, t, L))
         # tuck the top edge back to the skin

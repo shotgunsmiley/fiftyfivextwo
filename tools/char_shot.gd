@@ -67,16 +67,20 @@ func _initialize() -> void:
 		looks = [LOOKS[0].duplicate(), LOOKS[4].duplicate()]
 		looks[0]["gear"] = ["pauldrons", "breastplate", "vambraces", "greaves", "helm"]
 		looks[1]["gear"] = ["pauldrons", "vambraces"]
+	if mode == "wear":
+		looks = [LOOKS[0], LOOKS[1], LOOKS[2], LOOKS[3], LOOKS[4], LOOKS[5]]
 	for i in range(looks.size()):
 		var h = HeroScript.new()
 		root.add_child(h)
 		h.build(looks[i], "iron")
+		if mode == "wear":
+			h.set_wear(_wear_set(i % 3))
 		h.position = Vector3((i - (looks.size() - 1) * 0.5) * 0.95, 0, 0)
 		heroes.append(h)
 		if dbg:
 			h._look_mat.set_shader_parameter("debug", dbg)
 	match mode:
-		"lineup", "gear":
+		"lineup", "gear", "wear":
 			var w := looks.size() * 0.95
 			shots = [["front", Vector3(0, 1.0, -0.6 - w * 1.05), Vector3(0, 0.95, 0), 0.0],
 				["back", Vector3(0, 1.0, 0.6 + w * 1.05), Vector3(0, 0.95, 0), 0.0],
@@ -86,6 +90,11 @@ func _initialize() -> void:
 			for i in range(heroes.size()):
 				var x: float = heroes[i].position.x
 				shots.append(["face%d" % i, Vector3(x - 0.22, 1.76, -0.78), Vector3(x, 1.7, 0), 0.0])
+		"profile":
+			shots = []
+			for i in range(heroes.size()):
+				var x: float = heroes[i].position.x
+				shots.append(["prof%d" % i, Vector3(x + 0.8, 1.68, -0.05), Vector3(x, 1.66, 0), 0.0])
 		"turn":
 			for k in range(8):
 				var a := k * TAU / 8.0
@@ -109,8 +118,8 @@ func _process(delta: float) -> bool:
 		return true
 	var s: Array = shots[i]
 	if k % 3 == 0:
-		cam.fov = 40.0 if mode != "face" else 28.0
-		if mode == "lineup" or mode == "gear":
+		cam.fov = 40.0 if mode != "face" and mode != "profile" else 28.0
+		if mode == "lineup" or mode == "gear" or mode == "wear":
 			cam.fov = 34.0
 		cam.look_at_from_position(s[1], s[2], Vector3.UP)
 		if mode == "anim":
@@ -126,3 +135,21 @@ func _process(delta: float) -> bool:
 		var img := root.get_texture().get_image()
 		img.save_png("%s/%s.png" % [out, s[0]])
 	return false
+
+
+# wardrobe pieces from the built-in kit (no server needed): hats, capes, neck, body, waist, hands, feet
+func _wear_set(k: int) -> Array:
+	var sets := [
+		[["head", "cos_head_hardhat", true], ["torso", "cos_back_commit7", false], ["torso", "cos_neck_emberstone", false]],
+		[["head", "cos_head_hornback", true], ["torso", "cos_body_scaleweave_%s", false], ["pelvis", "cos_waist_prospector", false],
+			["forearm_l", "cos_hands_ember_l", false], ["forearm_r", "cos_hands_ember_r", false], ["shin_l", "cos_feet_fur_l", false], ["shin_r", "cos_feet_fur_r", false]],
+		[["head", "cos_head_duneleaf", false], ["torso", "cos_body_brigandine_%s", false], ["torso", "cos_back_shroud", false]],
+	]
+	var out := []
+	for e in sets[k]:
+		var kit := {}
+		for b in ["m", "f"]:
+			var model: String = str(e[1]) % b if str(e[1]).contains("%s") else str(e[1])
+			kit[b] = [[e[0], model]]
+		out.append({"kit": kit, "hides_hair": e[2]})
+	return out

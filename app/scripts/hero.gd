@@ -72,6 +72,8 @@ var _look_names: Array = []
 var _look_mat: ShaderMaterial = null
 var hair_hidden := false
 var gear: Array = []              # armour pieces worn (NPC guards, champions): pauldrons, breastplate, ...
+static var force_classic := false
+var _sync_phase := false     # benchmarks: build the 1.5 characters instead of the 1.6 kit
 static var _shadow_mat: StandardMaterial3D = null
 static var _kit_mat: ShaderMaterial = null
 static var _kit_solid: ShaderMaterial = null
@@ -108,7 +110,7 @@ func build(appearance: Dictionary, tier: String) -> void:
 	var top: String = TOPS[_pick(appearance, "top", TOPS.size())]
 	var legs: String = LEGS[_pick(appearance, "legs", LEGS.size())]
 	var rig: Dictionary = MD.KIT_RIG[body]
-	skinned = KIT.available()
+	skinned = KIT.available() and not force_classic
 	skel = null
 	body_lod = []
 	hair_hidden = false
@@ -163,7 +165,7 @@ func build(appearance: Dictionary, tier: String) -> void:
 		var hw := Node3D.new()
 		hw.name = "head_wear"
 		hw.scale = Vector3.ONE * 0.84
-		hw.position = Vector3(0, -0.012, 0.004)
+		hw.position = Vector3(0, -0.012 if body == "m" else -0.035, 0.004)
 		parts["head"].add_child(hw)
 		parts["head_wear"] = hw
 		_build_skinned(appearance, top, legs)
@@ -608,6 +610,12 @@ func _process(delta: float) -> void:
 		return
 	_animate(delta)
 	if skel != null:
+		# far characters (the low-detail mesh) pose their skeleton every other frame
+		var cam := get_viewport().get_camera_3d()
+		if cam != null and cam.global_position.distance_squared_to(global_position) > KIT.LOD_DIST * KIT.LOD_DIST:
+			_sync_phase = not _sync_phase
+			if _sync_phase:
+				return
 		KIT.sync(skel, parts, self, _bone_idx)
 
 
