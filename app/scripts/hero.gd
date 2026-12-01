@@ -13,6 +13,7 @@ signal impact
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
 const COS = preload("res://scripts/cosmetics.gd")
+const KIT = preload("res://scripts/char_kit.gd")
 const KIT_SHADER = preload("res://shaders/hero.gdshader")
 const KIT_SOLID_SHADER = preload("res://shaders/hero_solid.gdshader")
 const ANIM_FPS := 15.0
@@ -62,6 +63,15 @@ var pick_mesh: MeshInstance3D = null
 var set_light: OmniLight3D = null
 var _ov := {}
 var _wear_gen := 0
+# 1.6 skinned characters (char_kit.gd): one skinned mesh per LOD driven by the pivots above
+var skinned := false
+var skel: Skeleton3D = null
+var body_lod: Array = []          # [near MeshInstance3D, far MeshInstance3D]
+var _bone_idx := {}
+var _look_names: Array = []
+var _look_mat: ShaderMaterial = null
+var hair_hidden := false
+var gear: Array = []              # armour pieces worn (NPC guards, champions): pauldrons, breastplate, ...
 static var _shadow_mat: StandardMaterial3D = null
 static var _kit_mat: ShaderMaterial = null
 static var _kit_solid: ShaderMaterial = null
@@ -98,6 +108,12 @@ func build(appearance: Dictionary, tier: String) -> void:
 	var top: String = TOPS[_pick(appearance, "top", TOPS.size())]
 	var legs: String = LEGS[_pick(appearance, "legs", LEGS.size())]
 	var rig: Dictionary = MD.KIT_RIG[body]
+	skinned = KIT.available()
+	skel = null
+	body_lod = []
+	hair_hidden = false
+	var ga = appearance.get("gear", [])
+	gear = ga if typeof(ga) == TYPE_ARRAY else []
 	for part in rig:
 		var e: Array = rig[part]
 		var kind: String = e[0]
@@ -121,7 +137,7 @@ func build(appearance: Dictionary, tier: String) -> void:
 			"skirt": model = "kit%s_skirt_%s" % [body, part.right(1)] if legs == "skirt" else ""
 			"uparm", "forearm": model = "kit%s_%s_%s_%s" % [body, kind, top, side]
 			_: model = "kit%s_%s_%s" % [body, kind, side]
-		if model != "" and str(MD.MODELS[model]["c"]) != "":
+		if model != "" and not skinned and str(MD.MODELS[model]["c"]) != "":
 			var mi := MB.instance(model, ov, true)
 			mi.material_override = _kit_material() if kind in ["hair", "beard", "skirt"] else _kit_solid_material()
 			pivot.add_child(mi)
@@ -131,14 +147,31 @@ func build(appearance: Dictionary, tier: String) -> void:
 		pv.name = t
 		pv.position = Vector3(0, -0.31 if body == "m" else -0.295, -0.012)
 		parts["forearm_r"].add_child(pv)
-		var tm := MB.instance("hero_" + t, ov, true)
-		tm.material_override = _kit_solid_material()
+		var tm: MeshInstance3D
+		if skinned:
+			tm = MeshInstance3D.new()
+			tm.mesh = KIT.tool_mesh("tool_" + t)
+		else:
+			tm = MB.instance("hero_" + t, ov, true)
+			tm.material_override = _kit_solid_material()
 		pv.add_child(tm)
 		parts[t] = pv
 		if t == "pickaxe":
 			pick_mesh = tm
-	# a bigger head, the old-school way: faces and hats read from the gameplay camera
-	parts["head"].scale = Vector3.ONE * 1.12
+	if skinned:
+		# true-to-life head size; hats and helmets from the wardrobe sit on a scaled mount
+		var hw := Node3D.new()
+		hw.name = "head_wear"
+		hw.scale = Vector3.ONE * 0.84
+		hw.position = Vector3(0, -0.012, 0.004)
+		parts["head"].add_child(hw)
+		parts["head_wear"] = hw
+		_build_skinned(appearance, top, legs)
+		for t in ["pickaxe", "sword"]:
+			(parts[t].get_child(0) as MeshInstance3D).material_override = _look_mat
+	else:
+		# a bigger head, the old-school way: faces and hats read from the gameplay camera
+		parts["head"].scale = Vector3.ONE * 1.12
 	# names older code uses
 	parts["arm_r"] = parts["uparm_r"]
 	parts["arm_l"] = parts["uparm_l"]
@@ -163,6 +196,8 @@ func build(appearance: Dictionary, tier: String) -> void:
 		for k in ["hair", "beard"]:
 			for c in parts[k].get_children():
 				c.visible = false
+		if skinned:
+			_set_hair_hidden(true)
 	var wv = appearance.get("wear", [])
 	wear_views = wv if typeof(wv) == TYPE_ARRAY else []
 	wear_title = str(appearance.get("set_title", ""))
@@ -191,12 +226,16 @@ func _apply_wear(gen: int) -> void:
 			continue
 		for e in made:
 			var bone: String = e[0]
+			if bone == "head" and parts.has("head_wear"):
+				bone = "head_wear"
 			if parts.has(bone):
 				parts[bone].add_child(e[1])
 				wear_nodes.append(e[1])
 		if bool(v.get("hides_hair", false)):
 			for c in parts["hair"].get_children():
 				c.visible = false
+			if skinned:
+				_set_hair_hidden(true)
 		if str(v.get("slot", "")) == "tool" and pick_mesh != null:
 			pick_mesh.visible = false
 	if wear_glow != "":
@@ -232,6 +271,8 @@ func set_wear(views: Array, title: String = "", glow: String = "") -> void:
 	set_light = null
 	for c in parts["hair"].get_children():
 		c.visible = not still
+	if skinned:
+		_set_hair_hidden(still)
 	if pick_mesh != null:
 		pick_mesh.visible = true
 	wear_views = views
@@ -239,6 +280,75 @@ func set_wear(views: Array, title: String = "", glow: String = "") -> void:
 	wear_glow = glow
 	_wear_gen += 1
 	_apply_wear(_wear_gen)
+
+
+# ------------------------------------------------------------------ 1.6 skinned body
+func _build_skinned(appearance: Dictionary, top: String, legs: String) -> void:
+	var A: Dictionary = MD.APPEARANCE
+	var hs := _pick(appearance, "hair_style", HAIR_KIT.size())
+	var face := _pick(appearance, "face", FACE_KIT.size())
+	var names := ["%s_head" % body, "%s_hands" % body, "%s_top_%s" % [body, top], "%s_legs_%s" % [body, legs], "%s_boots" % body]
+	if face in [2, 3, 5]:
+		names.append("%s_beard%d" % [body, face])
+	for g in gear:
+		names.append("%s_gear_%s" % [body, str(g)])
+	var hair_piece := "%s_hair%d" % [body, hs]
+	_look_names = names
+	var slots: Dictionary = MD.SLOTS
+	var tints := {"skin": _ov[int(slots["skin"])], "hair": _ov[int(slots["hair"])], "shirt": _ov[int(slots["shirt"])],
+		"pants": _ov[int(slots["pants"])], "accent": _ov[int(slots["accent"])], "metal": _ov[int(slots["pick"])]}
+	_look_mat = KIT.material(tints)
+	skel = KIT.make_skeleton(body)
+	add_child(skel)
+	_bone_idx.clear()
+	var bn: Array = KIT.bones()
+	for i in range(bn.size()):
+		_bone_idx[str(bn[i])] = i
+	body_lod = []
+	for lod in [0, 1]:
+		var mi := MeshInstance3D.new()
+		mi.name = "body_lod%d" % lod
+		mi.skin = KIT.skin(body)
+		mi.material_override = _look_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		skel.add_child(mi)
+		mi.skeleton = NodePath("..")
+		if lod == 0:
+			mi.visibility_range_end = KIT.LOD_DIST
+			mi.visibility_range_end_margin = 1.0
+		else:
+			mi.visibility_range_begin = KIT.LOD_DIST
+			mi.visibility_range_begin_margin = 1.0
+		body_lod.append(mi)
+	set_meta("hair_piece", hair_piece)
+	_refresh_body_mesh()
+	KIT.sync(skel, parts, self, _bone_idx)
+
+
+func _refresh_body_mesh() -> void:
+	if body_lod.is_empty():
+		return
+	var names := _look_names.duplicate()
+	var hp := str(get_meta("hair_piece", ""))
+	if not hair_hidden and KIT.has_piece(hp):
+		names.insert(2, hp)
+	for lod in [0, 1]:
+		(body_lod[lod] as MeshInstance3D).mesh = KIT.look_mesh(names, lod)
+
+
+func _set_hair_hidden(on: bool) -> void:
+	if not skinned or on == hair_hidden:
+		return
+	hair_hidden = on
+	_refresh_body_mesh()
+
+
+# Triangles drawn for this character at a LOD (for the benchmark).
+func tri_count(lod: int = 0) -> int:
+	if body_lod.is_empty():
+		return 0
+	var m: ArrayMesh = (body_lod[lod] as MeshInstance3D).mesh
+	return m.surface_get_array_index_len(0) / 3 if m != null and m.get_surface_count() > 0 else 0
 
 
 # A soft glow on the held tool: rhythm on the pickaxe, a win streak on the sword.
@@ -357,6 +467,7 @@ func _rest_pose() -> void:
 	for k in ["pelvis", "torso", "head", "uparm_l", "uparm_r", "forearm_l", "forearm_r", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r", "skirt_f", "skirt_b"]:
 		parts[k].rotation = Vector3.ZERO
 	parts["pelvis"].position.y = hip_y
+	parts["pelvis"].position.x = 0.0
 	parts["torso"].position.y = torso_y
 	_arms(10, 10, 22, 22)
 	parts["uparm_r"].rotation.z = deg_to_rad(9)
@@ -395,6 +506,8 @@ func _cur_arms() -> Vector4:
 func set_walking(on: bool, speed: float = 1.6) -> void:
 	if on and seated:
 		sit(false)
+	if on != walking and skinned and parts.has("torso"):
+		_snapshot()
 	walking = on
 	move_speed = speed
 	if on and parts.has("torso"):
@@ -404,10 +517,42 @@ func set_walking(on: bool, speed: float = 1.6) -> void:
 		_rest_pose()
 
 
+# 1.6: starting and stopping blend over a few frames instead of snapping between poses
+const BLEND_TIME := 0.2
+const BLEND_PARTS := ["pelvis", "torso", "head", "uparm_l", "uparm_r", "forearm_l", "forearm_r", "thigh_l", "thigh_r", "shin_l", "shin_r", "foot_l", "foot_r"]
+var _snap := {}
+var _blend := 0.0
+
+
+func _snapshot() -> void:
+	_snap.clear()
+	for k in BLEND_PARTS:
+		_snap[k] = [parts[k].quaternion, parts[k].position]
+	_blend = BLEND_TIME
+
+
+func _blend_in(delta: float) -> void:
+	if _blend <= 0.0 or _snap.is_empty():
+		return
+	_blend = maxf(0.0, _blend - delta)
+	var k := smoothstep(0.0, 1.0, 1.0 - _blend / BLEND_TIME)
+	for n in _snap:
+		var node: Node3D = parts[n]
+		node.quaternion = (_snap[n][0] as Quaternion).slerp(node.quaternion, k)
+		node.position = (_snap[n][1] as Vector3).lerp(node.position, k)
+
+
 static func _key(arr: Array, f: float) -> float:
+	# 1.6: Catmull-Rom through the keys (smooth, no corners between poses)
 	var n := arr.size()
 	var i := int(floor(f)) % n
-	return lerpf(float(arr[i]), float(arr[(i + 1) % n]), f - floor(f))
+	var t: float = f - floor(f)
+	var p0 := float(arr[(i - 1 + n) % n])
+	var p1 := float(arr[i])
+	var p2 := float(arr[(i + 1) % n])
+	var p3 := float(arr[(i + 2) % n])
+	var t2: float = t * t
+	return 0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t2 * t)
 
 
 # One frame of the walk or run cycle. phase 0..1. upper = false leaves the arms/torso to an action.
@@ -424,14 +569,16 @@ func _cycle_pose(C: Dictionary, phase: float, upper: bool) -> void:
 	parts["shin_r"].rotation = Vector3(deg_to_rad(-kr), 0, 0)
 	parts["foot_l"].rotation = Vector3(deg_to_rad(_key(C["foot"], f) - (tl - kl)), 0, 0)
 	parts["foot_r"].rotation = Vector3(deg_to_rad(_key(C["foot"], fr) - (tr - kr)), 0, 0)
-	parts["pelvis"].rotation = Vector3(0, deg_to_rad(tl * 0.18), 0)
+	parts["pelvis"].position.x = sin(phase * TAU) * 0.008
+	# hips turn with the stride and drop a little over the swinging leg
+	parts["pelvis"].rotation = Vector3(0, deg_to_rad(tl * 0.18), sin(phase * TAU) * (0.035 if C == WALK else 0.025))
 	_skirt()
 	if upper:
 		var lean: float = C["lean"]
 		var al: float = tr * float(C["arm"])
 		var ar: float = tl * float(C["arm"])
-		parts["torso"].rotation = Vector3(deg_to_rad(lean), deg_to_rad(-tl * 0.3), 0)
-		parts["head"].rotation = Vector3(deg_to_rad(-lean * 0.7), deg_to_rad(tl * 0.12), 0)
+		parts["torso"].rotation = Vector3(deg_to_rad(lean), deg_to_rad(-tl * 0.3), -sin(phase * TAU) * 0.03)
+		parts["head"].rotation = Vector3(deg_to_rad(-lean * 0.7), deg_to_rad(tl * 0.12), sin(phase * TAU) * 0.02)
 		parts["uparm_l"].rotation = Vector3(deg_to_rad(al), 0, deg_to_rad(-5))
 		parts["uparm_r"].rotation = Vector3(deg_to_rad(ar), 0, deg_to_rad(5))
 		parts["forearm_l"].rotation = Vector3(deg_to_rad(float(C["elbow"]) + maxf(0.0, al) * float(C["elbow_k"])), 0, 0)
@@ -459,6 +606,12 @@ func _ground(lift: float) -> void:
 func _process(delta: float) -> void:
 	if not parts.has("torso"):
 		return
+	_animate(delta)
+	if skel != null:
+		KIT.sync(skel, parts, self, _bone_idx)
+
+
+func _animate(delta: float) -> void:
 	_follow_shadow()
 	if pick_light:
 		pick_light.light_energy = 0.7 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
@@ -470,8 +623,10 @@ func _process(delta: float) -> void:
 		walk_t += delta
 		var C: Dictionary = RUN if move_speed >= 3.0 else WALK
 		var cycle: float = float(C["stride"]) / maxf(0.5, move_speed)
-		var stepped: float = floor(walk_t * ANIM_FPS) / ANIM_FPS      # held poses: the old-school choppy rhythm
-		_cycle_pose(C, fmod(stepped / cycle, 1.0), not swinging and not acting)
+		# 1.6: sampled every frame (the old stepped 15 fps rhythm read as jerky with smooth bodies)
+		var tt: float = walk_t if skinned else floor(walk_t * ANIM_FPS) / ANIM_FPS
+		_cycle_pose(C, fmod(tt / cycle, 1.0), not swinging and not acting)
+		_blend_in(delta)
 		return
 	if swinging or acting or stance:
 		return
@@ -485,6 +640,14 @@ func _process(delta: float) -> void:
 	_arms(10.0 + b * 1.5, 10.0 - b * 1.5, 22.0 + b * 2.0, 22.0 - b * 2.0)
 	_legs(7, 7, 14, 14)
 	_stance()
+	if skinned:
+		# breathing and a slow weight shift from foot to foot
+		var w := sin(idle_t * 0.42)
+		parts["pelvis"].rotation.z = w * 0.025
+		parts["pelvis"].position.x = w * 0.012
+		parts["torso"].rotation.z = -w * 0.02
+		parts["torso"].rotation.x = 0.015 + b * 0.012
+	_blend_in(delta)
 
 
 # 1.4 town life: sit down on a bench (seat_y = seat height above the hero's feet), or get up
