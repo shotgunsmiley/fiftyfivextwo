@@ -8,6 +8,9 @@ import numpy as np
 from geo import Part, TAU, gauss, smooth, theta_of_u, loft, tube
 import head as HD
 
+LOCKS = 10        # hair is grouped into this many swept locks round the head
+SWEEP = 2.4       # how far a lock twists from the crown to its tip (radians of the ridge pattern)
+
 
 def _hairline(th, front, temple, side, back, jag=0.0, n=0):
     a = np.abs(th)
@@ -18,7 +21,7 @@ def _hairline(th, front, temple, side, back, jag=0.0, n=0):
     return t
 
 
-def shell(b, name, region, hl, lift, K=36, rows=9, edge=0.003, lift_fn=None, dense=0.35, th_range=None, slot='hair', lock=0.0035, locks=18):
+def shell(b, name, region, hl, lift, K=36, rows=9, edge=0.003, lift_fn=None, dense=0.35, th_range=None, slot='hair', lock=0.0065, locks=LOCKS):
     """A cap from the crown down to the hairline. hl(theta) -> t of the hairline. lift: thickness at the crown.
     lift_fn(theta, t, v) -> extra lift. The last ring tucks back to the skin so the edge reads as a lock."""
     p = Part(name, region, slot, 'hair', 'head')
@@ -34,17 +37,16 @@ def shell(b, name, region, hl, lift, K=36, rows=9, edge=0.003, lift_fn=None, den
         t = 1.0 - (1.0 - t_edge) * (v ** 0.85)
         L = lift * (1.0 - 0.55 * v ** 2) + (lift_fn(th, t, v) if lift_fn else 0.0)
         # clumped locks: ridges that run from the crown to the hairline
-        L = L + lock * (np.abs(np.sin(th * locks * 0.5 + v * 1.3)) ** 0.7 - 0.5) * smooth(0.0, 0.5, v)
+        # grouped locks: broad ridges that sweep round from the crown and deepen toward the tips
+        L = L + lock * (np.abs(np.sin(th * locks * 0.5 + v * SWEEP)) ** 0.6 - 0.45) * smooth(0.0, 0.45, v)
         rings.append(HD.surface(b, th, t, L))
         vs.append(v * 0.9)
     # tuck: the underside of the edge, back down onto the skin just inside the hairline
     t_in = t_edge + 0.012
     rings.append(HD.surface(b, th, t_in, edge * 0.3))
     vs.append(1.0)
-    if th_range is None:
-        loft(p, rings, vs=vs)
-    else:
-        loft(p, rings, vs=vs)
+    # closed at the crown (an open crown showed the scalp as a bright spot)
+    loft(p, rings, vs=vs, cap0=True)
     # orientation: outward from the head centre (the loft guesses from ring centres, which is
     # wrong for a cap); re-wind against the head's centre line
     _rewind(p, b)

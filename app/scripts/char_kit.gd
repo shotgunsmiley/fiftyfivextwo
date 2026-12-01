@@ -19,7 +19,7 @@ static var _looks := {}        # "names:lod" -> ArrayMesh
 static var _skins := {}        # body -> Skin
 static var _mats := {}         # colour key -> ShaderMaterial
 static var _tool_meshes := {}
-static var _light := {"rim_color": Color("#fff2d8"), "rim": 0.4, "fill": 0.0, "spec_light": 1.0}
+static var _light := {"rim_color": Color("#fff2d8"), "rim": 0.4, "fill": 0.0, "spec_light": 1.0, "light_scale": 1.0, "day_fill": 0.0}
 
 
 static func available() -> bool:
@@ -88,6 +88,8 @@ static func _vec2(f: PackedFloat32Array) -> PackedVector2Array:
 	return out
 
 
+# Tints go in as plain colours: the Compatibility renderer passes textures and colour uniforms through
+# unconverted, so the shader multiplies painted mid grey by 2 (an sRGB-to-linear step turned skin orange).
 # (RGBA8 custom data reads back as zeros in the Compatibility renderer, so the custom channel is float)
 const FORMAT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 
@@ -194,7 +196,7 @@ static func material(tints: Dictionary) -> ShaderMaterial:
 	m.set_shader_parameter("atlas_skin", ATLAS_SKIN)
 	m.set_shader_parameter("atlas_gear", ATLAS_GEAR)
 	for k in ["skin", "hair", "shirt", "pants", "accent", "metal"]:
-		m.set_shader_parameter("tint_" + k, (tints.get(k, Color.WHITE) as Color).srgb_to_linear())
+		m.set_shader_parameter("tint_" + k, (tints.get(k, Color.WHITE) as Color))
 	for k in _light:
 		m.set_shader_parameter(k, _light[k])
 	_mats[key] = m

@@ -7,7 +7,7 @@ import body as BD
 import hair as HR
 import head as HD
 
-GEAR = ['pauldrons', 'breastplate', 'vambraces', 'greaves', 'helm']
+GEAR = ['pauldrons', 'breastplate', 'vambraces', 'greaves', 'helm', 'hood']
 
 
 def pauldron(b, side, mat, lod):
@@ -60,6 +60,17 @@ def build(b, kind, lod):
             path = HD.surface(b, np.zeros(4), np.array([0.70, 0.62, 0.54, 0.48]), np.array([0.026, 0.024, 0.036, 0.04]))
             tube(n, path, [0.008, 0.007, 0.006, 0.005], K=5, up=(1, 0, 0), squash=0.5)
             out.append(n)
+    elif kind == 'hood':
+        # a traveller's hood: thick wool framing the face, falling to the shoulders behind, with a
+        # short mantle over the shoulders (worn with the bald/short hair so nothing pokes through)
+        hl = lambda th: np.interp(np.abs(th), [0, 0.45, 0.85, 1.25, 1.8, math.pi], [0.86, 0.80, 0.40, -0.05, -0.40, -0.45])
+        lf = lambda th, t, v: 0.016 * smooth(0.5, 1.0, v) * smooth(0.9, 2.2, np.abs(th)) + 0.008 * smooth(0.6, 1.0, v)
+        out.append(HR.shell(b, 'hood', 'hood', hl, 0.03, K=32 if not lod else 16, rows=8 if not lod else 4, edge=0.012,
+                            lift_fn=lf, slot='accent', lock=0.0))
+        out[-1].mat = 0
+        ease = lambda y: 0.05 + 0.02 * smooth(1.45, 1.30, y)
+        out.append(BD.torso_garment(b, 'mantle', 'mantle', 'accent', 'cloth', 1.27 if m else 1.24, 1.56 if m else 1.51, 0.03, ease,
+                                    K=K, rows=6 if not lod else 3, neck_w=0.5, fold=0.012))
     return out
 
 

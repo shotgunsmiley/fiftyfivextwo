@@ -188,6 +188,21 @@ def p_linen(c, laces=False, side_seam=True):
     return pack(out, a)
 
 
+def p_hood(c):
+    """Heavy wool: broad soft folds running down from the crown, a turned edge round the face."""
+    val = cloth(c, 0.5, 0.13, 0.025, seed=21)
+    val *= 1 - 0.18 * smooth(0.85, 1.0, c.v)          # the inside of the turned edge
+    val += 0.06 * smooth(0.8, 0.9, c.v) * smooth(1.0, 0.9, c.v)
+    return pack(gray(val), 1.0)
+
+
+def p_mantle(c):
+    val = cloth(c, 0.5, 0.12, 0.025, seed=22)
+    val *= 1 - 0.2 * np.exp(-c.v * c.h / c.px(0.014))   # shadow under the hem
+    val += 0.08 * stitch_v(c, 0.035)
+    return pack(gray(val), 1.0)
+
+
 def p_tunic(c):
     val = cloth(c, 0.5, 0.11, 0.03, seed=1)
     # deep fold shadows in the skirt of the tunic
@@ -386,13 +401,14 @@ def p_cuirass(c):
 
 
 def p_pickhead(c):
-    val = 0.40 + 0.05 * fbm(c.h, c.w, c.seed, base=c.px(0.02))
+    # dark forged iron: a matte body, faint hammer scale, and only a narrow ground edge at the tips
+    val = 0.27 + 0.05 * fbm(c.h, c.w, c.seed, base=c.px(0.02))
     spec = np.clip(c.ny * 0.6 + 0.4, 0, 1) ** 3
-    val = val * baked_light(c, 0.2) + 0.12 * spec
+    val = val * baked_light(c, 0.2) + 0.06 * spec
     sc = np.clip(noise(c.h, c.w, 0.7, 4, aniso=(0.2, 4.0)) - 2.0, 0, 1)
-    val += 0.1 * sc
-    # sharpened edges at the tips
-    val += 0.18 * smooth(0.25, 0.33, np.abs(c.z))
+    val += 0.06 * sc
+    # a narrow ground edge: the last centimetre of the spike and the chisel's cutting lip
+    val += 0.42 * np.maximum(smooth(0.312, 0.33, -c.z), smooth(0.289, 0.30, c.z))
     return pack(gray(val), 1.0)
 
 
@@ -432,7 +448,7 @@ def p_face(c, b):
     X = th * 0.092
     Y = HD.shape_t(t) * HD.HEAD_POS[b][1]
     s = c.seed
-    val = 0.47 + 0.018 * fbm(c.h, c.w, s, base=6) + 0.01 * noise(c.h, c.w, 1.0, s + 1)
+    val = 0.495 + 0.014 * fbm(c.h, c.w, s, base=6) + 0.01 * noise(c.h, c.w, 1.0, s + 1)
     col = gray(val, (1.04, 0.99, 0.95))
     tint = np.ones((c.h, c.w))
 
@@ -543,7 +559,7 @@ def p_skin(c, knuckles=False):
     return pack(col, 1.0)
 
 
-def p_hair(c, crown_v=0.0):
+def p_hair(c, crown_v=0.0, locks=False):
     h, w = c.h, c.w
     s = c.seed
     # strands: long streaks along v, clumped; a sheen band; darker roots and lighter tips
@@ -555,8 +571,141 @@ def p_hair(c, crown_v=0.0):
     val *= 1 - 0.2 * smooth(0.75, 1.0, c.v)
     gaps = np.clip(cl - 1.0, 0, 2)
     val *= 1 - 0.18 * gaps
+    if locks:
+        # the same swept locks as the shell geometry (hair.py): dark partings between, a lit crest on each
+        import hair as HR
+        th = np.array([theta_of_u(u, 0.35) for u in c.u[0]])[None, :].repeat(h, 0)
+        ph = np.abs(np.sin(th * HR.LOCKS * 0.5 + np.clip(c.v / 0.9, 0, 1) * HR.SWEEP))
+        k = smooth(0.0, 0.35, c.v)
+        val *= 1 - 0.32 * k * (1 - ph) ** 3
+        val *= 1 + 0.10 * k * ph ** 6
     val *= baked_light(c, 0.12)
     return pack(gray(val), 1.0)
+
+
+CREAM = (0.80, 0.75, 0.63)
+
+
+def _seam(c, u0, k=0.14, w=0.6, soft=1.5):
+    d = ((c.u - u0) * c.w + c.w / 2) % c.w - c.w / 2
+    return 1 - k * line(d, w, soft)
+
+
+def p_work_shirt(c):
+    """Cream linen: matte, broad soft folds, blousing gathered above the belt, side seams."""
+    val = cloth(c, 0.5, 0.06, 0.02, seed=21)
+    # the shirt bags out over the belt: a few broad horizontal folds at the waist
+    wz = smooth(0.86, 0.92, c.y) * smooth(1.06, 0.98, c.y)
+    val += 0.07 * wz * np.sin((c.y - 0.9) / 0.022 * math.pi + 0.8 * noise(c.h, c.w, c.px(0.03), c.seed + 4))
+    # diagonal pull folds from the chest toward the waist
+    val += 0.035 * smooth(1.08, 1.2, c.y) * smooth(1.42, 1.3, c.y) * np.sin(c.u * math.pi * 12 + c.y * 30)
+    for u0 in (0.25, 0.75):
+        val *= _seam(c, u0)
+    val *= 1 - 0.16 * np.exp(-c.v * c.h / c.px(0.01))
+    val += 0.06 * stitch_v(c, 0.02)
+    out = gray(val / 0.5) * np.asarray(CREAM)
+    return pack(out, 0.0)
+
+
+def p_work_sleeve(c):
+    val = cloth(c, 0.5, 0.05, 0.02, seed=22)
+    # broad folds bunched round the elbow (low on the sleeve), a few long ones down from the shoulder
+    el = np.exp(-((c.v - 0.18) / 0.12) ** 2)
+    val += 0.09 * el * np.sin(c.v * 26.0 + c.u * 5.0 + noise(c.h, c.w, c.px(0.02), c.seed) * 0.9)
+    val += 0.03 * np.sin(c.u * math.pi * 8) * smooth(0.4, 0.8, c.v)
+    val *= _seam(c, 0.0)
+    val *= 1 - 0.12 * np.exp(-c.v * c.h / c.px(0.008))
+    out = gray(val / 0.5) * np.asarray(CREAM)
+    return pack(out, 0.0)
+
+
+def p_cuff_roll(c):
+    """A rolled cuff: two layers of folded linen, the lower edge in shadow, the top lip catching light."""
+    val = cloth(c, 0.5, 0.03, 0.02, seed=23)
+    val *= 0.82 + 0.25 * smooth(0.1, 0.55, c.v) - 0.12 * np.exp(-((c.v - 0.55) / 0.06) ** 2)
+    val *= 1 + 0.08 * np.exp(-((c.v - 0.8) / 0.08) ** 2)
+    val += 0.03 * np.sin(c.u * math.pi * 6 + c.v * 3)
+    out = gray(val / 0.5) * np.asarray(CREAM)
+    return pack(out, 0.0)
+
+
+def p_collar(c):
+    val = cloth(c, 0.52, 0.02, 0.02, seed=24)
+    val *= 0.88 + 0.16 * c.v
+    val += 0.05 * stitch_v(c, 0.7)
+    return pack(gray(val / 0.5) * np.asarray(CREAM), 0.0)
+
+
+def _tinted_leather(c, base=0.5, seed=0, wear=0.10):
+    """Leather painted around mid grey so the player's colour tints it (alpha 1)."""
+    out = leather(c, (base, base, base), seed=seed, wear=0.0)
+    lum = out.mean(axis=-1)
+    ed = np.minimum(c.v, 1 - c.v)
+    lum = lum * (1 + wear * np.exp(-ed * c.h / c.px(0.014)) * (0.5 + 0.5 * np.clip(noise(c.h, c.w, 2, c.seed + 6), -1, 2)))
+    return lum
+
+
+def p_vest(c):
+    """The leather vest: side seams, a shoulder yoke across the back, darker stitched seams, a front
+    closure with brass toggles, worn lighter edges and a few creases at the waist."""
+    val = _tinted_leather(c, 0.5, seed=31)
+    th = np.array([theta_of_u(u) for u in c.u[0]])[None, :].repeat(c.h, 0)
+    a = np.abs(th)
+    for u0 in (0.25, 0.75):
+        val *= _seam(c, u0, 0.3, 0.7, 1.4)
+    # back yoke: a curved seam across the shoulder blades, the yoke a touch darker
+    ytop = c.y.max()
+    yoke_y = ytop - 0.16 + 0.03 * np.cos(th)
+    back = smooth(1.6, 2.2, a)
+    yk = line((c.y - yoke_y) * c.ppm, 0.7, 1.4) * back
+    val *= 1 - 0.32 * yk
+    val *= 1 - 0.07 * back * (c.y > yoke_y)
+    val += 0.07 * stitch_u_y(c, yoke_y - 0.006) * back
+    # waist creases (front and sides)
+    cr = np.exp(-((c.y - 1.06) / 0.035) ** 2) * (np.sin(c.u * math.pi * 20 + c.y * 40) > 0.6)
+    val *= 1 - 0.08 * ndimage.gaussian_filter(cr.astype(float), 1.0)
+    # front edges of the opening: a dark seam line and edge stitching either side
+    du = (c.u - 0.5) * c.w
+    val *= 1 - 0.38 * np.exp(-(du / c.px(0.004)) ** 2)
+    val += 0.07 * (line(np.abs(du) - c.px(0.012), 0.4, 0.8) * dashes(c.v * c.h, c.px(0.012)))
+    val = val * baked_light(c, 0.12)
+    out = gray(val)
+    alpha = np.ones((c.h, c.w))
+    # brass toggles down the front
+    for k in range(3):
+        yc = ytop - 0.27 - k * 0.075
+        d = np.sqrt((du * 1.0) ** 2 + ((c.y - yc) * c.ppm) ** 2)
+        m = np.clip(1 - (d - c.px(0.006)) / 1.2, 0, 1)
+        out = out * (1 - m[..., None]) + np.array(BRASS) * (0.85 + 0.3 * np.clip(c.ny, -1, 1))[..., None] * m[..., None]
+        alpha = alpha * (1 - m)
+    return pack(out, alpha)
+
+
+def stitch_u_y(c, y0, every=0.012):
+    d = (c.y - y0) * c.ppm
+    return line(d, c.px(0.0015) * 0.6, 0.8) * dashes(c.u * c.w, c.px(every))
+
+
+def p_vest_edge(c):
+    val = _tinted_leather(c, 0.42, seed=32, wear=0.18)
+    val += 0.07 * stitch_v(c, 0.55)
+    return pack(gray(val), 1.0)
+
+
+def p_quilt(c):
+    """Quilted leather pads: a diamond grid of stitched channels, puffed between."""
+    out = leather(c, (0.34, 0.21, 0.12), seed=33, wear=0.15)
+    g = c.px(0.022)
+    a = (c.u * c.w + c.v * c.h) / g
+    b = (c.u * c.w - c.v * c.h) / g
+    da = np.abs((a % 1.0) - 0.5)
+    db = np.abs((b % 1.0) - 0.5)
+    ch = np.maximum(np.exp(-((0.5 - da) * g / 1.0) ** 2), np.exp(-((0.5 - db) * g / 1.0) ** 2))
+    puff = (1 - np.minimum(0.5 - da, 0.5 - db) * 2)
+    out *= (1 - 0.35 * ch)[..., None]
+    out *= (0.92 + 0.12 * (1 - puff))[..., None]
+    out *= (1 - 0.3 * np.exp(-c.v * c.h / c.px(0.008)))[..., None]
+    return pack(out, 0.0)
 
 
 def painter(region):
@@ -567,9 +716,13 @@ def painter(region):
         return lambda c: p_skin(c)
     if r.startswith('hand_'):
         return lambda c: p_skin(c, knuckles=True)
+    if r.startswith('hair') and not r.endswith('_x'):
+        return lambda c: p_hair(c, locks=True)
     if r.startswith('hair') or r.startswith('beard'):
         return p_hair
     table = {
+        'work_shirt': p_work_shirt, 'work_sleeve': p_work_sleeve, 'cuff_roll': p_cuff_roll, 'collar': p_collar, 'vest': p_vest,
+        'vest_edge': p_vest_edge, 'quilt': p_quilt, 'hood': p_hood, 'mantle': p_mantle,
         'linen_torso': lambda c: p_linen(c, laces=True), 'under_torso': lambda c: p_linen(c), 'blouse_torso': lambda c: p_linen(c),
         'linen_sleeve': lambda c: p_sleeve(c), 'tunic_torso': p_tunic, 'tunic_sleeve': lambda c: p_sleeve(c), 'trim': p_trim,
         'bodice': p_bodice, 'trousers': p_trousers, 'seat': p_seat, 'skirt': p_skirt,

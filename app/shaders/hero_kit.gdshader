@@ -24,6 +24,10 @@ uniform vec3 rim_color : source_color = vec3(1.0, 0.95, 0.85);
 uniform float fill = 0.0;
 uniform float spec_light = 1.0;
 uniform int debug = 0;
+// the town's sun + ambient add up to well over 1 at noon; scaling the albedo keeps skin and cloth
+// from clipping to orange (world.gd sets it from the current light levels)
+uniform float light_scale = 1.0;
+uniform float day_fill = 0.0;                             // flat share of the daylight, so shadow sides stay soft
 
 varying vec4 cu;
 
@@ -48,8 +52,9 @@ void fragment() {
 	float w_raw = clamp(1.0 - 2.0 * a, 0.0, 1.0);
 	float w_slot = clamp(2.0 * a - 1.0, 0.0, 1.0);
 	float w_hair = 1.0 - w_raw - w_slot;
-	// textures are sampled linear: painted mid grey (0.5 sRGB) is 0.214 here, so 1/0.214 restores the tint
-	vec3 col = t.rgb * w_raw + t.rgb * (4.67 * w_slot) * tint + t.rgb * (4.67 * w_hair) * tint_hair;
+	// the Compatibility renderer converts neither textures nor colour uniforms: painted mid grey (0.5)
+	// times 2 gives the tint back exactly
+	vec3 col = t.rgb * w_raw + t.rgb * (2.0 * w_slot) * tint + t.rgb * (2.0 * w_hair) * tint_hair;
 	float ao = mix(1.0, cu.g, ao_strength);
 	col *= ao;
 	// the classic character key light (as the 1.5 shaders): from the camera's upper left plus a soft
@@ -59,25 +64,33 @@ void fragment() {
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	float ndl = dot(NORMAL, normalize(vec3(-0.45, 0.55, 0.7)));
 	float k = smoothstep(-0.6, 0.2, ndl) * 0.5 + smoothstep(0.1, 0.8, ndl) * 0.5;
-	float shade = mix(0.5, 1.0, k) * mix(0.86, 1.03, smoothstep(-0.6, 0.7, up));
+	float shade = mix(0.6, 1.0, k) * mix(0.86, 1.03, smoothstep(-0.6, 0.7, up));
 	col *= mix(1.0, shade, form);
 	if (mat == 3) {
-		col *= 0.86 * mix(vec3(1.04, 0.88, 0.82), vec3(1.0), k);    // shaded skin warms, never greys
+		col *= 0.95 * mix(vec3(1.03, 0.9, 0.85), vec3(1.0), k);    // shaded skin warms, never greys
 	}
-	ALBEDO = col;
+	ALBEDO = col * light_scale;
 	if (debug == 1) { ALBEDO = t.rgb; }
+	if (debug == 5) { ALBEDO = tint * light_scale; }
+	if (debug == 4) { ALBEDO = vec3(0.42) * mix(1.0, shade, form) * light_scale; }
 	if (debug == 2) { ALBEDO = vec3(t.a); }
 	if (debug == 3) { ALBEDO = cu.rgb; }
 	// materials: 0 cloth, 1 leather, 2 metal, 3 skin, 4 hair
 	float rough = 0.95;
 	float spec = 0.06;
 	if (mat == 1) { rough = 0.6; spec = 0.22; }
-	else if (mat == 2) { rough = 0.35; spec = 0.6; }
+	else if (mat == 2) { rough = 0.5; spec = 0.3; }      // dark forged iron: the painted edge carries the shine
 	else if (mat == 3) { rough = 0.75; spec = 0.1; }
-	else if (mat == 4) { rough = 0.55; spec = 0.18; }
+	else if (mat == 4) { rough = 0.85; spec = 0.06; }   // hair: matte, so the crown never shows a hot spot
 	ROUGHNESS = rough;
 	SPECULAR = spec * spec_light * ao;
 	RIM = rim * 0.35 * ao;
 	RIM_TINT = 0.6;
-	EMISSION = col * fill * 0.9 + rim_color * 0.0;
+	EMISSION = col * (fill * 0.9 + day_fill);
+	if (debug == 4) { EMISSION = ALBEDO * day_fill / max(light_scale, 0.01); }   // grey clay keeps the same fill
+	if (debug >= 6) { ALBEDO = vec3(0.0); SPECULAR = 0.0; RIM = 0.0; }
+	if (debug == 6) { EMISSION = vec3(0.5); }
+	if (debug == 7) { EMISSION = vec3(0.214); }
+	if (debug == 8) { EMISSION = t.rgb; }
+	if (debug == 9) { EMISSION = tint_skin; }
 }

@@ -12,14 +12,14 @@ HEAD_TABLE = {
           (-0.42, .053, .050, .057, .018, 2.2, -0.04),
           (-0.18, .051, .043, .056, .024, 2.2, -0.15),
           (-0.04, .052, .047, .060, .020, 2.2, -0.40),
-          (0.04, .050, .074, .064, .004, 2.3, -0.50),
-          (0.12, .059, .081, .072, .000, 2.4, -0.36),
-          (0.20, .068, .086, .080, -.002, 2.45, -0.22),
-          (0.30, .075, .090, .088, -.003, 2.45, -0.10),
-          (0.42, .082, .094, .096, -.003, 2.4, -0.03),
-          (0.55, .087, .096, .103, -.002, 2.4, 0.0),
-          (0.66, .089, .098, .106, 0.000, 2.35, 0.0),
-          (0.76, .089, .098, .106, 0.001, 2.3, 0.0),
+          (0.04, .050, .085, .064, .004, 2.3, -0.36),
+          (0.12, .061, .091, .072, .000, 2.4, -0.26),
+          (0.20, .071, .090, .080, -.002, 2.45, -0.18),
+          (0.30, .079, .089, .088, -.003, 2.45, -0.10),
+          (0.42, .084, .094, .096, -.003, 2.4, -0.03),
+          (0.55, .087, .098, .103, -.002, 2.4, 0.0),
+          (0.66, .089, .101, .106, 0.000, 2.35, 0.0),
+          (0.76, .089, .100, .106, 0.001, 2.3, 0.0),
           (0.86, .083, .092, .100, 0.003, 2.2, 0.0),
           (0.93, .068, .075, .083, 0.005, 2.1, 0.0),
           (0.98, .040, .044, .050, 0.006, 2.0, 0.0),
@@ -86,7 +86,7 @@ def bumps(b, th, t):
     k = 1.0 if m else 0.72      # nose and brow strength
     r = np.zeros(np.broadcast(th, t).shape)
     # nose: bridge -> tip -> underside, narrow in theta
-    nose_t = np.interp(t, [0.40, 0.43, 0.47, 0.52, 0.60, 0.68, 0.72], [0.0, 0.016, 0.034, 0.028, 0.017, 0.008, 0.0])
+    nose_t = np.interp(t, [0.40, 0.43, 0.47, 0.52, 0.60, 0.68, 0.72], [0.0, 0.010, 0.029, 0.027, 0.018, 0.009, 0.0])
     nose_w = np.interp(t, [0.40, 0.47, 0.6, 0.72], [0.15, 0.15, 0.10, 0.12])
     r += k * nose_t * gauss(th, 0.0, nose_w)
     r += k * 0.008 * gauss(a, 0.19, 0.07) * gauss(t, 0.445, 0.035)            # nostril wings
@@ -94,22 +94,22 @@ def bumps(b, th, t):
     r += -0.017 * gauss(a, 0.42, 0.22) * gauss(t, 0.625, 0.05)
     r += 0.0065 * gauss(a, 0.43, 0.13) * gauss(t, 0.62, 0.028)
     # brow ridge and glabella
-    r += (0.010 if m else 0.005) * gauss(a, 0.40, 0.30) * gauss(t, 0.705, 0.03)
+    r += (0.013 if m else 0.006) * gauss(a, 0.40, 0.30) * gauss(t, 0.705, 0.03)
     r += (0.004 if m else 0.002) * gauss(th, 0.0, 0.14) * gauss(t, 0.70, 0.04)
     # cheekbones, cheek hollow, temples
-    r += (0.007 if m else 0.008) * gauss(a, 0.85, 0.30) * gauss(t, 0.555, 0.06)
+    r += (0.009 if m else 0.009) * gauss(a, 0.80, 0.30) * gauss(t, 0.54, 0.07)
     r += -0.004 * gauss(a, 0.78, 0.25) * gauss(t, 0.36, 0.06)
     r += -0.003 * gauss(a, 1.15, 0.25) * gauss(t, 0.73, 0.06)
     # mouth: upper lip, lower lip, the line between, the dent under the lip
-    lip = 1.0 if m else 1.3
+    lip = 0.7 if m else 1.0
     r += lip * 0.0065 * gauss(th, 0.0, 0.33) * gauss(t, 0.352, 0.022)
     r += lip * 0.0065 * gauss(th, 0.0, 0.27) * gauss(t, 0.292, 0.02)
     r += -0.003 * gauss(th, 0.0, 0.42) * gauss(t, 0.322, 0.01)
-    r += -0.0035 * gauss(th, 0.0, 0.3) * gauss(t, 0.245, 0.025)
+    r += -0.002 * gauss(th, 0.0, 0.3) * gauss(t, 0.245, 0.025)
     r += -0.003 * gauss(a, 0.34, 0.06) * gauss(t, 0.32, 0.03)                  # mouth corners
     # chin: square on the men, a softer point on the women
     if m:
-        r += 0.008 * gauss(a, 0.13, 0.16) * gauss(t, 0.12, 0.05)
+        r += 0.014 * gauss(a, 0.13, 0.2) * gauss(t, 0.11, 0.055)
     else:
         r += 0.0045 * gauss(th, 0.0, 0.32) * gauss(t, 0.12, 0.05)
     # jaw angle and the neck muscles
@@ -122,7 +122,7 @@ def bumps(b, th, t):
 # Features (bumps, paint, hairlines, ears, beards) are placed in "feature t"; the skull profile and the
 # height use "shape t". This map sets the facial proportions: eyes near the middle of the head, a
 # lower face about a third of it, and a full forehead.
-FEAT_T, SHAPE_T = [-2.0, 0.0, 0.13, 0.32, 0.44, 0.62, 0.72, 1.0], [-2.0, 0.0, 0.085, 0.20, 0.31, 0.49, 0.58, 1.0]
+FEAT_T, SHAPE_T = [-2.0, 0.0, 0.13, 0.32, 0.44, 0.62, 0.72, 1.0], [-2.0, 0.0, 0.075, 0.18, 0.285, 0.48, 0.575, 1.0]
 
 
 def shape_t(t):
