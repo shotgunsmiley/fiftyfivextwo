@@ -7,6 +7,8 @@ middle 72dp, masked to a circle, squircle or rounded square. The whole scene is
 painted into the background layer, shrunk so the "55X2 OS" lettering stays inside
 even the smallest (circle) mask, with the spare bleed filled by mirroring the
 picture's own edges. The foreground layer is left empty, so nothing is drawn twice.
+The monochrome layer (Android 13+ themed icons) is a silhouette of the crystal and
+the lettering, cut from the artwork by colour.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
@@ -18,6 +20,7 @@ OUT = ROOT / "app" / "icons" / "launcher"
 LAYER = 432          # Godot's adaptive layer size (108dp at xxxhdpi)
 ART = 332            # size of the full picture inside the layer
 PAD = (LAYER - ART) // 2
+MONO_BOX = 196       # themed-icon silhouette size
 
 
 def reflect_pad(im: Image.Image, pad: int) -> Image.Image:
@@ -52,6 +55,33 @@ def rounded(im: Image.Image, radius_frac: float) -> Image.Image:
     return out
 
 
+def monochrome(src: Image.Image) -> Image.Image:
+    """White crystal + lettering on transparent, laid out like the background art."""
+    w, h = src.size
+    r, g, b = [c.load() for c in src.split()]
+    m = Image.new("L", src.size, 0)
+    px = m.load()
+    for y in range(h):
+        for x in range(w):
+            R, G, B = r[x, y], g[x, y], b[x, y]
+            gold = 0.17 * w < x < 0.83 * w and 0.375 * h < y < 0.74 * h and R > 120 and G > 80 and R > B + 45
+            crystal = 0.32 * w < x < 0.68 * w and y < 0.385 * h and G > 140 and G > R + 45 and G > B + 15
+            if gold or crystal:
+                px[x, y] = 255
+    # close the speckle holes left by the stone texture, then clean stray dots
+    m = m.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))
+    m = m.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    # themed icons want the glyph inside the central 48dp (192 px of 432)
+    m = m.crop(m.getbbox())
+    k = MONO_BOX / max(m.size)
+    m = m.resize((round(m.size[0] * k), round(m.size[1] * k)), Image.LANCZOS)
+    out = Image.new("RGBA", (LAYER, LAYER), (255, 255, 255, 0))
+    alpha = Image.new("L", (LAYER, LAYER), 0)
+    alpha.paste(m, ((LAYER - m.size[0]) // 2, (LAYER - m.size[1]) // 2))
+    out.putalpha(alpha)
+    return out
+
+
 def main() -> None:
     src = Image.open(SRC).convert("RGB")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -59,6 +89,7 @@ def main() -> None:
     art = src.resize((ART, ART), Image.LANCZOS)
     reflect_pad(art, PAD).convert("RGBA").save(OUT / "adaptive_bg_432.png", optimize=True)
     Image.new("RGBA", (LAYER, LAYER), (0, 0, 0, 0)).save(OUT / "adaptive_fg_432.png", optimize=True)
+    monochrome(src).save(OUT / "adaptive_mono_432.png", optimize=True)
 
     # legacy (pre-Android 8) launcher icon and the Godot project icon
     rounded(src.resize((192, 192), Image.LANCZOS), 0.18).save(OUT / "main_192.png", optimize=True)
