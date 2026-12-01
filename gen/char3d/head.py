@@ -163,7 +163,19 @@ def surface(b, th, t, lift=0.0):
     z = z + r * nz / ln * (1 - up)
     k = HEAD_SCALE[b]
     y = chin + (t * H + tilt * (-z) + r * up) * k
-    return np.stack([x * k, y, (cz + z) * k], axis=-1)
+    pts = np.stack([x * k, y, (cz + z) * k], axis=-1)
+    if NECK_TORSO is not None and np.isscalar(lift) and lift == 0:
+        # below the neck the skin becomes the chest and the tops of the shoulders (just under the
+        # clothes), so open necklines show a neck growing out of a chest, not a tube in a hole
+        lo, hi = NECK_TORSO[1][b]
+        w = smooth(hi, lo, y)
+        if np.any(w > 0):
+            tp = NECK_TORSO[0](b, th + np.zeros_like(y), y)
+            pts = pts + (tp - pts) * w[..., None]
+    return pts
+
+
+NECK_TORSO = None      # (fn(b, theta, y) -> torso skin points, blend heights); set by body.py
 
 
 def theta_grid(K, dense=DENSE):

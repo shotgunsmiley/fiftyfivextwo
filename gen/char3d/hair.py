@@ -32,8 +32,11 @@ def shell(b, name, region, hl, lift, K=36, rows=9, edge=0.003, lift_fn=None, den
         th = np.linspace(th_range[0], th_range[1], K + 1)
     t_edge = hl(th)
     rings, vs = [], []
-    for i in range(rows + 1):
-        v = i / rows
+    # extra rings just under the crown: the skull curves fast there, and with only the regular rows
+    # the flat chord between the crown cap and the first ring dipped inside the scalp (the pale patch
+    # the gameplay camera saw on top of hair, helms and hoods)
+    vlist = sorted(set([0.0, 0.03, 0.07] + [i / rows for i in range(1, rows + 1)]))
+    for v in vlist:
         t = 1.0 - (1.0 - t_edge) * (v ** 0.85)
         L = lift * (1.0 - 0.55 * v ** 2) + (lift_fn(th, t, v) if lift_fn else 0.0)
         # clumped locks: ridges that run from the crown to the hairline

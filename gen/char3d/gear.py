@@ -17,10 +17,11 @@ def pauldron(b, side, mat, lod):
     K = 14 if not lod else 8
     out = []
     sh = j['sh_y']
-    out.append(BD.arm_tube(b, side, 'pauldron', reg, 'none', mat, sh - 0.085, sh + 0.005, ease=lambda y: 0.026 + 0.012 * smooth(sh - 0.04, sh - 0.085, y),
-                           K=K, rows=3 if not lod else 2, dome=True, flare_end=0.006))
+    out.append(BD.arm_tube(b, side, 'pauldron', reg, 'none', mat, sh - 0.085, sh + 0.005, ease=lambda y: 0.014 + 0.005 * smooth(sh - 0.04, sh - 0.085, y),
+                           K=K, rows=3 if not lod else 2, dome=True, flare_end=0.004))
     if not lod:
-        out.append(BD.arm_tube(b, side, 'pauldron_lame', reg, 'none', mat, sh - 0.125, sh - 0.075, ease=0.034, K=K, rows=2, flare_end=0.006))
+        # the lame sits just outside the dome's rim and follows the arm (no bell flare off the sleeve)
+        out.append(BD.arm_tube(b, side, 'pauldron_lame', reg, 'none', mat, sh - 0.122, sh - 0.078, ease=0.017, K=K, rows=2, flare_end=0.003))
     return out
 
 
@@ -33,7 +34,7 @@ def build(b, kind, lod):
         out += pauldron(b, 1, 'metal', lod) + pauldron(b, -1, 'metal', lod)
     elif kind == 'breastplate':
         ease = lambda y: 0.034 + 0.006 * gauss(y, 1.3, 0.08)
-        out.append(BD.torso_garment(b, 'cuirass', 'cuirass', 'none', 'metal', 0.97 if m else 0.95, 1.535 if m else 1.495, 0.035, ease, K=K,
+        out.append(BD.torso_garment(b, 'cuirass', 'cuirass', 'none', 'metal', 0.97 if m else 0.95, 1.547 if m else 1.507, 0.035, ease, K=K,
                                     rows=12 if not lod else 6, neck_w=0.5))
         # tassets: two bands of plate below the waist
         for k in range(2 if not lod else 1):
@@ -52,7 +53,7 @@ def build(b, kind, lod):
                                    ease=lambda y: 0.026 + 0.014 * gauss(y, j['knee'] + 0.01, 0.03), K=14 if not lod else 8, rows=3 if not lod else 2))
     elif kind == 'helm':
         hl = lambda th: np.interp(np.abs(th), [0, 0.6, 1.4, 2.4, math.pi], [0.70, 0.66, 0.52, 0.40, 0.38])
-        out.append(HR.shell(b, 'helm', 'helm', hl, 0.022, K=32 if not lod else 16, rows=7 if not lod else 4, edge=0.02, slot='none', lock=0.0))
+        out.append(HR.shell(b, 'helm', 'helm', hl, 0.012, K=32 if not lod else 16, rows=7 if not lod else 4, edge=0.02, slot='none', lock=0.0))
         out[-1].mat = 2
         # nasal guard
         if not lod:
@@ -65,7 +66,7 @@ def build(b, kind, lod):
         # short mantle over the shoulders (worn with the bald/short hair so nothing pokes through)
         hl = lambda th: np.interp(np.abs(th), [0, 0.45, 0.85, 1.25, 1.8, math.pi], [0.86, 0.80, 0.40, -0.05, -0.40, -0.45])
         lf = lambda th, t, v: 0.016 * smooth(0.5, 1.0, v) * smooth(0.9, 2.2, np.abs(th)) + 0.008 * smooth(0.6, 1.0, v)
-        out.append(HR.shell(b, 'hood', 'hood', hl, 0.03, K=32 if not lod else 16, rows=8 if not lod else 4, edge=0.012,
+        out.append(HR.shell(b, 'hood', 'hood', hl, 0.02, K=32 if not lod else 16, rows=8 if not lod else 4, edge=0.012,
                             lift_fn=lf, slot='accent', lock=0.0))
         out[-1].mat = 0
         ease = lambda y: 0.05 + 0.02 * smooth(1.45, 1.30, y)

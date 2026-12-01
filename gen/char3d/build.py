@@ -242,7 +242,9 @@ def main():
             occ = []
             c = cat(name)
             for d in defaults[b]:
-                if cat(d) != c:
+                # the head's skin runs on under the clothes into the chest: the default shirt must not
+                # bake its shadow into it, or an open neckline shows a dark stain on the chest
+                if cat(d) != c and not (c == 'head' and cat(d) == 'top'):
                     occ += solid(d, 0)
             if c in ('hair', 'beard', 'gear'):
                 occ += solid('%s_head' % b, 0)

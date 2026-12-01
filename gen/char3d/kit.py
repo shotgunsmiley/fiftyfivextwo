@@ -103,8 +103,7 @@ def top(b, kind, lod):
                                    ease=lambda y: 0.016 + 0.004 * smooth(j['wrist'] + 0.05, j['wrist'] + 0.12, y), K=aK, rows=4 if not lod else 2,
                                    flare_end=0.002))
         if not lod:
-            out.append(BD.band(b, 'collar', 'trim', 'accent', 'cloth', (1.535 if m else 1.495), (1.556 if m else 1.516), 0.010, thick=0.006, K=K,
-                               tilt=-0.04))
+            out.append(neck_band(b, 1.56 if m else 1.52, 0.05, 0.6, K=K))
     elif kind == 'vest':
         # undershirt: sleeves and the top of the chest, then a leather jerkin over it
         ease = 0.009
@@ -146,10 +145,11 @@ def collar(b, K=28):
     us, th = BD._us(K)
     y0 = (1.548 if m else 1.508) - 0.07 * gauss(th, 0.0, 0.30)
     hgt = 0.026 - 0.018 * gauss(th, 0.0, 0.32)
-    inner_lo = BD.torso_point(b, th, y0, 0.012)
-    outer_lo = BD.torso_point(b, th, y0, 0.017)
-    outer_hi = BD.torso_point(b, th, y0 + hgt, 0.026)
-    inner_hi = BD.torso_point(b, th, y0 + hgt, 0.021)
+    # it sits on the shirt's neckline (which now hugs the neck) and turns out only a little at the top
+    inner_lo = BD.torso_point(b, th, y0, 0.0055)
+    outer_lo = BD.torso_point(b, th, y0, 0.0105)
+    outer_hi = BD.torso_point(b, th, y0 + hgt, 0.0165)
+    inner_hi = BD.torso_point(b, th, y0 + hgt, 0.0115)
     loft(p, [inner_lo, outer_lo, outer_hi, inner_hi], vs=[0, 0.15, 0.85, 1.0])
     _wind_band(p, (y0.mean() + 0.01))
     return p
@@ -166,6 +166,21 @@ def _wind_band(p, yc):
     flip = np.einsum('ij,ij->i', nrm, out) < 0
     F[flip] = F[flip][:, ::-1]
     p.F = [F]
+
+
+def neck_band(b, neck_y, neck_v, neck_w, K=28):
+    """A trim band that follows a garment's neckline (same curve, sitting just on it), so it wraps the
+    neck instead of standing off it as a separate tilted ring."""
+    p = Part('collar', 'trim', 'accent', 'cloth', 'torso')
+    us, th = BD._us(K)
+    yN = neck_y - neck_v * gauss(th, 0.0, neck_w)
+    r0 = BD.torso_point(b, th, yN - 0.016, 0.0075)
+    r1 = BD.torso_point(b, th, yN - 0.016, 0.0115)
+    r2 = BD.torso_point(b, th, yN + 0.002, 0.0105)
+    r3 = BD.torso_point(b, th, yN + 0.003, 0.0060)
+    loft(p, [r0, r1, r2, r3], vs=[0, 0.15, 0.85, 1.0])
+    _wind_band(p, float(yN.mean()) - 0.007)
+    return p
 
 
 def vest_edge(b, hem_fn, ease, K=28):
@@ -190,8 +205,8 @@ def quilted_shoulders(b, lod):
     out = []
     for s in (1, -1):
         out.append(BD.arm_tube(b, s, 'shoulder_pad', 'quilt', 'none', 'leather', sh - 0.075, sh + 0.004,
-                               ease=lambda y: 0.024 + 0.008 * smooth(sh - 0.03, sh - 0.075, y), K=12 if not lod else 8, rows=3 if not lod else 2,
-                               dome=True, flare_end=0.007))
+                               ease=lambda y: 0.0215 + 0.006 * smooth(sh - 0.03, sh - 0.075, y), K=12 if not lod else 8, rows=3 if not lod else 2,
+                               dome=True, flare_end=0.004))
     return out
 
 

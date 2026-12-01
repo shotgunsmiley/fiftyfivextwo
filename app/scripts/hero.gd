@@ -347,7 +347,9 @@ func _refresh_body_mesh() -> void:
 		return
 	var names := _look_names.duplicate()
 	var hp := str(get_meta("hair_piece", ""))
-	if not hair_hidden and KIT.has_piece(hp):
+	# a helm or hood covers the hair (the hair shells would push through it otherwise)
+	var covered := gear.has("helm") or gear.has("hood")
+	if not hair_hidden and not covered and KIT.has_piece(hp):
 		names.insert(2, hp)
 	for lod in [0, 1]:
 		(body_lod[lod] as MeshInstance3D).mesh = KIT.look_mesh(names, lod)

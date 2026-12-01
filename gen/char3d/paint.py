@@ -461,9 +461,10 @@ def p_face(c, b):
     # warm cheeks, nose and ears; cool shadow under the jaw; the scalp a touch darker
     col *= tmul((0.06 * gauss(a, 0.75, 0.35) * gauss(t, 0.5, 0.08)), [1.0, 0.96, 0.95])
     col *= tmul((0.06 * gauss(th, 0, 0.12) * gauss(t, 0.47, 0.06)), [1.02, 0.95, 0.94])
-    col *= (1 - 0.14 * smooth(0.12, -0.1, t))[..., None]
-    # the shadow the jaw casts on the neck: a firm edge just under the jawline, softer down the throat
-    col *= (1 - 0.16 * smooth(0.03, -0.03, t) * smooth(-0.5, -0.2, t) * (0.6 + 0.4 * smooth(0.3, 1.2, a)))[..., None]
+    col *= (1 - 0.05 * smooth(0.12, -0.1, t))[..., None]
+    # the shadow the jaw casts on the neck: a soft edge just under the jawline that fades down the
+    # throat, so the neck reads as skin joining the chest rather than a dark post
+    col *= (1 - 0.12 * smooth(0.03, -0.03, t) * smooth(-0.24, -0.08, t) * (0.6 + 0.4 * smooth(0.3, 1.2, a)))[..., None]
     col *= (1 - 0.06 * smooth(0.82, 1.0, t))[..., None]
     if m:
         # a shaved shadow on the jaw and upper lip

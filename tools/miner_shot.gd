@@ -66,6 +66,8 @@ func _process(delta: float) -> bool:
 				_slip_run()
 			"folk":
 				_folk_lineup()
+			"fit":
+				_fit()
 	return false
 
 
@@ -287,6 +289,78 @@ func _folk_lineup() -> void:
 		n.set_walking(true, 1.6)
 	await _wait(0.45)
 	await _shot("folk_walk_side")
+	quit()
+
+
+# Clothing fit check: every body and top (plus armour and the hood), close on the neck and
+# shoulders from the game's elevated 3/4 angle, front, side and back, standing and mid-stride.
+const FIT_LOOKS := {
+	"m_work": {}, "m_long": {"top": 1}, "m_vest": {"top": 2}, "m_bodice": {"top": 3},
+	"f_work": {"body": 1}, "f_long": {"body": 1, "top": 1}, "f_vest": {"body": 1, "top": 2}, "f_bodice": {"body": 1, "top": 3, "legs": 1},
+	"m_guard": {"top": 1, "gear": ["breastplate", "pauldrons", "vambraces", "greaves"], "role": "guard", "tool": "sword"},
+	"m_hood": {"top": 1, "gear": ["hood"], "hair_style": 5, "role": "traveler", "accent": 2},
+	"f_helm": {"body": 1, "top": 1, "gear": ["helm", "pauldrons"]},
+}
+
+
+func _fit() -> void:
+	var h = world.hero
+	var only: String = season if FIT_LOOKS.has(season) else ""
+	h.position = TAVERN
+	for key in FIT_LOOKS:
+		if only != "" and key != only:
+			continue
+		var lk: Dictionary = FIT_LOOKS[key].duplicate()
+		if not lk.has("tool"):
+			lk["tool"] = "pickaxe"
+		world.build_hero(lk, "starter")
+		h = world.hero
+		if dbg and h._look_mat != null:
+			h._look_mat.set_shader_parameter("debug", dbg)
+		h.position = TAVERN
+		h.rotation.y = 0.0
+		h.set_walking(false)
+		await _wait(0.8)
+		var hy: float = 1.5 if key.begins_with("f") else 1.55
+		# the game camera looks down at about 35 degrees from his front-right
+		_close(Vector3(0.75, hy + 0.55, -0.75), hy - 0.05, 30.0)
+		await _shot(key + "_a_high34")
+		_close(Vector3(0.0, hy + 0.05, -0.95), hy - 0.06, 30.0)
+		await _shot(key + "_b_front")
+		_close(Vector3(-0.95, hy + 0.05, 0.0), hy - 0.06, 30.0)
+		await _shot(key + "_c_side")
+		_close(Vector3(0.0, hy + 0.1, 0.95), hy - 0.06, 30.0)
+		await _shot(key + "_d_back")
+		_close(Vector3(0.45, hy + 0.95, -0.35), hy + 0.2, 30.0)
+		await _shot(key + "_d2_crown")
+		_close(Vector3(1.9, 1.9, -2.6), 0.95, 34.0)
+		await _shot(key + "_e_body34")
+		# mid-stride and arms up (combat / mining) to check the fit while moving
+		h.set_walking(true, 2.0)
+		await _wait(0.42)
+		_close(Vector3(1.9, 1.9, -2.6), 0.95, 34.0)
+		await _shot(key + "_f_walk")
+		h.set_walking(true, 5.0)
+		await _wait(0.3)
+		_close(Vector3(1.9, 1.9, -2.6), 0.95, 34.0)
+		await _shot(key + "_f2_run")
+		h.set_walking(false)
+		await _wait(0.4)
+		if h.tool == "sword":
+			h.en_garde()
+			await _wait(0.3)
+			h.lunge(0.7)
+			await _wait(0.18)
+			_close(Vector3(1.6, 1.8, -2.2), 1.1, 38.0)
+			await _shot(key + "_g_lunge")
+			await _wait(1.2)
+			continue
+		h.swing()
+		await _wait(0.09)
+		_close(Vector3(1.6, 1.8, -2.2), 1.1, 38.0)
+		await _shot(key + "_g_raise")
+		await _wait(0.8)
+		h.rotation.y = 0.0
 	quit()
 
 

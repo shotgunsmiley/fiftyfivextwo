@@ -36,10 +36,35 @@ def _prof(tab, y, col):
     return np.interp(y, ys, vs)
 
 
+# Where the torso turns into the neck: from the top of the trapezius (lo) the cross-section blends into
+# the head mesh's own neck, and from hi up it IS the neck (plus a hair of clearance). Necklines,
+# collars and armour edges built on the torso therefore hug the real neck instead of floating round
+# an oval that was wider than it at the sides and front and narrower at the back (the neck poked out).
+NECK_BLEND = {'m': (1.445, 1.545), 'f': (1.415, 1.505)}
+NECK_CLEAR = 0.002
+
+
+def _neck_section(b, y):
+    chin, H = HD.HEAD_POS[b]
+    k = HD.HEAD_SCALE[b]
+    t = np.clip((np.asarray(y, dtype=float) - chin) / (H * k), -0.69, -0.05)
+    tab = HD.HEAD_TABLE[b]
+    vals = [HD._cr_interp(tab, t.ravel(), c).reshape(t.shape) for c in (1, 2, 3, 4, 5)]
+    W, F, B, cz, pw = vals
+    return W * k + NECK_CLEAR, F * k + NECK_CLEAR, B * k + NECK_CLEAR, cz * k, pw
+
+
 def torso_point(b, th, y, ease=0.0, flat_front=0.0):
     """Points on the torso surface for per-vertex theta and y (arrays), pushed out by ease."""
     tab = TORSO[b]
+    y = np.asarray(y, dtype=float) + np.zeros_like(np.asarray(th, dtype=float))
     W, F, B, cz, pw = (_prof(tab, y, k) for k in (1, 2, 3, 4, 5))
+    lo, hi = NECK_BLEND[b]
+    sb = smooth(lo, hi, y)
+    if np.any(sb > 0):
+        nW, nF, nB, ncz, npw = _neck_section(b, y)
+        W, F, B = W + (nW - W) * sb, F + (nF - F) * sb, B + (nB - B) * sb
+        cz, pw = cz + (ncz - cz) * sb, pw + (npw - pw) * sb
     s, c = np.sin(th), np.cos(th)
     e = 2.0 / pw
     sx = np.sign(s) * np.abs(s) ** e
@@ -64,6 +89,9 @@ def torso_point(b, th, y, ease=0.0, flat_front=0.0):
     x = x + r * nx / ln
     z = z + r * nz / ln
     return np.stack([x, y, cz + z], axis=-1)
+
+
+HD.NECK_TORSO = (lambda b, th, y: torso_point(b, th, y, -0.005), NECK_BLEND)
 
 
 def _us(K, dense=0.0):
@@ -92,6 +120,10 @@ def torso_garment(b, name, region, slot, mat, hem, neck_y, neck_v, ease, K=32, r
             s = (i - n_lo) / (rows - n_lo)
             y = mid + (yN - mid) * s
         e = ease(y) if callable(ease) else np.full_like(y, ease)
+        # a neckline sits on the neck: the looseness fades to a snug layer over the last few cm
+        # (outer layers keep a little more, so vest over shirt over skin never fight)
+        snug = smooth(neck_y - 0.07, neck_y, y) * smooth(NECK_BLEND[b][0] - 0.05, NECK_BLEND[b][0], neck_y)   # (by height, so a deep V front stays loose; not for a low bodice top)
+        e = e * (1 - snug) + (0.003 + 0.3 * e) * snug
         if flare is not None:
             e = e + flare(y)
         if fold and i == 0:
