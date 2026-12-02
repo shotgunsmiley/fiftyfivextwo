@@ -70,6 +70,9 @@ static func quote_text(q: Dictionary) -> String:
 		return ""
 	var b: Dictionary = q.get("branches", {})
 	var lines := ["MAX LOSS: %d" % int(q.get("max_loss", 0))]
+	var od: String = odds_line(q.get("game", ""), q.get("odds", {}))
+	if od != "":
+		lines.append(od)
 	for k in ["win", "push", "draw", "loss"]:
 		if b.has(k):
 			var x: Dictionary = b[k]
@@ -77,6 +80,18 @@ static func quote_text(q: Dictionary) -> String:
 	if q.get("problem") != null:
 		lines.append(str(q["problem"].get("message", "")))
 	return "\n".join(lines)
+
+
+# A09: the odds of each outcome, one line, shown beside the bet (from the quote or /luck/flowers)
+static func odds_line(game: String, o) -> String:
+	if typeof(o) != TYPE_DICTIONARY or o.is_empty():
+		return ""
+	var pc := func(x) -> String: return "%.1f%%" % (float(x) * 100.0)
+	if game == "hotcold":
+		return "ODDS: right call %s, wrong side %s, white/black %s. Pays %.2fx." % [pc.call(o.get("win", 0)), pc.call(o.get("loss_wrong_side", 0)), pc.call(o.get("loss_white_black", 0)), float(o.get("multiplier", 0))]
+	if game == "fpoker":
+		return "ODDS: win %s, push %s, lose %s. Pays %.2fx." % [pc.call(o.get("win", 0)), pc.call(o.get("push", 0)), pc.call(o.get("loss", 0)), float(o.get("multiplier", 0))]
+	return ""
 
 
 static func _signed(v: int) -> String:

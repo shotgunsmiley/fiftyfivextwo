@@ -440,6 +440,34 @@ def t_a41_first_choice_and_route():
     eq((r['onboard']['guide'], r['tutorial']), ('', False), 'tour keeps Garrick on')
 
 
+def t_a09_odds_fixture():
+    u = fresh_user()
+    qt = G['/stakes/quote'](u, q(game='hotcold', stake=10))
+    o = qt['odds']
+    eq(round(o['win'] + o['loss_wrong_side'] + o['loss_white_black'], 4), 1.0, 'hot/cold odds add up')
+    eq(round(o['win'] * o['multiplier'], 2), round(1 - S.HOUSE_EDGE, 2), 'hot/cold pays back 1 - edge')
+    qp = G['/stakes/quote'](u, q(game='fpoker', stake=10))
+    p = qp['odds']
+    eq(round(p['win'] * 2 + p['push'], 4), 1.0, 'poker odds add up')
+    eq(round(p['win'] * p['multiplier'] + p['push'], 2), round(1 - S.HOUSE_EDGE, 2), 'poker pays back 1 - edge')
+
+
+def t_e10_strike_and_claim_once():
+    import wallet as WLM
+    calls = []
+    fn = WLM._wrap_once('/x/claim', lambda u, b: (calls.append(1), {'ok': True, 'n': len(calls)})[1])
+    u = fresh_user()
+    a = fn(u, {'action_id': 'tap1'})
+    b = fn(u, {'action_id': 'tap1'})
+    eq((len(calls), b.get('replayed'), b['n']), (1, True, 1), 'same tap pays once')
+    fn(u, {'action_id': 'tap2'})
+    fn(u, {})
+    eq(len(calls), 3, 'new taps and id-less calls run')
+    for r in WLM.ONCE_ROUTES:
+        if r in S.POST_AUTH:
+            eq(S.POST_AUTH[r].__name__, 'handler', r + ' wrapped')
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

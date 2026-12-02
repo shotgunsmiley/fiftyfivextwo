@@ -392,6 +392,11 @@ func _render_hotcold() -> void:
 	cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.pressed.connect(func(): _hotcold("hot", disp, res))
 	cb.pressed.connect(func(): _hotcold("cold", disp, res))
+	var ho: Dictionary = info.get("hotcold", {})
+	var hodds: Dictionary = ho.get("odds", {})
+	var special := float(hodds.get("white", 0.0)) + float(hodds.get("black", 0.0))
+	var win := 1.0 - special
+	UI.add_label(card, WUI.odds_line("hotcold", {"win": win / 2.0, "loss_wrong_side": win / 2.0, "loss_white_black": special, "multiplier": mult}), 15, UI.MUTED, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bet_row(body)
 
 
@@ -440,6 +445,8 @@ func _render_poker() -> void:
 	var res := UI.add_label(card, "", 22, UI.WHITE, true)
 	var go := UI.add_button(card, "PLANT FIVE", "amber", 64, 28)
 	go.pressed.connect(func(): _poker(you, host, mine_box, house_box, res))
+	var pw := float(fp.get("win_chance", 0.0))
+	UI.add_label(card, WUI.odds_line("fpoker", {"win": pw, "push": fp.get("push_chance", 0.0), "loss": pw, "multiplier": fp.get("multiplier", 0.0)}), 15, UI.MUTED, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bet_row(body)
 
 

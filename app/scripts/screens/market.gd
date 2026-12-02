@@ -17,7 +17,7 @@ var wardrobe := []          # 1.3: your cosmetics that can be traded (not bound)
 var sat_trade := 0         # 1.5: unopened satchels you may sell
 # The Ultimate Exchange (exchange.gd) reuses this screen with its own title and tabs.
 var title_text := "THE MARKET"
-var sub_text := "Trade with other miners. 5% of every sale is burned."
+var sub_text := "Trade with other miners. 5% of every sale is burned. Test Emblems, no cash value."
 var tab_keys := ["buy", "sell", "mine", "rent"]
 var tab_labels := ["BUY", "SELL", "MY OFFERS", "RENTAL"]
 

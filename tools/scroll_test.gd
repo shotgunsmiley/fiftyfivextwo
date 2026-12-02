@@ -94,6 +94,10 @@ func _run() -> void:
 	var r: Dictionary = await api.post("/auth/login", {"username": "tester1", "password": "test1234"})
 	check(r.get("ok", false), "login tester1")
 	_write("user://fiftyfivextwo_session.json", {"token": str(r.get("token", ""))})
+	# 1.7 first visit: answer the first question so its card does not sit over every window
+	api.token = str(r.get("token", ""))
+	await api.post("/me/onboard", {"choice": "explore"})
+	await api.post("/me/onboard", {"cancel": true})
 	_write("user://fiftyfivextwo_settings.json", {"server": url, "popup_asked": true, "popup_style": "classic",
 		"tutorial_done": true, "art": "paper"})
 	main = load("res://main.tscn").instantiate()

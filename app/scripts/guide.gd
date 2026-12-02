@@ -45,7 +45,7 @@ func ask() -> void:
 	var card := UI.add_card(v, "deep")
 	UI.add_label(card, "WHAT DO YOU WANT TO DO FIRST?", 28, UI.GOLD, true)
 	UI.add_label(card, "Pick one and a glowing trail on the ground shows you the way. You can do all of them later.", 18, UI.CREAM, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_choice(card, "mine", "pickaxe", "MINE", "Swing a pick in the Deep Veins and earn Emblems.")
+	_choice(card, "mine", "pickaxe", "MINE", "Swing a pick in the Deep Veins and earn Emblems (for fun, no cash value).")
 	_choice(card, "duel", "swords", "DUEL", "Skill games against other players. Same challenge for both.")
 	_choice(card, "explore", "house", "EXPLORE", "Walk the town, meet people, read the Notice Board.")
 	var tour := UI.add_button(card, "SHOW ME AROUND  (Old Garrick's tour)", "stone", 56, 18)

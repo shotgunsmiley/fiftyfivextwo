@@ -249,6 +249,19 @@ func _stats() -> void:
 	var best: Dictionary = p.get("best", {})
 	for g in ["quickdraw", "sequence", "sniper", "strikeoff", "tempo", "cartrun", "oresort", "stack"]:
 		UI.add_label(c, "%s: %s (%s), best %s" % [UI.game_name(g), str(ranks.get(g, "Bronze")), UI.n(elo.get(g, 1200)), UI.n(best.get(g))], 18, UI.MUTED)
+	# A19: where your Emblems came from
+	var earned: Dictionary = p.get("wallet", {}).get("earned", {}) if typeof(p.get("wallet", {})) == TYPE_DICTIONARY else {}
+	var ec := UI.add_card(body, "dark")
+	UI.add_label(ec, "EMBLEMS EARNED", 20, UI.AMBER)
+	var names := {"mining": "Mining (veins, foreman)", "checkin": "Check-ins", "quests": "Quests", "grants": "Gifts and grants", "other": "Other"}
+	var total := 0
+	for k in names:
+		var v := int(earned.get(k, 0))
+		total += v
+		if v > 0:
+			UI.add_label(ec, "%s: %s" % [names[k], UI.n(v)], 18)
+	UI.add_label(ec, ("Total earned: %s" % UI.n(total)) if total > 0 else "Nothing earned yet. Mine a vein to start.", 18, UI.MUTED)
+	UI.add_label(ec, "Test Emblems: for fun, no cash value.", 15, UI.MUTED)
 	var luck: Dictionary = p.get("luck", {})
 	UI.add_label(c, "Gambit Hall: %s bets, %s Emblems wagered, %s paid out" % [UI.n(luck.get("bets", 0)), UI.n(luck.get("wagered", 0)), UI.n(luck.get("paid", 0))], 18, UI.MUTED)
 	if p.get("flagged", false):
@@ -296,36 +309,6 @@ func _node_card() -> void:
 		for x in rw.slice(0, 6):
 			UI.add_label(c, "+%s Emblems for %s units" % [UI.n(x["emblems"]), UI.n(x["units"])], 16, UI.MUTED)
 	# 1.7: the Solana devnet card is hidden (Emblems are for fun only, no blockchain)
-
-
-# Emblems on Solana devnet: a test token minted only by node rewards, sent to your own wallet.
-func _devnet_card() -> void:
-	var r: Dictionary = await M.api.get_json("/solana/mine")
-	if tab != "stats" or not r.get("ok", false) or not r.get("enabled", false):
-		return
-	var c := UI.add_card(body, "dark")
-	UI.add_label(c, "Emblems ON SOLANA DEVNET", 24, UI.GOLD)
-	UI.add_label(c, "A test token with no cash value. Each node reward is also minted as devnet Emblems to your own Solana wallet (Phantom or Solflare set to devnet). Your game Emblems stay separate.", 16, UI.MUTED)
-	UI.add_label(c, "On chain: %s Emblems    Waiting: %s Emblems" % [UI.n(r["confirmed_emblems"]), UI.n(r["pending_emblems"])], 18)
-	var cur = r.get("sol_wallet")
-	var input := UI.add_input(c, "Paste your devnet wallet address")
-	input.text = "" if cur == null else str(cur)
-	var row := UI.add_row(c, 8)
-	var save_btn := UI.add_button(row, "SAVE WALLET", "teal", 54, 18)
-	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_btn.pressed.connect(func():
-		var x: Dictionary = await M.api.post("/solana/wallet", {"address": input.text.strip_edges()})
-		if x.get("ok", false):
-			M.toast("Wallet saved. Waiting rewards will be minted within a minute or two.", UI.TEAL_L)
-			_set_tab("stats")
-		else:
-			M.error_toast(x))
-	if cur != null and r.get("wallet_explorer") != null:
-		var view := UI.add_button(row, "VIEW ON EXPLORER", "stone", 54, 18)
-		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var url := str(r["wallet_explorer"])
-		view.pressed.connect(func(): OS.shell_open(url))
-	UI.add_label(c, "Emblems mint: %s" % str(r["mint"]), 14, UI.MUTED)
 
 
 func _settings() -> void:

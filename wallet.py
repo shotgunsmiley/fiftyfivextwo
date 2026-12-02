@@ -37,7 +37,11 @@ WAGER_ROUTES = {'/luck/hotcold': 'hotcold', '/luck/fpoker': 'fpoker'}
 RECEIPTS_PER_USER = 500
 ACTION_TTL = 24 * 3600
 ACTIONS_CAP = 20000
-EARN_CATS = {'node reward': 'checkin', 'vein_cleared': 'mining', 'foreman buyback': 'mining', 'quest': 'quests'}
+ONCE_TTL = 600            # seconds a strike/claim retry is recognised
+ONCE_CAP = 2000
+EARN_CATS = {'node reward': 'checkin', 'vein_cleared': 'mining', 'foreman buyback': 'mining', 'quest': 'quests',
+             'welcome_bonus': 'grants', 'starter grant (one time)': 'grants', 'admin grant': 'grants', 'test_grant': 'grants',
+             'test_reset': 'grants'}
 LABEL = 'Test Emblems: a for-fun game currency with no cash value. Eligible is a preview game rule only.'
 
 CTX = threading.local()
@@ -195,6 +199,33 @@ def _duel_stake_of(route, u, b):
         m = S.DB['matches'].get(b.get('match_id')) or {}
         return max(10, int(m.get('stake', 0)) * 2) if m else 0
     return 0
+
+
+# E10 (mining and loot): a retried strike, claim or sale with the same action_id gets the first reply
+# back instead of paying twice. The client sends one id per tap and retries once on a dropped line.
+ONCE_ROUTES = ['/mine/strike', '/expedition/strike', '/boss/strike', '/war/strike', '/cart/claim', '/chest/claim',
+               '/stash/claim', '/quests/claim', '/world/season/claim', '/foreman/sell', '/market/sell', '/fish/reel']
+
+
+def _wrap_once(route, fn):
+    def handler(u, b):
+        aid = str(b.get('action_id', ''))[:64]
+        if not aid:
+            return fn(u, b)
+        key = u['uid'] + ':' + route + ':' + aid
+        acts = S.DB.setdefault('once', {})       # kept small: a retry comes within seconds
+        if key in acts and acts[key]['t'] > S.now() - ONCE_TTL:
+            out = dict(acts[key]['reply'])
+            out['replayed'] = True
+            return out
+        out = fn(u, b)
+        if isinstance(out, dict):
+            acts[key] = {'t': round(S.now(), 3), 'reply': out}
+            if len(acts) > ONCE_CAP:
+                for k, _ in sorted(acts.items(), key=lambda kv: kv[1]['t'])[:len(acts) - ONCE_CAP // 2]:
+                    del acts[k]
+        return out
+    return handler
 
 
 DUEL_ROUTES = ['/pvp/queue', '/pvp/challenge', '/pvp/respond', '/pvp/cancel', '/series/challenge', '/series/respond', '/pvp/rematch']
@@ -439,7 +470,9 @@ def h_quote(u, q):
     if game == 'hotcold':
         gross = int(stake * S.HC_MULT + dust)
         out['branches'] = {'win': _branch(f, e, stake, src, gross, 'win'), 'loss': _branch(f, e, stake, src, 0, 'loss')}
-        out['odds'] = {'win': 0.48, 'loss_wrong_side': 0.48, 'loss_white_black': 0.04, 'multiplier': S.HC_MULT}
+        special = sum(w for c, w in S.HC_WEIGHTS if c not in S.HC_HOT and c not in S.HC_COLD) / float(S.HC_TOTAL)
+        out['odds'] = {'win': round(S.HC_WIN_P, 4), 'loss_wrong_side': round(1 - S.HC_WIN_P - special, 4),
+                       'loss_white_black': round(special, 4), 'multiplier': S.HC_MULT}
     elif game == 'fpoker':
         gross = int(stake * S.FP_MULT + dust)
         out['branches'] = {'win': _branch(f, e, stake, src, gross, 'win'), 'push': _branch(f, e, stake, src, stake, 'push'),
@@ -508,6 +541,9 @@ def install(g):
     _install_stakes(g)
     for route, game in WAGER_ROUTES.items():
         g['POST_AUTH'][route] = _wrap_wager(route, game, g['POST_AUTH'][route])
+    for route in ONCE_ROUTES:
+        if route in g['POST_AUTH']:
+            g['POST_AUTH'][route] = _wrap_once(route, g['POST_AUTH'][route])
     for route in DUEL_ROUTES:
         if route in g['POST_AUTH']:
             g['POST_AUTH'][route] = _wrap_duel(route, g['POST_AUTH'][route])
