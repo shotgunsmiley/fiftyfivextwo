@@ -158,6 +158,7 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
 	ps = PopupStyle.new(self)
+	add_child(preload("res://scripts/touch_scroll.gd").new())   # 1.7: drag anywhere in a window to scroll
 	api = ApiScript.new()
 	add_child(api)
 	if str(settings.get("server", "")) != "":

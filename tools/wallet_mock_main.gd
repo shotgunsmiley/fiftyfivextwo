@@ -8,6 +8,8 @@ var profile := {}
 var settings := {}
 var world = null
 var panel: VBoxContainer
+var ts
+var sc: ScrollContainer
 var toasts: Array = []
 var pending_challenge := ""
 
@@ -19,10 +21,12 @@ func setup(url: String) -> void:
 	bg.color = Color("#1e1a16")
 	bg.size = size
 	add_child(bg)
+	ts = preload("res://scripts/touch_scroll.gd").new()
+	add_child(ts)
 	api = ApiScript.new()
 	api.base_url = url
 	add_child(api)
-	var sc := ScrollContainer.new()
+	sc = ScrollContainer.new()
 	sc.position = Vector2(16, 16)
 	sc.size = Vector2(688, 1248)
 	add_child(sc)
