@@ -119,10 +119,10 @@ D07,Follow the Fault,3,new,Timed strike zone + perfect streaks,Fracture map cues
 D08,Table Rules,4,new,-,-,Rule tiles in free play,screens/arena.gd,rules,A30,conflicts validated
 D09,A Debt of Favors,5,new,-,-,NPC favors,screens/npc.gd,favors,E10,no repeat on reconnect
 D10,The Rally Bell,6,extend,War Call (city_war.py),Opt-in objective marker,Rally marker,war.gd,markers,B34,cooldown/expiry
-E01,Spawns,3,extend,"Boss/monster spawns (boss_bots.py, monster.gd)",Biome-tagged anchors with caps,Anchor table + cooldowns,monster.gd,anchors,-,no extra spawns on reload
-E02,Drop tables,3,extend,Boss loot (test_bosses.py),Guaranteed vs weighted,Versioned crawler table,-,drop tables,-,deterministic draws
-E03,Pity,3,new,-,-,Per-account miss counters,-,pity state,E02,attempts 50/51/cap/reset
-E04,Group loot,3,new,Boss shares,Contribution threshold + claim chest,Per-member rolls,-,contribution,E03,parallel claim once
+E01,Spawns,3,built,"Boss/monster spawns (boss_bots.py, monster.gd)",Biome-tagged anchors with caps,Anchor table + cooldowns,monster.gd,anchors,-,no extra spawns on reload
+E02,Drop tables,3,built,Boss loot (test_bosses.py),Guaranteed vs weighted,Versioned crawler table,-,drop tables,-,deterministic draws
+E03,Pity,3,built,-,-,Per-account miss counters,-,pity state,E02,attempts 50/51/cap/reset
+E04,Group loot,3,built,Boss shares,Contribution threshold + claim chest,Per-member rolls,-,contribution,E03,parallel claim once
 E05,Health,3,built,Boss HP; war HP,"Player 100 HP, regen, food",Prototype HP rules,duel_view.gd,hp state,-,cap/timer reset
 E06,Damage,3,built,-,-,"max(1, round(atk*100/(100+armor)))",-,rules v1,E05,30/20/15 fixture
 E07,Timing and stamina,3,built,-,-,Stamina costs/timings,-,stamina,E06,duplicate input rejected

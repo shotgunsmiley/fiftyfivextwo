@@ -7873,6 +7873,8 @@ migrations.install(globals())
 # ---------------------------------------------------------------- 1.7 phase 3: monsters hit back (combat.py), before the wallet so its retry guard wraps outermost
 import combat
 combat.install(globals())
+import loot
+loot.install(globals())          # phase 3: crawlers, drop tables, pity, group chests
 
 
 import wallet

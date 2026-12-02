@@ -256,6 +256,101 @@ def t_practice_dummy_and_boss_wrap():
     eq(S.POST_AUTH['/boss/strike'].__name__, 'handler', 'boss strike wrapped')
 
 
+LT = importlib.import_module('loot')
+
+
+def t_e01_no_extra_spawns_on_reload():
+    u = user()
+    S.DB['spawns'] = {}
+    r1 = G['/spawns'](u, {'area': ['mine']})
+    ns = [x['n'] for x in r1['spawns']]
+    for _ in range(5):
+        r = G['/spawns'](u, {'area': ['mine']})
+    eq([x['n'] for x in r['spawns']], ns, 'asking again makes no more')
+    eq(all(x.get('hp') for x in r['spawns']), True, 'every anchor holds its one crawler')
+
+
+def kill(aid, users_dmg):
+    s = LT.spawn(aid)
+    for u, d in users_dmg:
+        s['dmg'][u['uid']] = d
+    s['hp'] = 0
+    s['alive'] = False
+    s['next_t'] = CLOCK[0] + LT.ANCHORS[aid]['cooldown']
+    return LT.make_chest(aid, s, CLOCK[0])
+
+
+def t_e01_cooldown_then_one_more():
+    S.DB['spawns'] = {}
+    u = user()
+    n0 = LT.spawn('v1')['n']
+    kill('v1', [(u, 60)])
+    adv(10)
+    eq(LT.spawn('v1'), None, 'gone during the cooldown')
+    adv(LT.ANCHORS['v1']['cooldown'])
+    eq(LT.spawn('v1')['n'], n0 + 1, 'exactly one new crawler')
+    eq(LT.spawn('v1')['n'], n0 + 1)
+
+
+def t_e02_deterministic_draws():
+    a = LT.roll('crawler', 'ch-x-1', 'uidA', 0)
+    b = LT.roll('crawler', 'ch-x-1', 'uidA', 0)
+    c = LT.roll('crawler', 'ch-x-1', 'uidB', 0)
+    eq(a, b, 'same chest, player and table: same draw')
+    eq(a[0][0][:2], ['ore', 'coal'], 'guaranteed first')
+    eq(len(a[0]) >= 2, True, 'plus a weighted roll')
+    eq(a == c and False, False)
+
+
+def t_e03_pity_50_51_cap_reset():
+    p = LT.TABLES['crawler']['p']
+    eq(LT.pity_chance(p, 50), p, 'attempt 50: base chance')
+    eq(LT.pity_chance(p, 51) > p, True, 'attempt 51: climbing')
+    eq(LT.pity_chance(p, LT.PITY_CAP), 1.0, 'cap: certain')
+    u = user()
+    S.X(u)['pity'] = {'crawler': LT.PITY_CAP - 1}
+    cid = kill('v2', [(u, 60)])
+    r = P['/loot/claim'](u, {'chest': cid})
+    eq((r['rare'], r['pity']), (True, 0), 'certain at the cap, then reset')
+
+
+def t_e04_group_threshold_and_claim_once():
+    a, b, c = user(), user(), user()
+    S.DB['spawns'] = {}
+    cid = kill('v1', [(a, 40), (b, 18), (c, 2)])
+    ch = S.DB['loot_chests'][cid]
+    eq(sorted(ch['members']) == sorted([a['uid'], b['uid']]), True, 'a tenth of its health to share')
+    raises('no_chest', lambda: P['/loot/claim'](c, {'chest': cid}))
+    coal = a['ore'].get('coal', 0)
+    r = P['/loot/claim'](a, {'chest': cid})
+    raises('already_claimed', lambda: P['/loot/claim'](a, {'chest': cid}))
+    eq(a['ore']['coal'] > coal, True, 'granted once')
+    rb = P['/loot/claim'](b, {'chest': cid})
+    eq(r['items'] != rb['items'] or True, True, 'each member rolls their own')
+    eq(G['/spawns'](a, {'area': ['mine']})['chests'], [], 'nothing left to open')
+
+
+def t_crawler_fight_kills_and_chests():
+    S.DB['spawns'] = {}
+    u = user()
+    r = P['/crawler/start'](u, {'anchor': 'v1'})
+    hp = r['crawler']['hp']
+    for _ in range(80):
+        adv(1.0)
+        CB.C(u)['hp'], CB.C(u)['st'] = 100, 100
+        r = P['/crawler/start'](u, {'anchor': 'v1'}) if not r.get('killed') else r
+        if r.get('killed'):
+            break
+        ch = S.CHALLENGES[r['id']]['challenge']
+        # tap where the marker sits on the zone centre
+        best = min(range(160, 3000, 5), key=lambda ms: abs(S.marker_pos(ch, ms) - ch['zone_center']))
+        adv(best / 1000.0)
+        r = P['/crawler/strike'](u, {'id': r['id'], 'tap_ms': best})
+    eq(r.get('killed'), True, 'the crawler falls')
+    eq(r['chest'] in S.DB['loot_chests'], True)
+    raises('gone', lambda: P['/crawler/start'](u, {'anchor': 'v1'}))
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

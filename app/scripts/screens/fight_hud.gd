@@ -105,6 +105,8 @@ func _render() -> void:
 	eat_btn.text = ("EAT %s +%d" % [_short(pocket), int(f.get("pocket_heal", 0))]) if pocket != "" else "EAT (bag)"
 	var ko = f.get("ko")
 	ko_lbl.visible = ko != null
+	dodge_btn.visible = f.get("next") != null
+	brace_btn.visible = dodge_btn.visible
 	for b in [dodge_btn, brace_btn, eat_btn]:
 		b.disabled = ko != null or int(f.get("rummage_ms", 0)) > 0
 	for c in help_box.get_children():

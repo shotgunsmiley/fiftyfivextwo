@@ -115,5 +115,47 @@ func _run() -> void:
 	bp._toggle_practice()
 	await wait(0.5)
 	check(not bp.practice and main.world.dummy == null, "back to the square, dummy gone")
+	# ---- crawlers in the Deep Veins: fight one to the end and open your loot
+	main.go("mine")
+	await wait(3.0)
+	main._close_overlay()
+	await main.poll_crawlers()
+	await wait(1.0)
+	check(main.world.crawlers.size() >= 1, "crawlers in the mine (%d)" % main.world.crawlers.size())
+	var aid := ""
+	for k in main.world.crawlers:
+		aid = str(k)
+		break
+	var ore0 := 0
+	for k in main.profile.get("ore", {}):
+		ore0 += int(main.profile["ore"][k])
+	main.world.crawler_tapped.emit(aid)
+	await wait(2.0)
+	check(bp.crawler == aid and bp.strike_btn.visible, "tapping a crawler opens its fight")
+	shot("crawler")
+	var killed := false
+	t = 0.0
+	while t < 60.0 and bp.crawler != "":
+		if not bp.busy and bp.challenge_id != "" and not bp.bar.ch.is_empty():
+			var e: int = bp.bar.elapsed()
+			if e > 300 and absf(bp.bar.pos_at(float(e)) - float(bp.bar.ch.get("zone_center", 0.5))) < 0.03:
+				if int(hud.f.get("hp", 100)) < 40 and str(hud.f.get("pocket", "")) == "":
+					pass
+				bp._on_strike()
+		var nx2 = hud.f.get("next")
+		if hud.tell_lbl.text != "" and nx2 != null and int(nx2.get("i", -1)) != last_i:
+			last_i = int(nx2.get("i", -1))
+			hud.dodge_btn.button_down.emit()
+		if bp.result.text.find("falls") >= 0:
+			killed = true
+		await wait(0.02)
+		t += 0.02
+	check(killed, "the crawler falls (%.0f s)" % t)
+	await wait(2.5)
+	var ore1 := 0
+	for k in main.profile.get("ore", {}):
+		ore1 += int(main.profile["ore"][k])
+	check(ore1 > ore0, "loot landed (%d -> %d ore)" % [ore0, ore1])
+	shot("crawler_after")
 	print("DONE fails=%d" % fails)
 	done = true

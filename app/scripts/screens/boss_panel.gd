@@ -30,6 +30,8 @@ var tick := 0.0
 var hits := {"strikes": 0, "perfect": 0}
 var hud                        # 1.7: your HP, stamina and reactions (fight_hud.gd)
 var practice := false          # fighting the training dummy instead of a world boss
+var crawler := ""              # fighting the crawler at this anchor (Deep Veins)
+var crawler_v := {}
 var practice_btn: Button
 var pocket_btn: Button
 
@@ -97,6 +99,7 @@ func on_open() -> void:
 
 func on_close() -> void:
 	active = false
+	crawler = ""
 	if practice:
 		practice = false
 		M.world.practice_dummy(false)
@@ -152,7 +155,7 @@ func on_view(v: Dictionary) -> void:
 		practice = false            # the real thing is here
 		challenge_id = ""
 		M.world.practice_dummy(false)
-	if practice:
+	if practice or crawler != "":
 		last_state = st
 		return
 	_render(v)
@@ -170,6 +173,9 @@ func _render(v: Dictionary) -> void:
 	practice_btn.visible = st not in ["countdown", "live"]
 	practice_btn.text = "BACK TO THE SQUARE" if practice else "PRACTICE: TRAINING DUMMY"
 	pocket_btn.visible = st != "live" or practice
+	if crawler != "":
+		_render_crawler()
+		return
 	if practice:
 		_render_practice()
 		return
@@ -261,6 +267,9 @@ func _book_line(mon: String) -> String:
 
 # ------------------------------------------------------------------ practice (D02 practice opponent)
 func _toggle_practice() -> void:
+	if crawler != "":
+		_end_crawler()
+		return
 	practice = not practice
 	challenge_id = ""
 	gen += 1
@@ -275,6 +284,50 @@ func _toggle_practice() -> void:
 	else:
 		_render(M.boss)
 		hud.refresh()
+
+
+# ------------------------------------------------------------------ crawlers (Deep Veins, loot.py)
+func fight_crawler(aid: String) -> void:
+	practice = false
+	M.world.practice_dummy(false)
+	crawler = aid
+	crawler_v = {}
+	challenge_id = ""
+	gen += 1
+	bar.setup({})
+	result.text = ""
+	_render(M.boss)
+	_new_challenge()
+
+
+func _end_crawler() -> void:
+	crawler = ""
+	challenge_id = ""
+	gen += 1
+	bar.setup({})
+	if M.world.area != "town":
+		M.close_panel()             # back to the mine
+		return
+	_render(M.boss)
+	hud.refresh()
+
+
+func _render_crawler() -> void:
+	title.text = str(crawler_v.get("name", "CRAWLER")).to_upper()
+	title.add_theme_color_override("font_color", UI.AMBER)
+	strike_btn.visible = true
+	bar.visible = true
+	hp_bar.visible = true
+	hp_label.visible = true
+	practice_btn.visible = true
+	practice_btn.text = "LEAVE IT"
+	pocket_btn.visible = false
+	hp_bar.value = float(crawler_v.get("hp", 1)) / maxf(1.0, float(crawler_v.get("max_hp", 1)))
+	hp_label.text = "%s / %s" % [UI.n(int(crawler_v.get("hp", 0))), UI.n(int(crawler_v.get("max_hp", 1)))]
+	trick.text = "Help kill it and you get your own roll of its loot."
+	trick.add_theme_color_override("font_color", UI.AMBER)
+	me_label.text = ""
+	top_label.text = ""
 
 
 func _render_practice() -> void:
@@ -301,8 +354,17 @@ func _new_challenge() -> void:
 	gen += 1
 	var my_gen := gen
 	challenge_id = ""
-	var r: Dictionary = await M.api.post("/fight/practice/start" if practice else "/boss/start", {})
+	var route := "/crawler/start" if crawler != "" else ("/fight/practice/start" if practice else "/boss/start")
+	var r: Dictionary = await M.api.post(route, {"anchor": crawler} if crawler != "" else {})
 	if not active or my_gen != gen:
+		return
+	if r.has("crawler"):
+		crawler_v = r["crawler"]
+		_render_crawler()
+	if crawler != "" and str(r.get("error", "")) == "gone":
+		result.text = "It's gone. Another will crawl out soon."
+		result.add_theme_color_override("font_color", UI.MUTED)
+		_end_crawler()
 		return
 	if r.has("fight"):
 		hud.apply(r["fight"])
@@ -326,7 +388,7 @@ func _new_challenge() -> void:
 
 
 func _on_strike() -> void:
-	if busy or not active or (str(M.boss.get("state", "")) != "live" and not practice):
+	if busy or not active or (str(M.boss.get("state", "")) != "live" and not practice and crawler == ""):
 		return
 	if challenge_id == "":
 		_new_challenge()
@@ -342,7 +404,8 @@ func _on_strike() -> void:
 	gen += 1
 	M.world.hero.swing()
 	M.play("clink", 0.8)
-	var r: Dictionary = await M.api.post("/fight/practice/strike" if practice else "/boss/strike", {"id": cid, "tap_ms": tap})
+	var sroute := "/crawler/strike" if crawler != "" else ("/fight/practice/strike" if practice else "/boss/strike")
+	var r: Dictionary = await M.api.post(sroute, {"id": cid, "tap_ms": tap})
 	busy = false
 	if not active:
 		return
@@ -362,6 +425,25 @@ func _on_strike() -> void:
 		return
 	if r.has("boss"):
 		M.on_boss_view(r["boss"])
+	if crawler != "":
+		if r.has("crawler"):
+			crawler_v = r["crawler"]
+		_show_result(r)
+		_render_crawler()
+		if r.get("killed", false) or r.get("gone", false):
+			result.text = ("The %s falls! +%d xp. Opening your loot..." % [str(crawler_v.get("name", "crawler")), int(r.get("xp_gain", 0))]) if r.get("killed", false) else str(r.get("note", "It's gone."))
+			result.add_theme_color_override("font_color", UI.GOLD)
+			if r.has("chest"):
+				M.claim_chest(str(r["chest"]))
+			M.poll_crawlers()
+			await get_tree().create_timer(1.6).timeout
+			if crawler != "":
+				_end_crawler()
+			return
+		await get_tree().create_timer(0.55).timeout
+		if crawler != "":
+			_new_challenge()
+		return
 	_show_result(r)
 	if practice:
 		_render_practice()
@@ -384,7 +466,9 @@ func _show_result(r: Dictionary) -> void:
 	if q == "perfect":
 		hits["perfect"] = int(hits["perfect"]) + 1
 	M.apply({"xp": r.get("xp", M.profile.get("xp", 0))})
-	if practice:
+	if crawler != "":
+		M.world.crawler_hit(crawler, q, dmg)
+	elif practice:
 		M.world.dummy_hit(q, dmg)
 	else:
 		M.world.boss_hit(q, dmg, note)

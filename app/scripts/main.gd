@@ -193,6 +193,8 @@ func _ready() -> void:
 	war_ctl.setup(self)
 	add_child(war_ctl)
 	world.ground_tapped.connect(func(): follow_name = "")
+	world.crawler_tapped.connect(_on_crawler_tapped)
+	world.area_ready.connect(func(_a): crawler_poll = 0.2)
 	live.ticked.connect(_on_live_tick)
 	live.welcomed.connect(_on_live_welcome)
 	live.refused.connect(_on_live_refused)
@@ -1266,6 +1268,7 @@ func _process(delta: float) -> void:
 	if api == null or api.token == "" or layout == null or not layout.visible:
 		return
 	_boss_tick(delta)
+	_crawler_tick(delta)
 	_follow_tick(delta)
 	friends_t -= delta
 	if friends_t <= 0.0 and live.world != 0:
@@ -1364,6 +1367,71 @@ func _build_boss_banner() -> void:
 	boss_banner_btn.custom_minimum_size = Vector2(124, 52)
 	boss_banner_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	boss_banner_btn.pressed.connect(open_boss)
+
+
+# ------------------------------------------------------------------ 1.7 phase 3: crawlers in the Deep Veins
+var crawler_poll := 1.0
+var crawlers: Array = []
+var _claiming := {}
+
+
+func _crawler_tick(delta: float) -> void:
+	if world.area != "mine":
+		if not crawlers.is_empty():
+			crawlers = []
+		return
+	crawler_poll -= delta
+	if crawler_poll <= 0.0:
+		crawler_poll = 6.0
+		poll_crawlers()
+
+
+func poll_crawlers() -> void:
+	var r: Dictionary = await api.get_json("/spawns?area=mine")
+	if not r.get("ok", false):
+		return
+	crawlers = r.get("spawns", [])
+	world.set_crawlers(crawlers)
+	for c in r.get("chests", []):
+		claim_chest(str(c.get("chest", "")))
+
+
+# Your share of a crawler you helped kill (E04): each member rolls and opens their own, once.
+func claim_chest(cid: String) -> void:
+	if cid == "" or _claiming.has(cid):
+		return
+	_claiming[cid] = true
+	var r: Dictionary = await api.post("/loot/claim", {"chest": cid})
+	if not r.get("ok", false):
+		return
+	if r.has("ore"):
+		profile["ore"] = r["ore"]
+	if r.has("gems"):
+		profile["gems"] = r["gems"]
+	var got := {}
+	for it in r.get("items", []):
+		var nm: String = UI.ore_name(str(it[1])).to_lower() if str(it[0]) == "ore" else str(it[1])
+		got[nm] = int(got.get(nm, 0)) + int(it[2])
+	var parts := []
+	for nm in got:
+		parts.append("%d %s" % [int(got[nm]), nm])
+	var txt := "Loot: " + ", ".join(PackedStringArray(parts))
+	if r.get("rare", false):
+		txt = "RARE DROP! " + txt
+		play("levelup")
+	toast(txt, UI.GOLD if r.get("rare", false) else UI.TEAL_L)
+	log_msg(txt, UI.TEAL_L)
+	update_hud()
+
+
+func _on_crawler_tapped(aid: String) -> void:
+	var p = world.crawler_pos(aid)
+	if p != null:
+		var to: Vector3 = p + (world.hero.position - p).normalized() * 1.4
+		world.walk_to({"p": [to.x, 0, to.z], "look": [p.x, 0, p.z]}, "")
+	if current != "boss":
+		open_panel("boss")
+	screens["boss"].fight_crawler(aid)
 
 
 func poll_boss_soon() -> void:

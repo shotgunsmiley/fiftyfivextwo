@@ -17,6 +17,7 @@ signal hero_moved(points: Array, speed: float)   # 1.4: the path you tapped (liv
 signal area_ready(area: String)                  # 1.4: a new area is built and you stand at its spawn
 signal player_tapped(username: String)           # 1.4: a tap on another live player
 signal ground_tapped                             # 1.4: a tap on open ground (stops FOLLOW)
+signal crawler_tapped(anchor: String)            # 1.7: a tap on a crawler in the Deep Veins
 
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
@@ -1861,6 +1862,8 @@ func _tap(pos: Vector2) -> void:
 			place_tapped.emit(best["id"])
 		elif best["kind"] == "boss":
 			place_tapped.emit("boss")
+		elif best["kind"] == "crawler":
+			crawler_tapped.emit(str(best["id"]))
 		else:
 			vein_tapped.emit(best["id"])
 		return
@@ -2233,6 +2236,70 @@ func _boss_cam() -> bool:
 
 func boss_reach() -> float:
 	return float(MonsterScript.REACH.get(boss_kind, 2.6))
+
+
+# 1.7 phase 3: crawlers at their anchors in the Deep Veins (loot.py). The server says which are
+# there; this keeps one small monster per anchor, tappable, and lets it die when killed.
+const CRAWLER_LOOK := {"crawler": ["spider", 0.3], "glowcrawler": ["wraith", 0.32]}
+var crawlers := {}               # anchor -> monster node
+
+
+func set_crawlers(list: Array) -> void:
+	var keep := {}
+	if area == "mine":
+		for row in list:
+			if not row.has("hp"):
+				continue
+			var aid := str(row["anchor"])
+			keep[aid] = true
+			var look: Array = CRAWLER_LOOK.get(str(row.get("kind", "")), ["spider", 0.3])
+			var n = crawlers.get(aid)
+			if n != null and is_instance_valid(n) and (n.dead or n.get_meta("n", -1) != int(row.get("n", 0))):
+				n = null
+			if n == null or not is_instance_valid(n):
+				n = MonsterScript.new()
+				area_root.add_child(n)
+				n.build(str(look[0]))
+				n.scale = Vector3.ONE * float(look[1])
+				var p: Array = row["p"]
+				n.position = Vector3(p[0], p[1], p[2])
+				n.rotation.y = atan2(hero.position.x - n.position.x, hero.position.z - n.position.z) if hero else 0.0
+				n.set_meta("n", int(row.get("n", 0)))
+				n.set_meta("name", str(row.get("name", "Crawler")))
+				crawlers[aid] = n
+	for aid in crawlers.keys():
+		if not keep.has(aid):
+			var n = crawlers[aid]
+			if n != null and is_instance_valid(n):
+				if area == "mine" and not n.dead:
+					n.die()
+					get_tree().create_timer(2.5).timeout.connect(func():
+						if is_instance_valid(n):
+							n.queue_free())
+				else:
+					n.queue_free()
+			crawlers.erase(aid)
+	pickables = pickables.filter(func(pk): return pk["kind"] != "crawler")
+	for aid in crawlers:
+		var n = crawlers[aid]
+		pickables.append({"pos": n.position + Vector3(0, 0.6, 0), "kind": "crawler", "id": aid, "r": 0.9, "nomap": true})
+
+
+func crawler_hit(aid: String, quality: String, dmg: int) -> void:
+	var n = crawlers.get(aid)
+	if n == null or not is_instance_valid(n):
+		return
+	n.hit(quality, dmg)
+	var top: Vector3 = n.position + Vector3(randf_range(-0.2, 0.2), 1.2, 0)
+	if dmg > 0:
+		float_text(top, "-%d" % dmg, Color("#ffd36b") if quality == "perfect" else Color.WHITE, 2, 0.8, 0.9)
+	else:
+		float_text(top, "MISS", Color("#e64c4c"), 2, 0.6, 0.9)
+
+
+func crawler_pos(aid: String):
+	var n = crawlers.get(aid)
+	return n.position if n != null and is_instance_valid(n) else null
 
 
 # 1.7 phase 3: the training dummy on the square (the practice fight, when no monster is about)
