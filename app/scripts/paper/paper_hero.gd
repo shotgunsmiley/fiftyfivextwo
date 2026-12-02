@@ -277,7 +277,7 @@ static func pieces_for(look: Dictionary, tool_kind: String, cap: bool) -> Array:
 			out.append("guard_%s.%s" % [side, b])
 	if gear.has("breastplate"):
 		out.append("armor.%s_plate" % b)
-	if tool_kind in ["pickaxe", "sword"]:
+	if tool_kind in ["pickaxe", "sword", "rod"]:
 		out.append("tool." + tool_kind)
 	return out
 
@@ -377,7 +377,10 @@ func _mesh_for(v: int) -> ArrayMesh:
 
 
 func _set_pieces() -> void:
-	pieces = pieces_for(_look, "none" if _wear_hides_tool else tool, wear_cap and not (_wear_hides_hair or _wear_hides_hat))
+	var tk: String = tool if (tool == "rod" or not _wear_hides_tool) else "none"
+	pieces = pieces_for(_look, tk, wear_cap and not (_wear_hides_hair or _wear_hides_hat))
+	if _flat.has("tool") and is_instance_valid(_flat["tool"]):
+		_flat["tool"].visible = tool != "rod"      # a wardrobe pickaxe waits while the rod is out
 	if _wear_hides_hair:
 		pieces = pieces.filter(func(k): return not (k.begins_with("hair.") or k.begins_with("hat.")))
 	elif _wear_hides_hat:
@@ -440,6 +443,17 @@ func set_tool(kind: String) -> void:
 		_set_pieces()
 		if sig != old:
 			pmesh.mesh = _mesh_for(view)
+
+
+# Where the fishing line leaves the paper rod (world.gd draws the line from here).
+const ROD_LEN := 1.25
+
+
+func rod_tip() -> Vector3:
+	var i := BONES.find("tool")
+	if pskel == null or tool != "rod":
+		return global_position + Vector3(0, 1.5, 0)
+	return pskel.global_transform * pskel.get_bone_global_pose(i) * Vector3(0, -ROD_LEN, 0)
 
 
 func _process(delta: float) -> void:

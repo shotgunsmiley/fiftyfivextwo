@@ -7,7 +7,7 @@ One atlas holds layered paper pieces that the game picks per person and tints pe
   hats     miner's cap, hood, helm
   tops     tee, long tunic, vest, bodice (women)   legs: trousers, skirt
   armour   breastplate, pauldrons, vambraces
-  tools    pickaxe, sword
+  tools    pickaxe, sword, rod
 Skin, hair, shirt, trousers, accent and tool metal are painted white-based and come with a mask;
 the game multiplies them by each person's colours, so one atlas dresses everyone.
 
@@ -459,6 +459,19 @@ def tool_solids(kind):
                       full(BRASS), "guard"),
                 Solid([(-0.09, 0, 0, 0.009, 0.034), (-0.4, 0, 0, 0.008, 0.03), (-0.66, 0, 0, 0.007, 0.024), (-0.72, 0, 0, 0.003, 0.004)],
                       mb, "blade", caps=False)]
+    if kind == "rod":
+        # fishing rod: cork grip in the hand, a brass reel under it, a long tapered pole (points up the node)
+        def mr(phi, y):
+            out = np.full(phi.shape, WOOD)
+            out = np.where(y > -0.13, CUFF, out)
+            out = np.where((y <= -0.13) & (y > -0.16), BRASS, out)
+            for g in (-0.45, -0.75, -1.0):
+                out = np.where(np.abs(y - g) < 0.012, LACE, out)
+            return out
+        return [Solid([(0.15, 0, 0, 0.01, 0.01), (0.14, 0, 0, 0.021, 0.021), (-0.12, 0, 0, 0.02, 0.02), (-0.15, 0, 0, 0.017, 0.017),
+                       (-0.6, 0, 0, 0.012, 0.012), (-1.1, 0, 0, 0.007, 0.007), (-1.25, 0, 0, 0.004, 0.004)], mr, "rod"),
+                Solid([(0.03, 0, 0.04, 0.012, 0.012), (0.022, 0, 0.045, 0.034, 0.034), (-0.022, 0, 0.045, 0.034, 0.034),
+                       (-0.03, 0, 0.04, 0.012, 0.012)], full(METAL), "reel")]
     raise ValueError(kind)
 
 
@@ -515,7 +528,7 @@ def library():
             lib["thigh_%s.%s" % (side, body)] = ("thigh_" + side, "thigh_" + side, fl(thigh_solids(body)), [])
             lib["shin_%s.%s" % (side, body)] = ("shin_" + side, "shin_" + side, fl(shin_solids(body)), [])
             lib["foot_%s.%s" % (side, body)] = ("foot_" + side, "foot_" + side, fl(foot_solids(body)), [])
-    for k in ("pickaxe", "sword"):
+    for k in ("pickaxe", "sword", "rod"):
         lib["tool." + k] = ("tool", "tool", tool_solids(k), [])
     return lib
 

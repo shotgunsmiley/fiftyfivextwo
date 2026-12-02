@@ -452,6 +452,10 @@ func _pick(appearance: Dictionary, key: String, count: int) -> int:
 	return clampi(int(appearance.get(key, 0)), 0, count - 1)
 
 
+const ROD_TILT := -0.55
+const ROD_OUT := -0.3
+
+
 func set_tool(kind: String) -> void:
 	tool = kind
 	if parts.has("pickaxe"):
@@ -460,6 +464,8 @@ func set_tool(kind: String) -> void:
 		# tools hang point-down from the hand at rest
 		parts["pickaxe"].rotation = Vector3(PI, 0, 0)
 		parts["sword"].rotation = Vector3(PI * 0.62, 0, 0)
+		if kind == "rod":
+			parts["pickaxe"].rotation = Vector3(ROD_TILT, 0, ROD_OUT)     # paper fishing rod: up and out over the water
 
 
 # ------------------------------------------------------------------ pose helpers (degrees)

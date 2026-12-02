@@ -1026,6 +1026,13 @@ func _build_water() -> void:
 func _hold_rod(on: bool) -> void:
 	if not hero.parts.has("pickaxe"):
 		return
+	if hero.has_method("rod_tip"):
+		# paper: the rod is a drawn tool piece in the hand
+		if on:
+			hero.set_tool("rod")
+		elif hero.tool == "rod":
+			hero.set_tool("pickaxe")
+		return
 	hero.parts["pickaxe"].visible = not on
 	if on and rod == null:
 		rod = MeshInstance3D.new()
@@ -1045,6 +1052,8 @@ func _hold_rod(on: bool) -> void:
 
 
 func _rod_tip() -> Vector3:
+	if hero.has_method("rod_tip"):
+		return hero.rod_tip()
 	if rod == null:
 		return hero.position + Vector3(0, 1.5, 0)
 	return rod.global_transform * Vector3(0, 0.8, 0)
