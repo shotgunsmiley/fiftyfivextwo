@@ -2,6 +2,8 @@ extends Control
 # 1.8 phase 4 (A48 A49 A50): sheets that open over any screen from the loop bar.
 #   DIARY   optional private writing after a session, with your own timeline. Only you can read it.
 #           SHARE SELECTED shows the exact copy first; only a confirmed copy leaves the diary.
+#   GUIDES  (D06) NPCs recommend players who really helped newcomers; newcomers thank the guide
+#           standing next to them, and only the server-checked deeds count.
 #   WATCH   live duels you can watch from town. Watching never joins the stake pool: you see the
 #           replay the moment the duel settles.
 
@@ -174,6 +176,39 @@ func open_watch() -> void:
 				close()
 			else:
 				M.error_toast(j))
+	var cl := UI.add_button(body, "CLOSE", "stone", 46, 16)
+	cl.pressed.connect(close)
+
+
+# ------------------------------------------------------------------ guides (D06)
+func open_guides() -> void:
+	_open()
+	var me: Dictionary = await M.api.get_json("/deeds")
+	UI.add_label(body, "GUIDES AND HELPERS", 24, UI.AMBER)
+	for need in ["guide", "helper"]:
+		var r: Dictionary = await M.api.get_json("/npc/recommend?need=" + need)
+		var c := UI.add_card(body, "dark")
+		UI.add_label(c, str(r.get("line", "")), 16, UI.TEAL_L, true)
+		for x in r.get("top", []):
+			UI.add_label(c, "%s  -  guided %d, taught %d%s" % [str(x["username"]), int(x.get("escort", 0)), int(x.get("teach", 0)),
+				"  (around now)" if x.get("online", false) else ""], 15, UI.CREAM)
+	var rep: Dictionary = me.get("reputation", {})
+	UI.add_label(body, "Your good name: guided %d newcomers, taught %d in free duels (last 30 days, each person counts once)." % [
+		int(rep.get("escort", 0)), int(rep.get("teach", 0))], 15, UI.MUTED, true)
+	if me.get("newcomer", false):
+		var c2 := UI.add_card(body, "parch")
+		UI.add_label(c2, "Did someone show you around? Thank them while you are both in the same place.", 16, Color("#2b2724"), true)
+		var inp := UI.add_input(c2, "Their username")
+		var tb := UI.add_button(c2, "THANK MY GUIDE", "green", 46, 16)
+		tb.pressed.connect(func():
+			var w: Dictionary = await M.api.post("/deeds/escort", {"name": inp.text.strip_edges()})
+			if w.get("ok", false):
+				M.toast("Thanks sent to %s." % str(w["thanked"]), UI.GOLD)
+				open_guides()
+			else:
+				M.error_toast(w))
+	else:
+		UI.add_label(body, "Help a newcomer: walk them somewhere, or play them a free duel. It counts when they thank you or the duel ends.", 15, UI.MUTED, true)
 	var cl := UI.add_button(body, "CLOSE", "stone", 46, 16)
 	cl.pressed.connect(close)
 

@@ -136,6 +136,9 @@ func render() -> void:
 		var db := UI.add_button(sr, "DIARY", "stone", 40, 14)
 		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		db.pressed.connect(func(): M.sheets.open_diary())
+		var gb2 := UI.add_button(sr, "GUIDES", "stone", 40, 14)
+		gb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gb2.pressed.connect(func(): M.sheets.open_guides())
 	var sg = goal.get("suggest")
 	if typeof(sg) == TYPE_DICTIONARY and M.current == "":
 		var row := UI.add_row(box, 4)

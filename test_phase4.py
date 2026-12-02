@@ -795,6 +795,130 @@ def t_b30_free_league_no_debit_and_titles():
         del os.environ['FIFTYFIVEXTWO_FAKE_SEASON']
 
 
+
+# ------------------------------------------------------------------ D06, D08
+DE = importlib.import_module('deeds')
+
+
+class FakeLive:
+    def __init__(self, world, area):
+        self.world, self.area, self.busy, self.alive = world, area, '', True
+
+
+def put(u, world=1, area='square'):
+    S.LIVE[u['uid']] = FakeLive(world, area)
+
+
+def veteran():
+    u = duelist()
+    u['xp'] = 10 ** 6
+    return u
+
+
+def newbie():
+    u = duelist()
+    u['xp'] = 0
+    return u
+
+
+def t_d06_escort_raises_visibility():
+    S.DB['deeds'] = []
+    g, n1, n2 = veteran(), newbie(), newbie()
+    assert DE.newcomer(n1) and not DE.newcomer(g)
+    raises('not_together', lambda: P['/deeds/escort'](n1, {'name': g['username']}))
+    put(g); put(n1, 1, 'mine')
+    raises('not_together', lambda: P['/deeds/escort'](n1, {'name': g['username']}))
+    put(n1); put(n2)
+    eq(P['/deeds/escort'](n1, {'name': g['username']})['reputation']['escort'], 1)
+    eq(P['/deeds/escort'](n2, {'name': g['username']})['reputation']['escort'], 2)
+    raises('not_newcomer', lambda: P['/deeds/escort'](g, {'name': n1['username']}))
+    r = G['/npc/recommend'](n1, q(need='guide'))
+    eq(r['top'][0]['username'], g['username'])
+    assert g['username'] in r['line'] and 'guided 2' in r['line'], r['line']
+    adv(DE.WINDOW + 10)
+    eq(G['/npc/recommend'](n1, q(need='guide'))['top'], [], 'old deeds fade after 30 days')
+    for x in (g, n1, n2):
+        S.LIVE.pop(x['uid'], None)
+
+
+def t_d06_repeats_and_self_serving_do_not_dominate():
+    S.DB['deeds'] = []
+    farmer, honest, n = veteran(), veteran(), newbie()
+    others = [newbie() for _ in range(3)]
+    put(farmer); put(honest); put(n)
+    for _ in range(6):
+        P['/deeds/escort'](n, {'name': farmer['username']})          # same newcomer again and again
+    for o in others:
+        put(o)
+        P['/deeds/escort'](o, {'name': honest['username']})
+    eq(DE.reputation(farmer['uid'])['escort'], 1, 'repeats count once')
+    eq(G['/npc/recommend'](n, q(need='guide'))['top'][0]['username'], honest['username'])
+    alt = newbie()
+    alt['ip_hist'] = dict(farmer['ip_hist'])                          # a linked account
+    put(alt)
+    raises('not_counted', lambda: P['/deeds/escort'](alt, {'name': farmer['username']}))
+    raises('player_not_found', lambda: P['/deeds/escort'](n, {'name': n['username']}))
+    clear_queues()
+    m = challenge_matched(honest, alt, 0)                             # teaching: a free duel with a newcomer
+    play(m, 30, 20)
+    eq(DE.reputation(honest['uid'])['teach'], 1)
+    m = challenge_matched(honest, alt, 0)
+    play(m, 30, 20)
+    eq(DE.reputation(honest['uid'])['teach'], 1, 'same pupil counts once')
+    for x in [farmer, honest, n, alt] + others:
+        S.LIVE.pop(x['uid'], None)
+
+
+def t_d08_conflicts_refused_and_stake_zero_only():
+    clear_queues()
+    a, b = duelist(), duelist()
+    raises('tile_conflict', lambda: DE.check_tiles(['close', 'nodraw']))
+    raises('tile_conflict', lambda: DE.check_tiles(['underdog', 'even']))
+    raises('bad_tile', lambda: DE.check_tiles(['lucky']))
+    raises('rules_free_play', lambda: P['/pvp/challenge'](a, {'username': b['username'], 'game': 'quickdraw', 'stake': 10, 'tile': 'close'}))
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'quickdraw', 'stake': 0, 'tile': 'close'})
+    i = inv_for(b)[0]
+    raises('tile_conflict', lambda: P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': True, 'terms_hash': i['terms_hash'], 'tile': 'nodraw'}))
+    assert inv_for(b), 'a refused tile leaves the invite open'
+    clear_queues()
+
+
+def t_d08_tiles_locked_and_applied():
+    clear_queues()
+    a, b = duelist(), duelist()
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'quickdraw', 'stake': 0, 'tile': 'close'})
+    i = inv_for(b)[0]
+    out = P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': True, 'terms_hash': i['terms_hash'], 'tile': 'underdog'})
+    eq(sorted(out['rules']), ['close', 'underdog'])
+    m = S.DB['matches'][out['match']['id']]
+    assert m['rules_locked']
+    a.setdefault('elo', {})['quickdraw'] = 1400
+    b.setdefault('elo', {})['quickdraw'] = 1200
+    m['subs'][a['uid']] = {'score': 50, 'at': 1}
+    m['subs'][b['uid']] = {'score': 46, 'at': 2}          # 46 * 1.1 = 50.6, within 5% of 50: a draw
+    S.settle_match(m)
+    eq(m['subs'][a['uid']]['raw'], 50)
+    eq(m['subs'][a['uid']]['score'], m['subs'][b['uid']]['score'], 'close call after underdog boost')
+    eq((m['result']['winner'], m['result']['reason']), (None, 'draw'), 'a draw')
+    clear_queues()
+
+
+def t_d08_worked_example_and_saved_combos():
+    u = duelist()
+    ex = G['/rules/example'](u, q(tiles='nodraw,underdog'))
+    eq(len(ex['lines']), 2)
+    assert 'Ana wins' in ex['lines'][1], ex['lines']                 # dead heat: Ana finished first
+    for k in DE.TILES:
+        assert G['/rules/example'](u, q(tiles=k))['lines']
+    raises('tile_conflict', lambda: P['/rules/save'](u, {'name': 'bad', 'tiles': ['close', 'nodraw']}))
+    for i in range(5):
+        P['/rules/save'](u, {'name': 'set %d' % i, 'tiles': ['even']})
+    raises('too_many', lambda: P['/rules/save'](u, {'name': 'six', 'tiles': ['even']}))
+    eq(len(P['/rules/save'](u, {'name': 'set 1', 'tiles': ['close', 'underdog']})['saved']), 5, 'same name replaces')
+    eq(len(P['/rules/delete'](u, {'name': 'set 0'})['saved']), 4)
+    eq(len(G['/rules'](u, q())['saved']), 4)
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

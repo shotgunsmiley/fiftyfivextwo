@@ -7894,6 +7894,8 @@ import social
 social.install(globals())        # phase 4: friends in arena, rivalry notices, spectators, private diary
 import competition
 competition.install(globals())   # phase 4: ranked seasons, divisions, team duels, crew cups, championships, flower tables, leagues
+import deeds
+deeds.install(globals())   # phase 4: D06 promises kept (guides, reputation), D08 table rules (rule tiles)
 
 
 import wallet

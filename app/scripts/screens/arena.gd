@@ -44,6 +44,14 @@ var league := {}                # B30 free league standings
 var champ_id := ""              # B28 the championship feed being watched
 var champ_seq := 0
 var challenge_name := ""
+var chal_tile := ""             # D08 the rule tile I put on a free challenge
+var resp_tile := {}             # D08 invite id -> the tile I add when accepting
+var rules_saved := []           # D08 my named rule sets
+var rules_loaded := false
+const TILES := {"close": "CLOSE CALLS", "nodraw": "NO DRAWS", "underdog": "UNDERDOG", "even": "EVEN"}
+const TILE_TEXT := {"close": "Within 5% is a draw.", "nodraw": "A dead heat goes to whoever finished first.",
+	"underdog": "The lower-ranked score counts 10% more.", "even": "No handicaps."}
+const TILE_CONFLICTS := [["close", "nodraw"], ["underdog", "even"]]
 var poll := 0.0
 var open := false
 var more := "thrones"
@@ -225,6 +233,9 @@ func _render_practice() -> void:
 # ------------------------------------------------------------------ duels
 func _render_duels() -> void:
 	UI.clear(body)
+	if not rules_loaded:
+		rules_loaded = true
+		_load_rules()
 	var ranks: Dictionary = status.get("ranks", {})
 	var elo: Dictionary = status.get("elo", {})
 	var rc := UI.add_card(body, "deep")
@@ -249,6 +260,8 @@ func _render_duels() -> void:
 		if int(inv["stake"]) > 0:
 			var ql := UI.add_label(ic, _duel_quote(int(inv["stake"])), 15, UI.CREAM)
 			ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if int(inv["stake"]) == 0:
+			_invite_tiles(ic, inv)
 		var row := UI.add_row(ic)
 		var acc := UI.add_button(row, "ACCEPT", "green", 56, 22)
 		var dec := UI.add_button(row, "DECLINE", "red", 56, 22)
@@ -299,10 +312,28 @@ func _render_duels() -> void:
 		UI.add_label(cc, "CHALLENGE A PLAYER", 20, UI.AMBER)
 		var name_in := UI.add_input(cc, "Their username")
 		name_in.text = challenge_name
+		if duel_stake == 0:
+			UI.add_label(cc, "TABLE RULES (free duels only): pick one, they can add one.", 16, UI.TEAL_L, true)
+			_tile_row(cc, [], chal_tile, func(t: String):
+				challenge_name = name_in.text.strip_edges()
+				chal_tile = t
+				_render_duels())
+			if chal_tile != "":
+				_example(cc, [chal_tile])
+			for c in rules_saved:
+				var first := str(c["tiles"][0])
+				var sb2 := UI.add_button(cc, "SAVED: %s  (%s)" % [str(c["name"]), " + ".join(c["tiles"].map(func(x): return TILES.get(str(x), str(x))))], "stone", 40, 14)
+				sb2.pressed.connect(func():
+					challenge_name = name_in.text.strip_edges()
+					chal_tile = first
+					_render_duels())
 		var send := UI.add_button(cc, "SEND CHALLENGE (%s, %d EMBLEMS)" % [UI.game_name(duel_game), duel_stake], "teal", 56, 20)
 		send.pressed.connect(func():
 			challenge_name = name_in.text.strip_edges()
-			_stake_post("/pvp/challenge", {"username": challenge_name, "game": duel_game, "stake": duel_stake}, duel_stake, "Challenge sent!")
+			var cb := {"username": challenge_name, "game": duel_game, "stake": duel_stake}
+			if duel_stake == 0 and chal_tile != "":
+				cb["tile"] = chal_tile
+			_stake_post("/pvp/challenge", cb, duel_stake, "Challenge sent!")
 		)
 	var sent: Array = status.get("sent", [])
 	for s in sent:
@@ -578,11 +609,80 @@ func _respond(iid: String, yes: bool, raise_ok: bool = false) -> void:
 		return
 	if yes:
 		var extra := {"terms_hash": h}
+		if st == 0 and str(resp_tile.get(iid, "")) != "":
+			extra["tile"] = str(resp_tile[iid])
 		if kind == "raised":
 			extra["confirm_raise"] = true
 		await _stake_post("/pvp/respond", {"invite_id": iid, "accept": true}, st, "Duel on!", extra)
 	else:
 		await _post("/pvp/respond", {"invite_id": iid, "accept": false}, "Declined.")
+
+
+# ------------------------------------------------------------------ D08 table rules
+func _load_rules() -> void:
+	var r: Dictionary = await M.api.get_json("/rules")
+	if r.get("ok", false):
+		rules_saved = r.get("saved", [])
+
+
+static func tile_clash(a: String, b: String) -> bool:
+	for c in TILE_CONFLICTS:
+		if (c[0] == a and c[1] == b) or (c[0] == b and c[1] == a):
+			return true
+	return false
+
+
+func _tile_row(parent: Control, taken: Array, picked: String, on_pick: Callable) -> void:
+	var tr := UI.add_row(parent, 4)
+	for k in TILES:
+		var key: String = k
+		if taken.has(key):
+			continue
+		var clash := false
+		for t in taken:
+			clash = clash or tile_clash(key, str(t))
+		var b := UI.add_button(tr, TILES[key], "amber" if picked == key else "stone", 40, 13)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if clash:
+			b.disabled = true
+			b.tooltip_text = "Cannot be used with the other player's tile."
+		b.pressed.connect(func(): on_pick.call("" if picked == key else key))
+	if picked != "":
+		UI.add_label(parent, "%s: %s" % [TILES[picked], TILE_TEXT[picked]], 14, UI.MUTED, true)
+
+
+func _example(parent: Control, tiles: Array) -> void:
+	var l := UI.add_label(parent, "Worked example...", 14, UI.MUTED, true)
+	var r: Dictionary = await M.api.get_json("/rules/example?tiles=" + ",".join(tiles))
+	if is_instance_valid(l) and r.get("ok", false):
+		l.text = "EXAMPLE  " + "\n".join(r.get("lines", []))
+
+
+func _invite_tiles(ic: Control, inv: Dictionary) -> void:
+	var theirs: Array = inv.get("terms", {}).get("rules", [])
+	var iid := str(inv["id"])
+	var mine := str(resp_tile.get(iid, ""))
+	UI.add_label(ic, ("Their table rule: " + ", ".join(theirs.map(func(x): return TILES.get(str(x), str(x))))) if not theirs.is_empty()
+		else "No table rules yet. You can add one:", 15, UI.TEAL_L, true)
+	_tile_row(ic, theirs, mine, func(t: String):
+		resp_tile[iid] = t
+		_render_duels())
+	var all := theirs.duplicate()
+	if mine != "":
+		all.append(mine)
+	if all.is_empty():
+		return
+	_example(ic, all)
+	UI.add_label(ic, "Rules lock when you accept and decide the result.", 14, UI.MUTED)
+	var sv := UI.add_button(ic, "SAVE THESE RULES", "stone", 40, 14)
+	sv.pressed.connect(func():
+		var nm := " + ".join(all.map(func(x): return TILES.get(str(x), str(x))))
+		var r: Dictionary = await M.api.post("/rules/save", {"name": nm.left(24), "tiles": all})
+		if r.get("ok", false):
+			rules_saved = r.get("saved", [])
+			M.toast("Saved: " + nm, UI.TEAL_L)
+		else:
+			M.error_toast(r))
 
 
 # ------------------------------------------------------------------ 1.7 wallet in duels (A03 A05 A06 A08 A12 A15)
