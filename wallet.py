@@ -377,8 +377,8 @@ def install(g):
     _install_stakes(g)
     for route, game in WAGER_ROUTES.items():
         g['POST_AUTH'][route] = _wrap_wager(route, game, g['POST_AUTH'][route])
-    g['GET_AUTH'].update({'/wallet': h_wallet, '/wallet/quote': h_quote, '/wallet/receipts': h_receipts, '/wallet/receipt': h_receipt})
-    g['POST_AUTH'].update({'/wallet/ack': h_ack, '/wallet/finish': h_session_finish, '/wallet/start': h_session_start})
+    g['GET_AUTH'].update({'/stakes': h_wallet, '/stakes/quote': h_quote, '/stakes/receipts': h_receipts, '/stakes/receipt': h_receipt})
+    g['POST_AUTH'].update({'/stakes/ack': h_ack, '/stakes/finish': h_session_finish, '/stakes/start': h_session_start})
     prev_pv = g['profile_view']
 
     def profile_view(u, full=True):

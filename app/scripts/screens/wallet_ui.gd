@@ -25,7 +25,7 @@ static func store(M, r: Dictionary) -> void:
 
 
 static func refresh(M, stake: int) -> Dictionary:
-	var r: Dictionary = await M.api.get_json("/wallet?stake=%d" % stake)
+	var r: Dictionary = await M.api.get_json("/stakes?stake=%d" % stake)
 	if r.get("ok", false):
 		store(M, r)
 	return r
@@ -109,7 +109,7 @@ static func lesson(parent: Node, M, on_done: Callable) -> void:
 	UI.add_label(card, "FLOWERS: HOT pays on red, orange, yellow. COLD pays on blue, purple, pastel. WHITE or BLACK: you lose either way. A win pays about 2x and the whole return is eligible.", 15, UI.MUTED)
 	var ok := UI.add_button(card, "GOT IT", "amber", 52, 20)
 	ok.pressed.connect(func():
-		var r: Dictionary = await M.api.post("/wallet/ack", {"version": RULES_VERSION})
+		var r: Dictionary = await M.api.post("/stakes/ack", {"version": RULES_VERSION})
 		store(M, r)
 		on_done.call())
 
@@ -170,7 +170,7 @@ static func history(parent: Node, M, filt: Dictionary, on_close: Callable) -> vo
 	var nav := UI.add_row(card, 6)
 	var back := UI.add_button(card, "BACK TO THE FLOWERS", "amber", 50, 18)
 	back.pressed.connect(on_close)
-	var path := "/wallet/receipts?page=%d" % int(filt.get("page", 0))
+	var path := "/stakes/receipts?page=%d" % int(filt.get("page", 0))
 	if str(filt.get("result", "")) != "":
 		path += "&result=" + str(filt["result"])
 	if str(filt.get("game", "")) != "":
@@ -217,7 +217,7 @@ static func _tz_offset() -> int:
 
 # ------------------------------------------------------------------ finish session
 static func finish(parent: Node, M, on_close: Callable) -> void:
-	var r: Dictionary = await M.api.post("/wallet/finish", {})
+	var r: Dictionary = await M.api.post("/stakes/finish", {})
 	store(M, r)
 	var card := UI.add_card(parent, "dark")
 	UI.add_label(card, "SESSION FINISHED", 24, UI.AMBER)

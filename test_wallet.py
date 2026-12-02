@@ -121,7 +121,7 @@ def t_a01_mining_only_fresh():
     u = fresh_user(0)
     S.move('mint', S.U(u['uid']), 7, 'node reward')
     S.move('mint', S.U(u['uid']), 3, 'vein_cleared')
-    w = G['/wallet'](u, q())['wallet']
+    w = G['/stakes'](u, q())['wallet']
     eq((w['fresh'], w['eligible']), (10, 0))
     eq(w['earned'], {'checkin': 7, 'mining': 3}, 'A19 categories')
 
@@ -163,12 +163,12 @@ def t_a05_a06_funding():
     r = bets_hc(u, 'hot', 0.01)           # win: 90 fresh, ~20 eligible
     e = r['wallet']['eligible']
     S.move(S.U(u['uid']), 'burn', 85, 'test spend')   # fresh-first spend: 5 fresh left, eligible intact
-    w = G['/wallet'](u, q())['wallet']
+    w = G['/stakes'](u, q())['wallet']
     eq((w['fresh'], w['eligible']), (5, e), 'spends use fresh first')
     raises('choose_funds', lambda: bets_hc(u, 'hot', 0.01))
     raises('confirm_eligible', lambda: bets_hc(u, 'hot', 0.01, fund='mixed'))
     raises('confirm_eligible', lambda: bets_hc(u, 'hot', 0.01, fund='mixed', confirm_eligible=4))
-    w = G['/wallet'](u, q())['wallet']
+    w = G['/stakes'](u, q())['wallet']
     eq((w['fresh'], w['eligible']), (5, e), 'refused stake leaves both buckets')
     r = bets_hc(u, 'hot', 0.5, fund='mixed', confirm_eligible=5)      # loses: 5 fresh + 5 eligible consumed
     eq(r['receipt']['from_fresh'], 5)
@@ -180,7 +180,7 @@ def t_a13_mixed_win():
     u = fresh_user()
     bets_hc(u, 'hot', 0.01)
     S.move(S.U(u['uid']), 'burn', 85, 'test spend')
-    e = G['/wallet'](u, q())['wallet']['eligible']
+    e = G['/stakes'](u, q())['wallet']['eligible']
     r = bets_hc(u, 'hot', 0.01, fund='mixed', confirm_eligible=5)
     eq(r['receipt']['eligible_after'], e - 5 + r['payout'])
     eq(r['receipt']['fresh_after'], 0)
@@ -189,11 +189,11 @@ def t_a13_mixed_win():
 
 def t_a03_quote_matches_settlement():
     u = fresh_user()
-    qt = G['/wallet/quote'](u, q(game='hotcold', stake=10))
+    qt = G['/stakes/quote'](u, q(game='hotcold', stake=10))
     r = bets_hc(u, 'hot', 0.01)
     eq((r['wallet']['fresh'], r['wallet']['eligible']), (qt['branches']['win']['fresh'], qt['branches']['win']['eligible']), 'win branch')
     v = fresh_user()
-    qt = G['/wallet/quote'](v, q(game='hotcold', stake=10))
+    qt = G['/stakes/quote'](v, q(game='hotcold', stake=10))
     r = bets_hc(v, 'hot', 0.5)
     eq((r['wallet']['fresh'], r['wallet']['eligible']), (qt['branches']['loss']['fresh'], qt['branches']['loss']['eligible']), 'loss branch')
     eq(qt['max_loss'], 10, 'A04')
@@ -201,7 +201,7 @@ def t_a03_quote_matches_settlement():
 
 def t_a08_duel_quote():
     u = fresh_user()
-    qt = G['/wallet/quote'](u, q(game='duel', stake=10))
+    qt = G['/stakes/quote'](u, q(game='duel', stake=10))
     eq((qt['pot'], qt['burn'], qt['winner_gross']), (20, 1, 19), 'two tens preview nineteen gross')
     eq(qt['branches']['win']['net'], 9, '+9 net')
     eq((qt['branches']['draw']['fresh'], qt['branches']['draw']['eligible']), (100, 0))
@@ -227,7 +227,7 @@ def t_e10_retry_same_result():
 
 def t_expect_ver():
     u = fresh_user()
-    ver = G['/wallet'](u, q())['wallet']['ver']
+    ver = G['/stakes'](u, q())['wallet']['ver']
     bets_hc(u, 'hot', 0.01, expect_ver=ver)
     raises('stale_wallet', lambda: bets_hc(u, 'hot', 0.01, expect_ver=ver))
 
@@ -241,14 +241,14 @@ def t_a12_a18_receipts():
         P['/luck/fpoker'](u, {'bet': 10})
     finally:
         undo()
-    allr = G['/wallet/receipts'](u, q())
+    allr = G['/stakes/receipts'](u, q())
     eq(allr['total'], 3)
-    eq(G['/wallet/receipts'](u, q(result='loss'))['total'], 1)
-    eq(G['/wallet/receipts'](u, q(game='fpoker'))['total'], 1)
+    eq(G['/stakes/receipts'](u, q(result='loss'))['total'], 1)
+    eq(G['/stakes/receipts'](u, q(game='fpoker'))['total'], 1)
     rid = allr['receipts'][0]['id']
-    eq(G['/wallet/receipt'](u, q(id=rid))['receipt']['id'], rid)
+    eq(G['/stakes/receipt'](u, q(id=rid))['receipt']['id'], rid)
     other = fresh_user()
-    raises('no_receipt', lambda: G['/wallet/receipt'](other, q(id=rid)))
+    raises('no_receipt', lambda: G['/stakes/receipt'](other, q(id=rid)))
     # survives a save + reload of the snapshot
     snap = json.loads(json.dumps(S.DB))
     eq(snap['receipts'][rid]['stake'], 10)
@@ -256,10 +256,10 @@ def t_a12_a18_receipts():
 
 def t_a20_session():
     u = fresh_user()
-    P['/wallet/start'](u, {})
+    P['/stakes/start'](u, {})
     bets_hc(u, 'hot', 0.01)
     bets_hc(u, 'hot', 0.5)
-    out = P['/wallet/finish'](u, {})
+    out = P['/stakes/finish'](u, {})
     s = out['session']
     eq(s['rounds'], 2)
     eq(s['staked'], 20)
@@ -272,17 +272,17 @@ def t_ore_and_other_games_untouched():
     r = P['/luck/hotcold'](u, {'bet': 5, 'pick': 'hot', 'currency': 'ore', 'ore': 'coal'})
     assert 'receipt' not in r, 'ore bets make no Emblem receipt'
     P['/luck/flip'](u, {'bet': 5, 'pick': 'teal'})
-    w = G['/wallet'](u, q())['wallet']
+    w = G['/stakes'](u, q())['wallet']
     eq(w['eligible'], 0, 'non-qualifying game never makes eligible')
     assert books()
 
 
 def t_ack():
     u = fresh_user()
-    eq(G['/wallet'](u, q())['wallet']['needs_rules'], True)
-    P['/wallet/ack'](u, {'version': WL.RULES_VERSION})
-    eq(G['/wallet'](u, q())['wallet']['needs_rules'], False)
-    raises('bad_version', lambda: P['/wallet/ack'](u, {'version': 99}))
+    eq(G['/stakes'](u, q())['wallet']['needs_rules'], True)
+    P['/stakes/ack'](u, {'version': WL.RULES_VERSION})
+    eq(G['/stakes'](u, q())['wallet']['needs_rules'], False)
+    raises('bad_version', lambda: P['/stakes/ack'](u, {'version': 99}))
 
 
 # ---------------------------------------------------------------- test-server mode
@@ -293,9 +293,9 @@ def t_testmode():
     t1 = S.DB['users'][S.DB['names']['tester1']]
     bets_hc(t1, 'hot', 0.01)
     P['/test/reset_me'](t1, {})
-    w = G['/wallet'](t1, q())['wallet']
+    w = G['/stakes'](t1, q())['wallet']
     eq((w['fresh'], w['eligible'], len(t1['receipt_ids'])), (100, 0, len(t1['receipt_ids'])))
-    eq(G['/wallet/receipts'](t1, q())['total'], 0, 'receipts cleared')
+    eq(G['/stakes/receipts'](t1, q())['total'], 0, 'receipts cleared')
     assert books()
 
 

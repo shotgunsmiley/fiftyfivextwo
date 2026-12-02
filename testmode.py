@@ -1,7 +1,7 @@
 """fiftyfiveXtwo test-server mode (testmode.py) (master prompt phase 1: repeatable test accounts).
 
 Only active when the server starts with FIFTYFIVEXTWO_TEST_SERVER=1. On the live server none of
-these routes exist (they answer 404 like any unknown path) and /health says test_server: false.
+these routes exist (they answer 404 like any unknown path) and /health is unchanged.
 
   GET  /health                 adds test_server: true and the rules/schema versions
   POST /test/reset_me          (signed in) resets YOUR account to a known start: 100 fresh Emblems,
@@ -79,8 +79,9 @@ def install(g):
 
     def h_health(q):
         out = prev_health(q)
-        out['test_server'] = enabled()
-        out['schema'] = S.DB.get('schema', 0)
+        if enabled():          # the live /health keeps its exact shape
+            out['test_server'] = True
+            out['schema'] = S.DB.get('schema', 0)
         return out
     g['GET_PUBLIC']['/health'] = h_health
     if enabled():

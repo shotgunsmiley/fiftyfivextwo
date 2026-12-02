@@ -84,7 +84,7 @@ func _requote() -> void:
 	_qgen += 1
 	var g := _qgen
 	var game := "fpoker" if tab == "poker" else "hotcold"
-	var r: Dictionary = await M.api.get_json("/wallet/quote?game=%s&stake=%d&fund=%s" % [game, bet, fund])
+	var r: Dictionary = await M.api.get_json("/stakes/quote?game=%s&stake=%d&fund=%s" % [game, bet, fund])
 	if g != _qgen or not is_instance_valid(quote_lbl):
 		return
 	quote_lbl.text = WUI.quote_text(r)
