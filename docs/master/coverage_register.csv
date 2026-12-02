@@ -109,11 +109,11 @@ C07,The Beastkeeper's Road,7,new,Pets (/pet),-,Biome exposure traits,new mode,cr
 C08,One Player Is the Dungeon,7,new,-,-,Director energy + validated edits,new mode,edits,E10,no-escape edit rejected
 C09,The Emblem With a Past,7,new,-,-,1 Emblem -> named keepsake,new mode,keepsakes,A01,unit cannot be spent
 C10,The Town That Walks,7,new,-,-,Vote + exterior swap,new mode,votes,-,interiors survive
-D01,Borrowed Breath,3,new,-,-,Last-action state once per encounter,"duel_view.gd, monster.gd",encounter state,E05,no chained breaths
-D02,Tell and Counter,3,new,"Skill games: quickdraw, sequence, sniper",Readable wind-ups,Three moves + practice opponent,games/skill_game.gd,tick windows,E07,small screen readability
+D01,Borrowed Breath,3,built,-,-,Last-action state once per encounter,"duel_view.gd, monster.gd",encounter state,E05,no chained breaths
+D02,Tell and Counter,3,built,"Skill games: quickdraw, sequence, sniper",Readable wind-ups,Three moves + practice opponent,games/skill_game.gd,tick windows,E07,small screen readability
 D03,Prove It,3,new,XP and levels,Trials,Skill trial at threshold,screens/mine_panel.gd,trials,E09,fail keeps XP
 D04,Campfire Recipes,5,extend,/town/cook,Time bands + recipe credit,Shared recipe credit,screens/npc.gd,recipes,-,credited formula
-D05,One Good Pocket,3,new,-,-,Instant slot + rummage,main.gd HUD,pocket,E05,interrupt/reconnect
+D05,One Good Pocket,3,built,-,-,Instant slot + rummage,main.gd HUD,pocket,E05,interrupt/reconnect
 D06,Promises Kept,4,new,-,-,Deed categories + guide visibility,town_life.gd,deeds,-,self-serving capped
 D07,Follow the Fault,3,new,Timed strike zone + perfect streaks,Fracture map cues,Seeded fracture map,screens/mine_panel.gd,vein seed,E01,simultaneous final once
 D08,Table Rules,4,new,-,-,Rule tiles in free play,screens/arena.gd,rules,A30,conflicts validated
@@ -123,9 +123,9 @@ E01,Spawns,3,extend,"Boss/monster spawns (boss_bots.py, monster.gd)",Biome-tagge
 E02,Drop tables,3,extend,Boss loot (test_bosses.py),Guaranteed vs weighted,Versioned crawler table,-,drop tables,-,deterministic draws
 E03,Pity,3,new,-,-,Per-account miss counters,-,pity state,E02,attempts 50/51/cap/reset
 E04,Group loot,3,new,Boss shares,Contribution threshold + claim chest,Per-member rolls,-,contribution,E03,parallel claim once
-E05,Health,3,new,Boss HP; war HP,"Player 100 HP, regen, food",Prototype HP rules,duel_view.gd,hp state,-,cap/timer reset
-E06,Damage,3,new,-,-,"max(1, round(atk*100/(100+armor)))",-,rules v1,E05,30/20/15 fixture
-E07,Timing and stamina,3,new,-,-,Stamina costs/timings,-,stamina,E06,duplicate input rejected
-E08,Knockout and drops,3,new,City War knockouts,Revive window + recovery bag,Bag with 25%,-,bags,E05,revive vs timeout race
+E05,Health,3,built,Boss HP; war HP,"Player 100 HP, regen, food",Prototype HP rules,duel_view.gd,hp state,-,cap/timer reset
+E06,Damage,3,built,-,-,"max(1, round(atk*100/(100+armor)))",-,rules v1,E05,30/20/15 fixture
+E07,Timing and stamina,3,built,-,-,Stamina costs/timings,-,stamina,E06,duplicate input rejected
+E08,Knockout and drops,3,built,City War knockouts,Revive window + recovery bag,Bag with 25%,-,bags,E05,revive vs timeout race
 E09,XP curve,3,extend,Levels + skills to 99,Prototype threshold 50+25L,Curve migration without downgrade,-,xp migration,D03,"4->5, duplicate grants"
 E10,Authoritative resolution,2,built,Server-authoritative routes; no action IDs,-,"action_id replay + expect_ver on flower wagers and every duel stake route; mining strikes, claims and sales replay by action_id (wallet.ONCE_ROUTES, api.gd retries once)",api.gd,"DB.actions, DB.once",-,"test_wallet e10, e10_strike_and_claim_once, challenge_decline_and_accept"

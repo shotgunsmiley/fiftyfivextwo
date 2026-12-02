@@ -7870,6 +7870,11 @@ migrations.install(globals())
 
 
 # ---------------------------------------------------------------- 1.7 wallet: fresh and eligible test Emblems, receipts, retry-safe wagers (wallet.py)
+# ---------------------------------------------------------------- 1.7 phase 3: monsters hit back (combat.py), before the wallet so its retry guard wraps outermost
+import combat
+combat.install(globals())
+
+
 import wallet
 wallet.install(globals())
 

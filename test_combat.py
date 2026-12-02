@@ -1,0 +1,267 @@
+"""fiftyfiveXtwo 1.7 phase 3: combat rules v1 (E05-E08, D01, D02, D05).
+Run:  python3 test_combat.py
+"""
+import os, sys, tempfile, importlib, time
+
+for k in list(os.environ):
+    if k.startswith('FIFTYFIVEXTWO_'):
+        del os.environ[k]
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_BOTS'] = '0'
+os.environ.pop('DATABASE_URL', None)
+sys.path.insert(0, HERE)
+S = importlib.import_module('server')
+CB = importlib.import_module('combat')
+CLOCK = [time.time()]
+S.now = lambda: CLOCK[0]
+S.save = lambda *a, **k: None
+P, G = S.POST_AUTH, S.GET_AUTH
+RESULTS = []
+N = [0]
+
+
+def check(name, fn):
+    try:
+        RESULTS.append(('PASS', name, fn() or ''))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        RESULTS.append(('FAIL', name, repr(e)))
+
+
+def eq(a, b, what=''):
+    if a != b:
+        raise AssertionError('%s: %r != %r' % (what, a, b))
+
+
+def raises(code, fn):
+    try:
+        fn()
+    except S.ApiError as e:
+        if e.code != code:
+            raise AssertionError('expected %s, got %s' % (code, e.code))
+        return
+    raise AssertionError('expected %s, nothing raised' % code)
+
+
+def user():
+    N[0] += 1
+    S.REQ.ip = '10.7.%d.%d' % (N[0] // 200, N[0] % 200 + 1)
+    u = S.new_user('cb%03d' % N[0], 'secret123')
+    S.DB['users'][u['uid']] = u
+    S.DB['names'][u['username']] = u['uid']
+    S.user_fix(u)
+    return u
+
+
+def adv(s):
+    CLOCK[0] += s
+
+
+def fight(u, ek='test:1', monster='dummy'):
+    return CB.engage(u, ek, monster)
+
+
+def to_next(u):
+    """Move the clock to just before the next monster move lands; return the move."""
+    c = CB.tick(u)
+    enc = c['enc']
+    mv = CB.next_move(u, c)
+    adv(enc['next_t'] - CLOCK[0] - 0.05)
+    enc['last_act'] = CLOCK[0]
+    return mv
+
+
+def land(u):
+    adv(0.1)
+    return CB.tick(u)
+
+
+def t_e06_damage_fixture():
+    eq([CB.damage(30, a) for a in (0, 50, 100)], [30, 20, 15], '30 atk vs 0/50/100 armour')
+    eq(CB.damage(1, 1000), 1, 'never below 1')
+
+
+def t_e05_regen_cap_and_timer_reset():
+    u = user()
+    c = CB.C(u)
+    c['hp'], c['last_hit'], c['hp_t'] = 50, CLOCK[0], CLOCK[0]
+    adv(9.9)
+    eq(CB.view(u)['hp'], 50, 'no regen inside 10 s of a hit')
+    adv(0.1 + 20)
+    eq(CB.view(u)['hp'], 60, '1 HP per 2 s after the calm')
+    c['last_hit'] = CLOCK[0]                      # hit again: the timer starts over
+    adv(9)
+    eq(CB.view(u)['hp'], 60, 'timer reset by a new hit')
+    adv(1000)
+    eq(CB.view(u)['hp'], 100, 'capped at 100')
+
+
+def t_d02_moves_and_counters():
+    u = user()
+    fight(u)
+    seen = {}
+    for _ in range(40):
+        mv = to_next(u)
+        if mv['move'] in seen:
+            land(u)
+            continue
+        seen[mv['move']] = True
+        c = CB.C(u)
+        c['hp'] = 100
+        c['st'] = 100
+        # inside the tell: dodge
+        r = P['/fight/act'](u, {'action': 'dodge'})
+        eq(r['counted'], True, 'dodge inside the tell counts')
+        raises('already_countered', lambda: P['/fight/act'](u, {'action': 'brace'}))
+        land(u)
+        log = CB.C(u)['log'][-1]
+        if mv['move'] in ('swipe', 'slam'):
+            eq(log['dmg'], 0, 'a dodged %s does nothing' % mv['move'])
+        else:
+            eq(log['drain'], 30, 'a roar still drains when you dodge instead of brace')
+        if len(seen) == 3:
+            break
+    eq(sorted(seen), ['roar', 'slam', 'swipe'], 'three moves')
+
+
+def t_d02_too_early_does_not_count():
+    u = user()
+    fight(u)
+    c = CB.tick(u)
+    adv(0.2)                                       # the first move is 2.5 s away; longer than any tell
+    r = P['/fight/act'](u, {'action': 'brace'})
+    eq(r['counted'], False, 'outside the tell')
+
+
+def t_e07_stamina_and_duplicate_input():
+    u = user()
+    fight(u)
+    c = CB.C(u)
+    c['st'] = 10
+    raises('no_stamina', lambda: P['/fight/act'](u, {'action': 'dodge'}))
+    mv = to_next(u)
+    c['st'] = 100
+    P['/fight/act'](u, {'action': 'brace'})
+    raises('already_countered', lambda: P['/fight/act'](u, {'action': 'brace'}))
+    eq(int(CB.C(u)['st']), 92, 'brace costs 8, the repeat costs nothing')
+
+
+def t_d01_breath_once_per_fight():
+    u = user()
+    fight(u, monster='drake')
+    hits = 0
+    for _ in range(60):
+        c = CB.C(u)
+        mv = to_next(u)
+        if mv['move'] == 'roar':
+            land(u)
+            continue
+        c['hp'] = 1 if hits == 0 else c['hp']
+        land(u)
+        hits += 1
+        if hits == 1:
+            eq((CB.C(u)['hp'], CB.C(u)['ko']), (1, None), 'first lethal hit: borrowed breath')
+            eq(CB.C(u)['log'][-1].get('breath'), True)
+        else:
+            eq(CB.C(u)['ko'] is not None, True, 'no second breath in the same fight')
+            break
+
+
+def knock_out(u, ek='test:ko'):
+    fight(u, ek=ek, monster='drake')
+    CB.C(u)['enc']['breath'] = True
+    for _ in range(60):
+        mv = to_next(u)
+        if mv['move'] == 'roar':
+            land(u)
+            continue
+        CB.C(u)['hp'] = 1
+        land(u)
+        if CB.C(u)['ko']:
+            return
+    raise AssertionError('never knocked out')
+
+
+def t_e08_revive_beats_timeout():
+    a, b = user(), user()
+    fight(b, ek='test:ko')
+    knock_out(a)
+    fight(b, ek='test:ko')
+    r = P['/fight/revive'](b, {'username': a['username']})
+    eq(r['revived'], a['username'])
+    adv(40)
+    v = CB.view(a)
+    eq((v['ko'], v['bag']), (None, None), 'revived: no timeout, no bag')
+    raises('not_down', lambda: P['/fight/revive'](b, {'username': a['username']}))
+
+
+def t_e08_timeout_beats_late_revive_and_bag():
+    a, b = user(), user()
+    a['ore']['iron'] = 40
+    a['ore']['coal'] = 3
+    knock_out(a)
+    adv(31)
+    fight(b, ek='test:ko')
+    raises('not_down', lambda: P['/fight/revive'](b, {'username': a['username']}))
+    v = CB.view(a)
+    eq((v['hp'], v['ko'], v['bag']['ore']), (CB.WAKE_HP, None, {'iron': 10}), 'woke on 50 HP with a 25% bag')
+    eq(a['ore']['iron'], 30)
+    P['/fight/bag'](a, {})
+    eq(a['ore']['iron'], 40, 'bag recovered')
+    raises('no_bag', lambda: P['/fight/bag'](a, {}))
+
+
+def t_e08_bag_expires():
+    a = user()
+    a['ore']['iron'] = 40
+    knock_out(a)
+    adv(31 + CB.BAG_KEEP + 1)
+    eq(CB.view(a)['bag'], None, 'gone after 10 minutes')
+    eq(a['ore']['iron'], 30)
+
+
+def t_d05_pocket_instant_and_rummage():
+    u = user()
+    u['fish']['Glowgill'] = 2
+    P['/fight/pocket'](u, {'fish': 'Glowgill'})
+    eq((u['fish']['Glowgill'], CB.C(u)['pocket']), (1, 'Glowgill'))
+    fight(u)
+    raises('in_fight', lambda: P['/fight/pocket'](u, {'fish': ''}))
+    CB.C(u)['hp'] = 40
+    r = P['/fight/eat'](u, {'from': 'pocket'})
+    eq((r['instant'], r['hp']), (True, 40 + CB.heal_of('Glowgill')), 'pocket is instant')
+    r = P['/fight/eat'](u, {'from': 'bag', 'fish': 'Glowgill'})
+    eq(r['instant'], False)
+    raises('rummaging', lambda: P['/fight/act'](u, {'action': 'dodge'}))
+    hp = r['hp']
+    # the phone drops mid-rummage and comes back later: the meal still lands, once
+    adv(CB.RUMMAGE + 0.1)
+    v = CB.view(u)
+    eq(v['rummage_ms'], 0)
+    eq(v['hp'] >= hp, True, 'meal landed')
+    eq(u['fish']['Glowgill'], 0)
+
+
+def t_practice_dummy_and_boss_wrap():
+    u = user()
+    r = P['/fight/practice/start'](u, {})
+    eq(r['dummy']['hp'], CB.DUMMY_HP)
+    ch = S.CHALLENGES[r['id']]['challenge']
+    adv(1.0)
+    r2 = P['/fight/practice/strike'](u, {'id': r['id'], 'tap_ms': 900})
+    eq(r2['st'] <= 100 - CB.COST['perfect'], True, 'a strike costs stamina')
+    eq('next' in r2, True)
+    eq(S.POST_AUTH['/boss/strike'].__name__, 'handler', 'boss strike wrapped')
+
+
+for name, fn in list(globals().items()):
+    if name.startswith('t_') and callable(fn):
+        check(name[2:], fn)
+
+for r in RESULTS:
+    print(r[0], r[1], r[2] if r[0] == 'FAIL' else '')
+fails = sum(1 for r in RESULTS if r[0] == 'FAIL')
+print('%d passed, %d failed' % (len(RESULTS) - fails, fails))
+sys.exit(1 if fails else 0)

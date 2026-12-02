@@ -2235,6 +2235,65 @@ func boss_reach() -> float:
 	return float(MonsterScript.REACH.get(boss_kind, 2.6))
 
 
+# 1.7 phase 3: the training dummy on the square (the practice fight, when no monster is about)
+var dummy: Node3D = null
+
+
+func practice_dummy(on: bool) -> void:
+	if not on:
+		if dummy and is_instance_valid(dummy):
+			dummy.queue_free()
+		dummy = null
+		return
+	if (dummy and is_instance_valid(dummy)) or area != "town":
+		return
+	dummy = Node3D.new()
+	dummy.name = "TrainingDummy"
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("#8a5a32")
+	var straw := StandardMaterial3D.new()
+	straw.albedo_color = Color("#d8b864")
+	var parts := [[CylinderMesh.new(), Vector3(0, 0.9, 0), Vector3(0.09, 1.8, 0.09), wood],
+		[BoxMesh.new(), Vector3(0, 1.35, 0), Vector3(1.1, 0.12, 0.12), wood],
+		[CapsuleMesh.new(), Vector3(0, 1.15, 0), Vector3(0.62, 0.9, 0.45), straw],
+		[SphereMesh.new(), Vector3(0, 1.85, 0), Vector3(0.42, 0.42, 0.42), straw]]
+	for pdef in parts:
+		var mi := MeshInstance3D.new()
+		var m: PrimitiveMesh = pdef[0]
+		if m is CylinderMesh:
+			m.top_radius = 0.5
+			m.bottom_radius = 0.5
+			m.height = 1.0
+		elif m is CapsuleMesh:
+			m.radius = 0.5
+			m.height = 1.0
+		elif m is SphereMesh:
+			m.radius = 0.5
+			m.height = 1.0
+		m.material = pdef[3]
+		mi.mesh = m
+		mi.position = pdef[1]
+		mi.scale = pdef[2]
+		dummy.add_child(mi)
+	dummy.position = BOSS_POS
+	area_root.add_child(dummy)
+
+
+func dummy_hit(quality: String, dmg: int) -> void:
+	if dummy == null or not is_instance_valid(dummy):
+		return
+	var top := BOSS_POS + Vector3(randf_range(-0.3, 0.3), 2.2, 0)
+	if dmg > 0:
+		var col: Color = {"perfect": Color("#ffd36b"), "great": Color("#7fe3d3"), "good": Color("#ffffff")}.get(quality, Color.WHITE)
+		float_text(top, "-%d" % dmg, col, 3 if quality == "perfect" else 2, 0.9, 1.0)
+		var tw := dummy.create_tween()
+		tw.tween_property(dummy, "rotation:z", 0.18, 0.06)
+		tw.tween_property(dummy, "rotation:z", -0.1, 0.1)
+		tw.tween_property(dummy, "rotation:z", 0.0, 0.12)
+	else:
+		float_text(top, "MISS", Color("#e64c4c"), 2, 0.6, 0.9)
+
+
 func boss_spot() -> Dictionary:
 	var d := (BOSS_FACE - BOSS_POS).normalized()
 	var p := BOSS_POS + d * boss_reach()
