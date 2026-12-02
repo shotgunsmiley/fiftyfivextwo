@@ -91,6 +91,13 @@ def h_seed(b, ip):
     return {'ok': True, 'accounts': made, 'password': TEST_PASSWORD, 'fresh_each': START_FRESH}
 
 
+def h_xp(u, b):
+    """Test server only: add XP to yourself (the level gates still hold it back)."""
+    u['xp'] = int(u.get('xp', 0)) + max(0, min(10 ** 6, S.to_int(b.get('xp'), 0)))
+    S.save()
+    return {'ok': True, 'xp': u['xp'], 'level': 0, 'title': ''}
+
+
 def install(g):
     global S
     import sys
@@ -115,4 +122,5 @@ def install(g):
         g['linked'] = linked
         g['POST_AUTH']['/test/reset_me'] = h_reset_me
         g['POST_AUTH']['/test/finish_duel'] = h_finish_duel
+        g['POST_AUTH']['/test/xp'] = h_xp
         g['POST_PUBLIC']['/test/seed'] = h_seed

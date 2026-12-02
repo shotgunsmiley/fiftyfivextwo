@@ -67,6 +67,7 @@ def to_next(u):
     """Move the clock to just before the next monster move lands; return the move."""
     c = CB.tick(u)
     enc = c['enc']
+    enc['last_act'] = CLOCK[0]                    # still in the fight
     mv = CB.next_move(u, c)
     adv(enc['next_t'] - CLOCK[0] - 0.05)
     enc['last_act'] = CLOCK[0]
@@ -191,6 +192,7 @@ def t_e08_revive_beats_timeout():
     fight(b, ek='test:ko')
     r = P['/fight/revive'](b, {'username': a['username']})
     eq(r['revived'], a['username'])
+    CB.C(a)['enc']['over'] = True                 # they step out of the fight
     adv(40)
     v = CB.view(a)
     eq((v['ko'], v['bag']), (None, None), 'revived: no timeout, no bag')
@@ -349,6 +351,78 @@ def t_crawler_fight_kills_and_chests():
     eq(r.get('killed'), True, 'the crawler falls')
     eq(r['chest'] in S.DB['loot_chests'], True)
     raises('gone', lambda: P['/crawler/start'](u, {'anchor': 'v1'}))
+
+
+PG = importlib.import_module('progression')
+MG = importlib.import_module('migrations')
+
+
+def t_e09_curve_4_to_5():
+    eq([PG.xp_total(l) for l in (1, 2, 5)], [0, 75, 450], '50 + 25L per level')
+    eq(PG.level_for(449), 4)
+    eq(PG.level_for(450), 5, 'four to five at 450')
+    eq(PG.level_for(10 ** 9), 99, 'stops at 99')
+
+
+def t_e09_migration_no_downgrade_runs_once():
+    db = {'users': {'a': {'uid': 'a', 'username': 'a', 'balance': 0, 'xp': 400},        # old level 5
+                    'b': {'uid': 'b', 'username': 'b', 'balance': 0, 'xp': 25 * 30 * 30},  # old level 31
+                    'c': {'uid': 'c', 'username': 'c', 'balance': 0, 'xp': 10}},
+          'accounts': {}, 'schema': 1, 'migrations': []}
+    ran = MG.run(db)
+    eq([r['v'] for r in ran], [2])
+    a, b = db['users']['a'], db['users']['b']
+    eq((PG.level_for(a['xp']), a['xp']), (5, 450), 'lifted to the start of their old level')
+    eq(PG.level_for(b['xp']) >= 31, True, 'never lower')
+    eq(b['trials']['passed'][:3], [10, 20, 30], 'trials below your level count as passed')
+    xp = dict((k, v['xp']) for k, v in db['users'].items())
+    eq(MG.run(db), [], 'second run does nothing')
+    eq(dict((k, v['xp']) for k, v in db['users'].items()), xp, 'no duplicate grants')
+
+
+def t_d03_gate_banks_and_fail_keeps_xp():
+    u = user()
+    u['xp'] = PG.xp_total(10) + 5000
+    PG.gate(u)
+    eq((PG.level_for(u['xp']), PG.T(u)['bank'] > 0), (10, True), 'held at 10, the rest banked')
+    bank = PG.T(u)['bank']
+    r = P['/trial/start'](u, {})
+    # miss every strike: fail
+    for _ in range(5):
+        ch = S.CHALLENGES[r['id']]['challenge']
+        far = max(range(160, 3000, 7), key=lambda ms: abs(S.marker_pos(ch, ms) - ch['zone_center']))
+        adv(far / 1000.0)
+        r = P['/trial/strike'](u, {'id': r['id'], 'tap_ms': far})
+        if r.get('failed') or r.get('passed'):
+            break
+    eq(r.get('failed'), True, 'missed: failed')
+    eq(PG.T(u)['bank'], bank, 'fail keeps the XP banked')
+    raises('trial_wait', lambda: P['/trial/start'](u, {}))
+    adv(PG.RETRY + 1)
+    r = P['/trial/start'](u, {})
+    for _ in range(5):
+        ch = S.CHALLENGES[r['id']]['challenge']
+        best = min(range(160, 3000, 5), key=lambda ms: abs(S.marker_pos(ch, ms) - ch['zone_center']))
+        adv(best / 1000.0)
+        r = P['/trial/strike'](u, {'id': r['id'], 'tap_ms': best})
+        if r.get('failed') or r.get('passed'):
+            break
+    eq(r.get('passed'), True, 'three great strikes pass')
+    eq(PG.level_for(u['xp']), 20, 'the bank lands, up to the next trial')
+    xp = u['xp']
+    eq(PG.T(u)['passed'], [10], 'a pass lands once')
+    eq(P['/trial/start'](u, {})['gate'], 20, 'the next trial is the level-20 one')
+    eq(u['xp'], xp)
+
+
+def t_d03_routes_bank_through_the_gate():
+    u = user()
+    u['xp'] = PG.xp_total(10) - 1
+    u['fish'] = {}
+    out = P['/fight/pocket'](u, {'fish': ''})       # any route: the gate runs after it
+    u['xp'] += 9999
+    pv = S.profile_view(u)
+    eq((pv['level'], pv['trial']['gated']), (10, True))
 
 
 for name, fn in list(globals().items()):

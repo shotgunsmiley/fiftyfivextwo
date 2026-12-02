@@ -122,7 +122,7 @@ r('C10','The Town That Walks',7,'new','-','-','Vote + exterior swap','new mode',
 # ---------------- D
 r('D01','Borrowed Breath',3,'built','-','-','Last-action state once per encounter','duel_view.gd, monster.gd','encounter state','E05','no chained breaths')
 r('D02','Tell and Counter',3,'built','Skill games: quickdraw, sequence, sniper','Readable wind-ups','Three moves + practice opponent','games/skill_game.gd','tick windows','E07','small screen readability')
-r('D03','Prove It',3,'new','XP and levels','Trials','Skill trial at threshold','screens/mine_panel.gd','trials','E09','fail keeps XP')
+r('D03','Prove It',3,'built','XP and levels','Trials','Trial at levels 10..90: 5 strikes, 3 GREAT+; XP past the gate waits in a bank (progression.py)','screens/trial.gd, screens/mine_panel.gd','trials','E09','test_combat d03_gate_banks_and_fail_keeps_xp, d03_routes_bank_through_the_gate; tools/trial_e2e.gd')
 r('D04','Campfire Recipes',5,'extend','/town/cook','Time bands + recipe credit','Shared recipe credit','screens/npc.gd','recipes','-','credited formula')
 r('D05','One Good Pocket',3,'built','-','-','Instant slot + rummage','main.gd HUD','pocket','E05','interrupt/reconnect')
 r('D06','Promises Kept',4,'new','-','-','Deed categories + guide visibility','town_life.gd','deeds','-','self-serving capped')
@@ -139,5 +139,5 @@ r('E05','Health',3,'built','Boss HP; war HP','Player 100 HP, regen, food','Proto
 r('E06','Damage',3,'built','-','-','max(1, round(atk*100/(100+armor)))','-','rules v1','E05','30/20/15 fixture')
 r('E07','Timing and stamina',3,'built','-','-','Stamina costs/timings','-','stamina','E06','duplicate input rejected')
 r('E08','Knockout and drops',3,'built','City War knockouts','Revive window + recovery bag','Bag with 25%','-','bags','E05','revive vs timeout race')
-r('E09','XP curve',3,'extend','Levels + skills to 99','Prototype threshold 50+25L','Curve migration without downgrade','-','xp migration','D03','4->5, duplicate grants')
+r('E09','XP curve',3,'built','Levels + skills to 99','Prototype threshold 50+25L','Player level on 50+25L to 99; migration 2 lifts anyone the new curve would lower (skills keep their curve for now)','-','xp migration','D03','test_combat e09_curve_4_to_5, e09_migration_no_downgrade_runs_once')
 r('E10', 'Authoritative resolution', 2, 'built', 'Server-authoritative routes; no action IDs', '-', 'action_id replay + expect_ver on flower wagers and every duel stake route; mining strikes, claims and sales replay by action_id (wallet.ONCE_ROUTES, api.gd retries once)', 'api.gd', 'DB.actions, DB.once', '-', 'test_wallet e10, e10_strike_and_claim_once, challenge_decline_and_accept')

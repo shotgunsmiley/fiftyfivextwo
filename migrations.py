@@ -55,8 +55,19 @@ def m001_wallet_buckets(DB):
     return {'accounts_given_wallets': n, 'emblems_marked_fresh': total}
 
 
+def m002_xp_curve(DB):
+    """E09: every account onto the 50 + 25L curve, no level lost, trials below your level passed."""
+    import progression
+    lifted = 0
+    for u in DB['users'].values():
+        if progression.migrate_account(u):
+            lifted += 1
+    return {'accounts': len(DB['users']), 'lifted_to_keep_level': lifted}
+
+
 MIGRATIONS = [
     (1, 'wallet_buckets', m001_wallet_buckets),
+    (2, 'xp_curve', m002_xp_curve),
 ]
 LATEST = MIGRATIONS[-1][0]
 

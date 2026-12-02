@@ -44,7 +44,8 @@ def reg():
 
 
 def ready(u):
-    u['xp'] = 25 * 16 * 16 + 10           # level 17
+    u['xp'] = 25 * 16 * 16 + 10           # level 17 or more
+    u.setdefault('trials', {'passed': [], 'bank': 0, 'retry_t': 0, 'run': None})['passed'] = [10, 20]   # 1.7: past the level-10 trial
     u['gear']['pickaxe'].update({'recipe': 'crystal_pickaxe', 'tier': 'crystal', 'dur': 1200, 'max_dur': 1200})
 
 

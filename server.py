@@ -7891,6 +7891,11 @@ import onboarding
 onboarding.install(globals())
 
 
+# ---------------------------------------------------------------- 1.7 phase 3: XP curve 50 + 25L and skill trials (progression.py), wraps every route last
+import progression
+progression.install(globals())
+
+
 # ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py, env FIFTYFIVEXTWO_GRANTS)
 import admin_grant
 admin_grant.install(globals())

@@ -99,14 +99,14 @@ def t_migration_rehearsal():
            'accounts': {'mint': -100, 'burn': 0}}
     db = copy.deepcopy(old)
     ran = MG.run(db)
-    eq(len(ran), 1, 'ran once')
+    eq(len(ran), len(MG.MIGRATIONS), 'each migration ran once')
     eq(db['schema'], MG.LATEST)
     eq(db['users']['a']['wallet']['eligible'], 0, 'legacy balance is fresh')
     eq(db['users']['a']['balance'], 70, 'balance kept')
     eq(ran[0]['report']['emblems_marked_fresh'], 100)
     again = MG.run(db)
     eq(again, [], 'second run does nothing')
-    eq(len(db['migrations']), 1)
+    eq(len(db['migrations']), len(MG.MIGRATIONS))
 
 
 def t_live_db_migrated():

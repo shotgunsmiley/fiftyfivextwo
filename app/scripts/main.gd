@@ -694,6 +694,11 @@ func apply(r: Dictionary) -> void:
 		profile["title"] = r["title"]
 	if r.has("gear"):
 		profile["gear"] = r["gear"]
+	if r.has("trial") and typeof(r["trial"]) == TYPE_DICTIONARY:
+		var was: bool = profile.get("trial", {}).get("gated", false)
+		profile["trial"] = r["trial"]
+		if r["trial"].get("gated", false) and not was:
+			toast("Level %d trial: prove your swing to go higher. Your XP is saved." % int(r["trial"].get("gate", 10)), UI.GOLD)
 	update_hud()
 
 
