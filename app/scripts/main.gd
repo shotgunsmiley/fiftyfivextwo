@@ -97,6 +97,7 @@ var counters_open := false
 var exit_armed := 0.0          # seconds left in which a second back press quits
 var pending_place := ""
 var settings := {"sound": true, "vibrate": true, "server": ""}
+var chat_return := ""             # the area panel the chat was opened over
 var players := {}
 var beat := 0.0
 var safe_top := 0.0
@@ -708,6 +709,13 @@ func go(place: String) -> void:
 		pending_place = place
 		open_panel("life")
 		return
+	# chat from anywhere: the tavern chat opens where you stand, no walk to the tavern
+	if place == "tavern":
+		pending_place = place
+		_mark_nav(place)
+		chat_return = current if current in AREA_PANELS else ""
+		open_panel("tavern")
+		return
 	pending_place = place
 	_mark_nav(place)
 	if place == "town":
@@ -830,6 +838,16 @@ func close_panel() -> void:
 	close_btn = null
 	if ps != null:
 		ps.on_close()
+	if screen != null and screen == screens.get("tavern") and chat_return != "":
+		call_deferred("_chat_back")
+
+
+# closing the chat puts back the mine or lake panel you opened it over
+func _chat_back() -> void:
+	var back := chat_return
+	chat_return = ""
+	if current == "" and back != "" and (world.area == back or (back == "fishing" and world.area == "lake")):
+		open_panel(back)
 
 
 func _make_close_button() -> Button:
