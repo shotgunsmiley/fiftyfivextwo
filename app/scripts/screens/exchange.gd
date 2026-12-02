@@ -9,7 +9,7 @@ extends "res://scripts/screens/market.gd"
 
 func init(m) -> void:
 	title_text = "ULTIMATE EXCHANGE"
-	sub_text = "The trading post. Buy and sell with other players."
+	sub_text = "The trading post. Buy and sell with other players. Test Emblems, no cash value."
 	tab_keys = ["buy", "sell", "mine"]
 	tab_labels = ["BUY", "SELL", "MY OFFERS"]
 	super.init(m)

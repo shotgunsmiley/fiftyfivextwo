@@ -1,7 +1,7 @@
 extends VBoxContainer
 # THE NETWORK - opened by tapping the crystal in the town square.
 # Plain-language network health, a live map of phones running the network around
-# the world (by time zone), one-tap wallet linking and your Emblems on Solana.
+# the world (by time zone), and one-tap linking.
 
 const UI = preload("res://scripts/ui.gd")
 
@@ -63,7 +63,6 @@ func on_close() -> void:
 func _load() -> void:
 	var r: Dictionary = await M.api.get_json("/network/stats")
 	var me: Dictionary = await M.api.get_json("/node/status")
-	var sol: Dictionary = await M.api.get_json("/solana/mine")
 	UI.clear(body)
 	if not r.get("ok", false):
 		M.error_toast(r)
@@ -94,42 +93,8 @@ func _load() -> void:
 		var mc := UI.add_card(body, "stone")
 		UI.add_label(mc, "YOUR PHONE", 20, UI.AMBER)
 		UI.add_label(mc, "Check-ins today: %s of %s  -  earned so far: %s Emblems" % [UI.n(me.get("units_today", 0)), UI.n(me.get("daily_cap", 0)), UI.n(me.get("total_earned", 0))], 18)
-	_wallet_card(sol)
-
-
-func _wallet_card(sol: Dictionary) -> void:
-	var wc := UI.add_card(body, "void")
-	UI.add_label(wc, "EMBLEMS ON SOLANA (TEST NETWORK)", 20, UI.VOID)
-	if not sol.get("ok", false) or not sol.get("enabled", false):
-		UI.add_label(wc, "Test tokens are switched off on this server right now.", 17, UI.MUTED)
-		return
-	var wallet = sol.get("sol_wallet")
-	if wallet == null or str(wallet) == "":
-		UI.add_label(wc, "Link a wallet and every node reward is also sent to you as a real Emblems test token.", 18)
-		var row := UI.add_row(wc, 6)
-		var ph := UI.add_button(row, "LINK PHANTOM", "void", 54, 18)
-		ph.pressed.connect(func(): _link("phantom"))
-		var sf := UI.add_button(row, "LINK SOLFLARE", "void", 54, 18)
-		sf.pressed.connect(func(): _link("solflare"))
-		UI.add_label(wc, "Set your wallet to Devnet first. Linking only signs a message - it costs nothing and moves no funds.", 15, UI.MUTED)
-		UI.add_label(wc, "Prefer typing the address? Use ME > STATS.", 15, UI.MUTED)
-	else:
-		UI.add_label(wc, "Linked: %s...%s" % [str(wallet).substr(0, 6), str(wallet).substr(str(wallet).length() - 4)], 18, UI.TEAL_L)
-		if sol.get("wallet_explorer") != null:
-			var ex := UI.add_button(wc, "SEE MY WALLET ON SOLANA", "teal", 50, 18)
-			ex.pressed.connect(func(): OS.shell_open(str(sol["wallet_explorer"])))
-	var rew: Array = sol.get("recent", [])
-	if not rew.is_empty():
-		UI.add_label(wc, "ON-CHAIN REWARDS", 18, UI.AMBER)
-		for x in rew:
-			var row2 := UI.add_row(wc, 6)
-			UI.add_label(row2, "%s Emblems - %s" % [UI.n(x.get("emblems", 0)), str(x.get("status", ""))], 17)
-			var sig := str(x.get("sig", ""))
-			if sig != "":
-				var vb := UI.add_button(row2, "VIEW", "stone", 42, 16)
-				vb.custom_minimum_size = Vector2(110, 42)
-				vb.size_flags_horizontal = Control.SIZE_SHRINK_END
-				vb.pressed.connect(func(): OS.shell_open("https://explorer.solana.com/tx/%s?cluster=devnet" % sig))
+	# 1.7: the Solana test-network card is hidden. Emblems are for fun only, with no cash value.
+	UI.add_label(body, "Emblems are an in-game balance for fun. They have no cash value and cannot be cashed out.", 15, UI.MUTED, true)
 
 
 func _link(app: String) -> void:

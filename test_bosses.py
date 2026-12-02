@@ -16,6 +16,11 @@ E = S.ApiError
 P, G = S.POST_AUTH, S.GET_OPTIONAL
 CLOCK = [(int(time.time()) // int(S.BOSS_EVERY) + 3) * S.BOSS_EVERY - S.BOSS_LEAD - 60]   # a minute before a countdown
 S.now = lambda: CLOCK[0]
+# 1.7: monsters hit back (combat.py, tested in test_combat.py). These tests cover the shared fight
+# itself, so the monsters here only swing at the air.
+import combat as _CB
+for _m in _CB.MOVES.values():
+    _m["atk"], _m["drain"] = 0.0, 0
 RESULTS = []
 rng = random.Random(4)
 

@@ -17,10 +17,13 @@ signal hero_moved(points: Array, speed: float)   # 1.4: the path you tapped (liv
 signal area_ready(area: String)                  # 1.4: a new area is built and you stand at its spawn
 signal player_tapped(username: String)           # 1.4: a tap on another live player
 signal ground_tapped                             # 1.4: a tap on open ground (stops FOLLOW)
+signal crawler_tapped(anchor: String)            # 1.7: a tap on a crawler in the Deep Veins
 
 const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
 const HeroScript = preload("res://scripts/hero.gd")
+const PaperHeroScript = preload("res://scripts/paper/paper_hero.gd")
+const Person = preload("res://scripts/paper/person.gd")
 const MonsterScript = preload("res://scripts/monster.gd")
 const SKY_SHADER = preload("res://shaders/sky.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
@@ -153,6 +156,9 @@ var season := ""
 var night := 0.0
 var gfx = null             # graphics polish (1.5): blob shadows, bloom, haze, motes - see gfx.gd
 var gfx_quality := "auto"  # player setting (ME > MORE > GRAPHICS): "auto", "high" or "low"
+var art_style := "classic"   # paper style prototype (ME > MORE > SETTINGS): "classic" or "paper"
+var _hero_look := {}
+var _hero_tier := "starter"
 var brightness := 1.0      # player setting (ME > MORE > BRIGHTNESS): 1.0, 1.2 or 1.4
 var sky_timer := 0.0
 var lantern: OmniLight3D = null
@@ -215,8 +221,12 @@ func _ready() -> void:
 	add_child(camera)
 	area_root = Node3D.new()
 	add_child(area_root)
-	hero = HeroScript.new()
+	hero = (PaperHeroScript if art_style == "paper" else HeroScript).new()
+	if art_style == "paper":
+		hero.wear_cap = true       # your miner's cap
 	add_child(hero)
+	MB.set_paper(art_style == "paper")
+	Person.paper = art_style == "paper"
 	others = preload("res://scripts/remote_players.gd").new()
 	add_child(others)
 	others.setup(self)
@@ -225,10 +235,47 @@ func _ready() -> void:
 
 
 func build_hero(appearance: Dictionary, pick_tier: String) -> void:
+	_hero_look = appearance
+	_hero_tier = pick_tier
 	hero.build(appearance, pick_tier)
 	rod = null
 	if area == "lake":
 		_hold_rod(true)
+
+
+# Paper style prototype: swap the hero's body between the classic 3D one and the paper cut-out.
+# Everything the world hangs on the hero (head lamp, lantern) moves across; gameplay is untouched.
+func set_art_style(style: String) -> void:
+	style = "paper" if style == "paper" else "classic"
+	if style == art_style:
+		return
+	art_style = style
+	MB.set_paper(style == "paper")
+	Person.paper = style == "paper"
+	if hero == null:
+		return
+	_stop_hero_walk()
+	var old: Node3D = hero
+	var nh = (PaperHeroScript if style == "paper" else HeroScript).new()
+	if style == "paper":
+		nh.wear_cap = true
+	add_child(nh)
+	nh.transform = old.transform
+	for c in old.get_children():
+		if c is OmniLight3D or c.name in ["headlamp", "lantern"]:
+			c.reparent(nh, false)
+	hero = nh
+	old.queue_free()
+	hero.build(_hero_look, _hero_tier)
+	rod = null
+	if area == "lake":
+		_hold_rod(true)
+	# everyone else switches too: other players come back in the new style on the next update,
+	# and the place is rebuilt so its townsfolk, shopkeepers and fighters do
+	if area != "":
+		var a := area
+		area = ""                  # show_area skips the place you are already in
+		show_area(a, area_opts)
 
 
 func show_area(area_name: String, opts: Dictionary = {}) -> void:
@@ -378,6 +425,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 			env.fog_depth_curve = 1.2
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = (1.0 if town else (1.0 if area_name == "cabin" else 1.25)) * brightness
+	_char_light()
 	# a warm lamp on the miner's belt so the ground around you is always readable underground
 	if headlamp == null:
 		headlamp = OmniLight3D.new()
@@ -485,10 +533,25 @@ func _place_hero(spot: Dictionary) -> void:
 	_snap_camera()
 
 
+# 1.6 characters: keep skin and cloth out of clipping when the sun and ambient add up past 1
+func _char_light() -> void:
+	if sun == null or env == null:
+		return
+	# Painted characters want soft, even light: the town's bright sun plus ambient clipped them on the
+	# lit side and left faces muddy in shadow. Lit sides land at the day's brightness, with a flat
+	# share of it as fill, so the sun still models the form and lanterns still warm him at night.
+	var total: float = maxf(sun.light_energy + env.ambient_light_energy, 0.01)
+	var bright := clampf(total / 2.45, 0.3, 1.0)
+	var flat := 0.62 * bright
+	HeroScript.KIT.set_light({"light_scale": clampf((bright - flat) / total, 0.15, 1.0), "day_fill": flat})
+
+
 func _face(target: Vector3, who: Node3D = null) -> void:
 	var body: Node3D = hero if who == null else who
 	var t := Vector3(target.x, body.position.y, target.z)
 	if t.distance_to(body.position) > 0.05:
+		if body.has_method("cancel_turn"):
+			body.cancel_turn()
 		body.look_at(t, Vector3.UP)
 
 
@@ -545,6 +608,7 @@ func _update_sky(force: bool = false) -> void:
 	env.tonemap_exposure = (1.0 + 0.2 * night) * brightness
 	env.fog_light_color = hor
 	gfx.on_sky(hor, day, night, dusk)
+	_char_light()
 	for f in flickers:
 		if f["kind"] == "fire":
 			f["base_now"] = float(f["base"]) * (1.0 + night * 0.9)
@@ -603,7 +667,7 @@ func _spawn_townsfolk() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2007
 	for i in range(5):
-		var n = HeroScript.new()
+		var n = Person.make()
 		area_root.add_child(n)
 		n.build(HeroScript.random_look(rng), "starter")
 		var w: Array = MD.WANDER[i * 2 % MD.WANDER.size()]
@@ -963,6 +1027,13 @@ func _build_water() -> void:
 func _hold_rod(on: bool) -> void:
 	if not hero.parts.has("pickaxe"):
 		return
+	if hero.has_method("rod_tip"):
+		# paper: the rod is a drawn tool piece in the hand
+		if on:
+			hero.set_tool("rod")
+		elif hero.tool == "rod":
+			hero.set_tool("pickaxe")
+		return
 	hero.parts["pickaxe"].visible = not on
 	if on and rod == null:
 		rod = MeshInstance3D.new()
@@ -982,6 +1053,8 @@ func _hold_rod(on: bool) -> void:
 
 
 func _rod_tip() -> Vector3:
+	if hero.has_method("rod_tip"):
+		return hero.rod_tip()
 	if rod == null:
 		return hero.position + Vector3(0, 1.5, 0)
 	return rod.global_transform * Vector3(0, 0.8, 0)
@@ -1377,7 +1450,11 @@ func _step_walker(w: Dictionary, delta: float, is_hero: bool) -> bool:
 		var q: Vector2 = pts[0]
 		var d := at.distance_to(q)
 		if d > 0.05:
-			_face(Vector3(q.x, 0, q.y), n)
+			if n.has_method("turn_toward") and n.skinned:
+				# 1.6: turn smoothly toward the next point instead of snapping
+				n.turn_toward(atan2(-(q.x - at.x), -(q.y - at.y)))
+			else:
+				_face(Vector3(q.x, 0, q.y), n)
 		if d <= step:
 			at = q
 			step -= d
@@ -1785,6 +1862,8 @@ func _tap(pos: Vector2) -> void:
 			place_tapped.emit(best["id"])
 		elif best["kind"] == "boss":
 			place_tapped.emit("boss")
+		elif best["kind"] == "crawler":
+			crawler_tapped.emit(str(best["id"]))
 		else:
 			vein_tapped.emit(best["id"])
 		return
@@ -2052,7 +2131,7 @@ func _spawn_merchant() -> void:
 		merchant = null
 	if not merchant_here or area != "town":
 		return
-	merchant = HeroScript.new()
+	merchant = Person.make()
 	area_root.add_child(merchant)
 	merchant.build({"skin": 3, "hair_style": 3, "hair_color": 4, "shirt": 8, "pants": 2, "accent": 1, "face": 4}, "starter")
 	merchant.set_tool("none")
@@ -2157,6 +2236,129 @@ func _boss_cam() -> bool:
 
 func boss_reach() -> float:
 	return float(MonsterScript.REACH.get(boss_kind, 2.6))
+
+
+# 1.7 phase 3: crawlers at their anchors in the Deep Veins (loot.py). The server says which are
+# there; this keeps one small monster per anchor, tappable, and lets it die when killed.
+const CRAWLER_LOOK := {"crawler": ["spider", 0.3], "glowcrawler": ["wraith", 0.32]}
+var crawlers := {}               # anchor -> monster node
+
+
+func set_crawlers(list: Array) -> void:
+	var keep := {}
+	if area == "mine":
+		for row in list:
+			if not row.has("hp"):
+				continue
+			var aid := str(row["anchor"])
+			keep[aid] = true
+			var look: Array = CRAWLER_LOOK.get(str(row.get("kind", "")), ["spider", 0.3])
+			var n = crawlers.get(aid)
+			if n != null and is_instance_valid(n) and (n.dead or n.get_meta("n", -1) != int(row.get("n", 0))):
+				n = null
+			if n == null or not is_instance_valid(n):
+				n = MonsterScript.new()
+				area_root.add_child(n)
+				n.build(str(look[0]))
+				n.scale = Vector3.ONE * float(look[1])
+				var p: Array = row["p"]
+				n.position = Vector3(p[0], p[1], p[2])
+				n.rotation.y = atan2(hero.position.x - n.position.x, hero.position.z - n.position.z) if hero else 0.0
+				n.set_meta("n", int(row.get("n", 0)))
+				n.set_meta("name", str(row.get("name", "Crawler")))
+				crawlers[aid] = n
+	for aid in crawlers.keys():
+		if not keep.has(aid):
+			var n = crawlers[aid]
+			if n != null and is_instance_valid(n):
+				if area == "mine" and not n.dead:
+					n.die()
+					get_tree().create_timer(2.5).timeout.connect(func():
+						if is_instance_valid(n):
+							n.queue_free())
+				else:
+					n.queue_free()
+			crawlers.erase(aid)
+	pickables = pickables.filter(func(pk): return pk["kind"] != "crawler")
+	for aid in crawlers:
+		var n = crawlers[aid]
+		pickables.append({"pos": n.position + Vector3(0, 0.6, 0), "kind": "crawler", "id": aid, "r": 0.9, "nomap": true})
+
+
+func crawler_hit(aid: String, quality: String, dmg: int) -> void:
+	var n = crawlers.get(aid)
+	if n == null or not is_instance_valid(n):
+		return
+	n.hit(quality, dmg)
+	var top: Vector3 = n.position + Vector3(randf_range(-0.2, 0.2), 1.2, 0)
+	if dmg > 0:
+		float_text(top, "-%d" % dmg, Color("#ffd36b") if quality == "perfect" else Color.WHITE, 2, 0.8, 0.9)
+	else:
+		float_text(top, "MISS", Color("#e64c4c"), 2, 0.6, 0.9)
+
+
+func crawler_pos(aid: String):
+	var n = crawlers.get(aid)
+	return n.position if n != null and is_instance_valid(n) else null
+
+
+# 1.7 phase 3: the training dummy on the square (the practice fight, when no monster is about)
+var dummy: Node3D = null
+
+
+func practice_dummy(on: bool) -> void:
+	if not on:
+		if dummy and is_instance_valid(dummy):
+			dummy.queue_free()
+		dummy = null
+		return
+	if (dummy and is_instance_valid(dummy)) or area != "town":
+		return
+	dummy = Node3D.new()
+	dummy.name = "TrainingDummy"
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("#8a5a32")
+	var straw := StandardMaterial3D.new()
+	straw.albedo_color = Color("#d8b864")
+	var parts := [[CylinderMesh.new(), Vector3(0, 0.9, 0), Vector3(0.09, 1.8, 0.09), wood],
+		[BoxMesh.new(), Vector3(0, 1.35, 0), Vector3(1.1, 0.12, 0.12), wood],
+		[CapsuleMesh.new(), Vector3(0, 1.15, 0), Vector3(0.62, 0.9, 0.45), straw],
+		[SphereMesh.new(), Vector3(0, 1.85, 0), Vector3(0.42, 0.42, 0.42), straw]]
+	for pdef in parts:
+		var mi := MeshInstance3D.new()
+		var m: PrimitiveMesh = pdef[0]
+		if m is CylinderMesh:
+			m.top_radius = 0.5
+			m.bottom_radius = 0.5
+			m.height = 1.0
+		elif m is CapsuleMesh:
+			m.radius = 0.5
+			m.height = 1.0
+		elif m is SphereMesh:
+			m.radius = 0.5
+			m.height = 1.0
+		m.material = pdef[3]
+		mi.mesh = m
+		mi.position = pdef[1]
+		mi.scale = pdef[2]
+		dummy.add_child(mi)
+	dummy.position = BOSS_POS
+	area_root.add_child(dummy)
+
+
+func dummy_hit(quality: String, dmg: int) -> void:
+	if dummy == null or not is_instance_valid(dummy):
+		return
+	var top := BOSS_POS + Vector3(randf_range(-0.3, 0.3), 2.2, 0)
+	if dmg > 0:
+		var col: Color = {"perfect": Color("#ffd36b"), "great": Color("#7fe3d3"), "good": Color("#ffffff")}.get(quality, Color.WHITE)
+		float_text(top, "-%d" % dmg, col, 3 if quality == "perfect" else 2, 0.9, 1.0)
+		var tw := dummy.create_tween()
+		tw.tween_property(dummy, "rotation:z", 0.18, 0.06)
+		tw.tween_property(dummy, "rotation:z", -0.1, 0.1)
+		tw.tween_property(dummy, "rotation:z", 0.0, 0.12)
+	else:
+		float_text(top, "MISS", Color("#e64c4c"), 2, 0.6, 0.9)
 
 
 func boss_spot() -> Dictionary:
@@ -2388,7 +2590,7 @@ func _update_fighters() -> void:
 		var dir := base.rotated(Vector3.UP, ang)
 		var at := BOSS_POS + dir * (boss_reach() + 0.15)
 		if not fighters.has(nm):
-			var h = HeroScript.new()
+			var h = Person.make()
 			area_root.add_child(h)
 			var look = row.get("look", {})
 			h.build(look if typeof(look) == TYPE_DICTIONARY else {}, "iron")
@@ -2472,7 +2674,7 @@ func set_brightness(b: float) -> void:
 # People who live in Sand Duel and at the Ultimate Exchange: a healer at the hall door,
 # two sparring duellists in the middle pit, a flower host on the green, clerks in the booths.
 func _folk(look: Dictionary, at: Vector3, face: Vector3, tool := "") -> Node3D:
-	var n = HeroScript.new()
+	var n = Person.make()
 	area_root.add_child(n)
 	n.build(look, "starter")
 	n.position = at
@@ -2490,14 +2692,18 @@ func _spawn_district_folk() -> void:
 	_folk({"skin": 1, "hair_style": 1, "hair_color": 4, "shirt": 9, "pants": 2, "accent": 2, "face": 0},
 		dc + Vector3(1.3, 0, -4.4), dc + Vector3(1.3, 0, 2.0))
 	# two duellists sparring in the middle pit
-	var a = _folk({"skin": 2, "hair_style": 0, "hair_color": 1, "shirt": 4, "pants": 1, "accent": 1, "face": 3},
+	# 1.6: in plate, so they read as fighters from across the square
+	var a = _folk({"skin": 2, "hair_style": 0, "hair_color": 1, "shirt": 4, "pants": 1, "accent": 1, "face": 3, "role": "guard",
+		"top": 1, "gear": ["breastplate", "pauldrons", "vambraces", "greaves"]},
 		dc + Vector3(-1.1, 0, 6.0), dc + Vector3(1.1, 0, 6.0), "sword")
-	var b = _folk({"skin": 0, "hair_style": 2, "hair_color": 2, "shirt": 3, "pants": 0, "accent": 3, "face": 1},
+	var b = _folk({"skin": 0, "hair_style": 2, "hair_color": 2, "shirt": 3, "pants": 0, "accent": 3, "face": 1, "role": "guard",
+		"top": 1, "gear": ["pauldrons", "vambraces"]},
 		dc + Vector3(1.1, 0, 6.0), dc + Vector3(-1.1, 0, 6.0), "sword")
 	_spar(a, b, spar_gen)
 	# a watcher at the rail of each outer pit
-	_folk(HeroScript.random_look(_rng(11)), dc + Vector3(-9.6, 0, 2.2), dc + Vector3(-9.6, 0, 6.0))
-	_folk(HeroScript.random_look(_rng(12)), dc + Vector3(9.0, 0, 2.2), dc + Vector3(9.6, 0, 6.0))
+	# the two rival scouts: a rogue in dark leathers and a hooded traveller
+	_folk(HeroScript.role_look(HeroScript.random_look(_rng(11)), "rogue"), dc + Vector3(-9.6, 0, 2.2), dc + Vector3(-9.6, 0, 6.0), "sword")
+	_folk(HeroScript.role_look(HeroScript.random_look(_rng(12)), "traveler"), dc + Vector3(9.0, 0, 2.2), dc + Vector3(9.6, 0, 6.0), "none")
 	# the flower host stands across the green from you; clerks behind two booths
 	_folk({"skin": 3, "hair_style": 1, "hair_color": 0, "shirt": 7, "pants": 3, "accent": 1, "face": 2},
 		ec + Vector3(0, 0, 14.6), ec + Vector3(0, 0, 9.6))

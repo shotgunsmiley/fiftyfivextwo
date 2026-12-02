@@ -233,7 +233,10 @@ def xp_mult(u):
 
 
 def skill_level(xp):
-    return min(SKILL_CAP, S.level_for(xp))
+    lvl = 1                         # skills keep the original curve (25 x level squared); E09 is the player level
+    while 25 * lvl * lvl <= xp and lvl < SKILL_CAP:
+        lvl += 1
+    return lvl
 
 
 def skills_view(u):

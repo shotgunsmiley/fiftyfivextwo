@@ -1,0 +1,131 @@
+id,name,phase,status,existing_behaviour_evidence,gap,smallest_playable_change,client_paths,server_data_impact,dependency,test
+A01,Two balances,2,built,One integer balance per account; all Emblem moves go through the double-entry ledger (server.py move()),-,fresh/eligible split in wallet.py; strip on the flower screen,"screens/flowers.gd, screens/wallet_ui.gd",u.wallet.eligible; migration 1 marks history fresh,E10,"test_wallet a01, wallet_e2e"
+A02,First-wager explanation,2,built,None,-,"Rules card before the first real stake, ack per rules version, reopen from HOW IT WORKS","screens/flowers.gd, screens/wallet_ui.gd",u.wallet.rules_ack,A01,wallet_e2e: rules card before first stake
+A03,Outcome preview,2,built,None,Duel screen still to show it,GET /wallet/quote branches; shown under the stake,"screens/flowers.gd, screens/wallet_ui.gd, screens/arena.gd (next)",wallet.h_quote,A01,test_wallet a03 quote matches settlement
+A04,Maximum loss,2,built,None,Duel screen,MAX LOSS line refreshes on every stake change,"screens/flowers.gd, screens/wallet_ui.gd",quote.max_loss,A03,wallet_e2e quote line
+A05,Funding default,2,built,None,Duel stakes,fresh by default; choose_funds prompt when short,"screens/flowers.gd, screens/wallet_ui.gd",wallet._split,A01,test_wallet a05_a06
+A06,Eligible-fund consent,2,built,None,Duel stakes,exact confirm_eligible amount; CANCEL leaves both piles,"screens/flowers.gd, screens/wallet_ui.gd",wallet._split,A05,test_wallet a05_a06
+A07,Stake all,2,built,Presets only,Duel stakes,ALL preset + separate STAKE EVERYTHING? confirm,"screens/flowers.gd, screens/wallet_ui.gd",-,A04,wallet_e2e ALL confirm
+A08,Duel burn,2,built,5% pot burn in settle_match (int(pot*0.05)); arena copy mentions 5%,Arena accept screens must show pot/burn/gross,"Arena shows POT, burn and winner gross (20 pot, 1 burn, 19 back) on FIND A DUEL and on every incoming challenge",screens/arena.gd,wallet.h_quote,A03,"test_wallet duel_win_loss, duel_e2e"
+A09,Flower odds,2,built,HOW IT WORKS tab lists 48/48/4 and poker hand odds from /luck/flowers,"Odds beside each bet, payout fixtures",quote returns odds; render one line beside HOT/COLD and PLANT FIVE,"screens/flowers.gd, screens/wallet_ui.gd",/luck/flowers,-,fixture test vs HC_MULT/FP_MULT
+A10,Test labels,2,built,Copy says no cash value; profile + network screens still show Solana devnet cards (conflicts with the no-Solana decision),"Exchange, onboarding; remove/hide devnet copy","Label on wallet strip and flower header done; add to exchange, login, tutorial; hide devnet card","screens/exchange.gd, login.gd, profile.gd, network.gd",-,owner decision on devnet copy,inspect every entry point
+A11,Gross versus net,2,built,Result line shows +payout only,Duel receipts,Receipt shows Returned and Net,"screens/flowers.gd, screens/wallet_ui.gd","wallet.py (receipts, buckets)",A12,test_wallet a43 net
+A12,Settlement receipts,2,built,"Duel history and ledger exist, no per-round receipt",Duels,"Immutable receipt per settled flower round, reopen by ID","screens/flowers.gd, screens/wallet_ui.gd","DB.receipts, u.receipt_ids",E10,test_wallet a12_a18
+A13,Newly qualified funds,2,built,None,Duels,"Receipt: fresh used, newly eligible, eligible returned","screens/flowers.gd, screens/wallet_ui.gd","wallet.py (receipts, buckets)",A12,test_wallet a13 mixed
+A14,Draws,2,built,Duel draw refunds both stakes; poker push refunds,Duel draw receipt,"Draws (duel, best of 3) and pushes return each Emblem to its own pile; draw receipt shows 0 newly eligible",screens/arena.gd,"wallet.py (receipts, buckets)",A12,"test_wallet a14, duel_draw, duel_e2e"
+A15,Cancellations,2,built,Queue cancel and expiry refund (pvp_housekeeping),Bucket-aware refund + receipt; cancel vs match race,"Stake lots per queue ticket/challenge; cancel, timeout, decline refund to the same piles with a refund receipt; a matched ticket cannot be cancelled",screens/arena.gd,"server.py h_pvp_cancel, settle_match",A12,"test_wallet eligible_stake_refunds, cancel_vs_match, queue_timeout"
+A16,Fresh remaining,2,built,None,-,Strip and receipt show fresh left,"screens/flowers.gd, screens/wallet_ui.gd",-,A01,test_wallet a20 (90 left)
+A17,Rounds estimate,2,built,None,-,"ceil(fresh/stake), remainder shown, zero stake handled","screens/flowers.gd, screens/wallet_ui.gd",wallet.rounds_estimate,A01,test_wallet a17
+A18,Searchable history,2,built,Duel history (/history) only,Duels,"RECEIPTS: filter by result, game, day or ID, paged","screens/flowers.gd, screens/wallet_ui.gd",GET /wallet/receipts,A12,"test_wallet a12_a18, wallet_e2e"
+A19,Earnings breakdown,2,built,"Ledger reasons: node reward, vein_cleared, foreman buyback",Show on a screen,u.earn counters by category done; add to profile Stats,screens/profile.gd,wallet move hook,-,test_wallet a01 categories
+A20,Finish session,2,built,None,Pending duel list,FINISH SESSION shows totals; queued stakes stay safe,"screens/flowers.gd, screens/wallet_ui.gd",POST /wallet/finish,A12,"test_wallet a20, wallet_e2e"
+A21,Queue occupancy,4,extend,Ranked queue by game+stake (h_pvp_queue),Show waiting counts by mode/stake,GET counts; label on arena stake picker,screens/arena.gd,DB.queue,A15,two accounts queue
+A22,Mine while queued,4,extend,Queue ticket lives server-side; user_busy blocks some actions,Ticket visible across scenes,HUD chip for the ticket,main.gd HUD,-,A21,clear vein + accept match settle once
+A23,Match alerts,4,extend,live.gd polling; invites list,In-app invite from any screen with expiry,Toast + banner from live poll,"live.gd, main.gd",/live/poll,A21,resume from background
+A24,Nearby stakes,4,new,"STAKES=[0,10,25,50,100,250]",-,Suggest occupied neighbour stake,screens/arena.gd,-,A21,replace ticket test
+A25,Meetups,4,new,City War times in Central (city_war.py),-,"Arena events in server time, local display",screens/arena.gd,new events list,-,midnight crossing
+A26,Wait estimates,4,new,-,-,Recent waits per queue with sample size,screens/arena.gd,queue stats,A21,sparse queue says insufficient data
+A27,Friend stake agreement,4,extend,pvp/challenge to a named player with stake,Versioned terms both confirm,terms hash on challenge,screens/arena.gd,h_pvp_challenge,A15,edit invalidates
+A28,Equal rematch,4,extend,"/pvp/rematch exists but DOUBLES the stake (max(10, stake*2))",Offer previous stake first; never raises exposure,Offer the same stake first,screens/arena.gd,h_rematch,A27,rematch exposure test
+A29,Raised rematch,4,new,-,-,Fresh acceptance both sides,screens/arena.gd,h_rematch,A28,deny/timeout/disconnect
+A30,Practice identity,2,built,Stake 0 duels and practice games exist; flower PRACTICE demo added,Label zero-stake duels as practice in wallet,"Stake 0 = PRACTICE MATCH label in the arena, no lot and no receipt; flower PRACTICE demo",screens/arena.gd,-,-,"duel_e2e, test_wallet"
+A31,Five-minute loop,4,new,Many short activities,Timed shortcut with a finish,Town shortcut to a 5-minute vein run,"world.gd, main.gd",-,A37,time on S23 FE
+A32,Duration hints,4,new,-,-,Show ~length before start,menus,telemetry of durations,A40,estimate flagged
+A33,Mining visit recap,4,extend,mine_panel shows strikes/ore,Aggregate per visit; resume safe,Recap card on leaving the mine,screens/mine_panel.gd,visit counters,-,resume cannot double
+A34,Check-in itemization,4,extend,node rewards in ledger,Separate entries in UI,Ledger view groups node vs mining,screens/network.gd,ledger reasons,A19,received together test
+A35,Vein progress,4,exists,vein_hp per user; /mine/veins,Shared clearance for concurrent miners,"Verify, then shared vein state",screens/mine_panel.gd,u.vein_hp,-,two miners
+A36,Check-in countdown,4,extend,"node heartbeats every 30 s, settle every 10 min",Server next-eligible timestamp,Countdown from server time,screens/network.gd,node status,-,phone time change grants nothing
+A37,Pinned goal,4,extend,"Quests, shared goals (town_life.py)",One pinned objective on HUD,Pin a quest,main.gd HUD,u.pinned,-,completion offers new
+A38,Optional next goal,4,new,-,-,Suggest after repeat visits,main.gd,-,A37,dismiss keeps activity
+A39,Resume shortcut,4,new,-,-,Remember last activity,main.gd,settings,-,expired destination -> town
+A40,Phone timing,4,new,-,Needs device runs,Instrument earn-100 / qualify-100,main.gd,-,device,S23 FE medians
+A41,First choice,2,built,"Tutorial (Old Garrick) walks mining, network, forge, arena",Mine / Duel / Explore choice,"Choice card at onboarding (guide.gd, onboarding.py)","guide.gd, main.gd",/me/onboard,-,"first_visit_test.gd, test_wallet a41"
+A42,Guided destination,2,built,tutorial.gd highlights steps,World route to the choice,Route arrow; clears on arrival,"tutorial.gd, world.gd",-,A41,interrupt restore
+A43,Ten-Emblem lesson,2,built,None,-,"Interactive WIN/LOSS/DRAW example: 90/19, 90/0, 100/0","screens/flowers.gd, screens/wallet_ui.gd",-,A01,wallet_e2e lesson checks
+A44,Practice flower round,2,built,None,-,"PRACTICE mode: local demo flowers, no wallet write","screens/flowers.gd, screens/wallet_ui.gd",-,-,wallet_e2e practice
+A45,Color outcomes,2,built,Colour chips with names,Grayscale check on phone,Results say HOT (warm colour) / COLD (cool colour) / WHITE-BLACK,"screens/flowers.gd, screens/wallet_ui.gd",-,-,grayscale screenshot
+A46,Friends in arena,4,extend,"/friends, /city/friend, presence in live",Arena presence with visibility,Friends strip in arena,screens/arena.gd,presence,-,stale session hidden
+A47,Rivalry notices,4,extend,"/town/rival, rival records",Scheduled rivalry matches in town,Town notice opens details,town_life.gd,rival schedule,A25,local time
+A48,Spectator access,4,extend,"/duels/live, cheer, spectator predictions (town_collect.py)",Town entry without joining pool,SPECTATE button in town,screens/arena.gd,-,-,viewer cannot act
+A49,Personal diary,4,new,Journal of discoveries (profile),Private written diary,Owner-only diary + timeline,screens/profile.gd,"u.diary, owner auth",E10,two accounts isolation
+A50,Selected feedback,4,new,SEND FEEDBACK link,Share selected entries only,Preview + share selected,screens/profile.gd,shared copies only,A49,others stay private
+B01,Rival cities,5,exists,"Two home cities, permanent, auto-placed weekly (city_war.py)",Visible choice,Verify; show allegiance card,screens/city.gd,city_war state,-,relog same city
+B02,Territory,6,extend,Crew territory; war treasury transfers,Versioned map ownership from results,Map version + idempotent apply,"world.gd, minimap.gd",territory version,B31,replay cannot flip twice
+B03,City identities,5,extend,City lore (/city/lore),"Craft specialties, vendors, landmarks",Per-city vendor list,"screens/city.gd, world.gd",city data,B01,both reach essentials
+B04,Neutral bazaar,5,extend,Ultimate Exchange trading post (market),Cross-faction rule,Exchange marked neutral,screens/exchange.gd,market,B01,opponents trade
+B05,Frontiers,5,new,World chapters/seasons (town_world.py),-,Milestone unlocks a settlement once,world.gd,world milestones,-,fires once
+B06,Contested mines,5,new,Hollow Deep war markers,-,Conflict zones + bypass,world.gd,zones,B02,travel without PvP
+B07,Landmark restoration,5,extend,"World donations (/world/donate), rekindle",Visible stages,Rebuild stages,world_grows.gd,donation pools,-,final stage changes landmark
+B08,District gatherings,5,new,-,-,Weekly schedule by district,town_life.gd,schedule,A25,overlap routing
+B09,Cooperative shortcuts,5,new,-,-,Two complementary switches open a route,world.gd,discovery,C04,persist for participants
+B10,Fallen kingdoms,5,new,-,-,Retired territory as ruins,world.gd,snapshots,B02,old sites navigable
+B11,Branching mine expeditions,3,built,Cave expeditions with descend/exit (server.py),-,"Every cleared floor forks: the Seam (+15 oil) or the Rift (next ore up, tougher); floors keyed by trip seed + path (branches.py)",screens/expedition.gd,"expedition.path, node seeds",E01,test_combat b11_two_routes; tools/expedition_e2e.gd
+B12,Roles,5,new,Townsfolk roles (visual),-,Scout/miner/smith tasks,screens/expedition.gd,roles,B11,each contributes
+B13,Commissions,5,extend,Smith's commission (town_collect.py),"Reserve inputs, atomic delivery",Player-to-player commission,screens/npc.gd,escrow,E10,cancellation
+B14,Solo supply contracts,5,extend,/town/contract,Partial delivery terms,Partial deliver,screens/npc.gd,contracts,-,partial/complete
+B15,Craft auction,5,extend,Market for ore/gems/fish; gear rental,Equipment auction with bids,Bid escrow,screens/market.gd,auctions,B13,losing bids unlock
+B16,Crew workshops,5,extend,"Crews (create/join/leave, colour)",Permissions + stations,Crew roles,screens/tavern.gd,crew perms,-,departed lose access
+B17,Apprenticeships,5,extend,"Mentor/apprentice (town_collect.py, /mentor)",Teaching task + skill record,Teaching task,screens/profile.gd,-,-,one completion credit
+B18,Maker signatures,5,extend,Gear naming (/gear/name),Creator on instances,maker field,screens/forge.gd,gear.maker,B13,inspect after buy/equip
+B19,Seasonal professions,5,new,Seasons (season_key),-,Season recipe data,screens/forge.gd,season data,-,rollover keeps work
+B20,Mining discoveries,5,extend,"Curio Book scraps, lore",Vein/location story fragments,Fragments per vein,screens/mine_panel.gd,discoveries,-,duplicate no double
+B21,Dueling square,4,extend,"Sand Duel pits, KOTH",Open challenges on stands,Challenge stands,"world.gd, screens/arena.gd",challenges,A27,inspect terms first
+B22,Ranked seasons,4,extend,Elo per game with seasonal drift,Normalized gear profile,Season rating,screens/arena.gd,elo,-,cosmetics survive
+B23,Divisions,4,new,-,-,Skill bands + fallback,screens/arena.gd,bands,B22,wider search shown
+B24,Doubles,4,new,-,-,2v2 teams,screens/arena.gd,team matches,E10,four accounts
+B25,Relay duels,4,new,-,-,Team legs,screens/arena.gd,legs,B24,losing leg contributes
+B26,Crew tournaments,4,extend,Weekly cups per game,Crew-published presets/brackets,Bracket,screens/arena.gd,brackets,B16,byes/no-shows
+B27,Rival records,4,extend,Head-to-head via rivals,By ruleset and season,Record per ruleset,screens/arena.gd,h2h,E10,retries no duplicate
+B28,Live championships,4,extend,Duel replay + live list,Ordered snapshots to spectators,Snapshot stream,screens/arena.gd,snapshots,A48,mid-match catch-up
+B29,Flower tables,4,new,Flower Garden (3D beds),Social seats,Table seats + presence,screens/garden.gd,tables,A12,leaving releases seat
+B30,Unstaked leagues,4,new,Practice + ribbons,-,Free league standings,screens/arena.gd,league,A30,no stake debit
+B31,Weeklong supply campaign,6,extend,City treasury donations all week (city_war.py),Freeze into war instance,Cutoff freeze,war.gd,campaign totals,-,cutoff freeze
+B32,Siege supplies,6,new,-,-,Ore -> capped charges,war.gd,charges,B31,consumed once
+B33,Scout routes,6,new,-,-,Attack lanes,war.gd,lanes,B12,approach published
+B34,War objectives,6,extend,War rings/strikes/blocks (city_war.py),Capture/escort/sabotage types,Objective types,war.gd,objectives,-,interrupt rules
+B35,Gate repairs,6,new,-,-,Timed repairs,war.gd,gate hp,B32,simultaneous converge
+B36,Squad missions,6,new,-,-,Behind-lines tasks,war.gd,modifiers,B34,capped modifier
+B37,Late reinforcement,6,extend,War signup before battle,Join mid-war safely,Reinforcement point,war.gd,-,B34,no repeat grants
+B38,Support honors,6,new,War Marks for win/loss,Healing/hauling credit,Effective-support credit,war.gd,honors,E04,idle earns none
+B39,Recovery campaign,6,new,-,-,Relief objectives,war.gd,recovery,B02,services restore
+B40,War archives,6,new,-,-,Compact timeline + outcome,war.gd,archive,B34,contributors listed
+B41,Crew halls,5,extend,Home cabin placement (/cabin/place),Crew-permissioned slots,Crew hall slots,screens/cabin.gd,slots,B16,members see same
+B42,Display stalls,5,new,-,-,Exhibit signed creations,screens/cabin.gd,displays,B18,no transfer
+B43,Rotating festivals,5,new,-,-,Low-traffic activity festival,town_life.gd,schedule,A40,capped rewards
+B44,Neighborhood projects,5,extend,"Shared goals, world donations",District targets + excess policy,District targets,town_life.gd,targets,B07,excess rejected
+B45,Public notices,5,extend,Mod announcements,Player posts with expiry/moderation,Notice board,screens/board.gd,notices,-,expired vanish
+B46,Town museum,5,new,World firsts (rekindle),-,Exhibits from verified events,world.gd,exhibits,B18,links origin
+B47,Character ambitions,5,new,Skill cape road to 99,-,Multistage goal,screens/profile.gd,ambitions,A37,survives season
+B48,Rejoin crew mission,5,new,-,-,Restore mission + objective,screens/tavern.gd,missions,B16,finished shows outcome
+B49,Quest companions,5,new,Story quests (quests.py),-,"One companion, branching",screens/npc.gd,companion state,-,choice alters later
+B50,Anniversary replays,6,new,Duel replays,-,Opt-in historical scenario,screens/arena.gd,archives,B40,originals intact
+C01,The Last Light,7,new,Node heartbeat exists,-,Lantern sockets powered by heartbeat,new mode,socket graph,node heartbeat,two accounts route
+C02,The Desert Circuit,7,new,-,-,Portable booth blueprint (free play),new mode,blueprints,-,"booth moves, still found"
+C03,The Heist,7,new,-,-,Runner + lookout instance,new mode,instances,E10,role swap/reconnect
+C04,Ghost Town,7,new,Ghost races record score runs (server.py ghost/*),Map-versioned interaction tracks,One gate + one replay (first C slice),"new mode, world.gd",tracks,-,obsolete track skipped
+C05,Bloodlines,7,new,-,-,Retire with heirloom preview,new mode,lineage,E10,cancel retires nobody
+C06,The Lost Language,7,new,Merchant riddle (town_collect.py),-,Glyph clues -> door,new mode,discoveries,-,door opens + saved
+C07,The Beastkeeper's Road,7,new,Pets (/pet),-,Biome exposure traits,new mode,creature state,-,lake vs forge eggs differ
+C08,One Player Is the Dungeon,7,new,-,-,Director energy + validated edits,new mode,edits,E10,no-escape edit rejected
+C09,The Emblem With a Past,7,new,-,-,1 Emblem -> named keepsake,new mode,keepsakes,A01,unit cannot be spent
+C10,The Town That Walks,7,new,-,-,Vote + exterior swap,new mode,votes,-,interiors survive
+D01,Borrowed Breath,3,built,-,-,Last-action state once per encounter,"duel_view.gd, monster.gd",encounter state,E05,no chained breaths
+D02,Tell and Counter,3,built,"Skill games: quickdraw, sequence, sniper",Readable wind-ups,Three moves + practice opponent,games/skill_game.gd,tick windows,E07,small screen readability
+D03,Prove It,3,built,XP and levels,Trials,"Trial at levels 10..90: 5 strikes, 3 GREAT+; XP past the gate waits in a bank (progression.py)","screens/trial.gd, screens/mine_panel.gd",trials,E09,"test_combat d03_gate_banks_and_fail_keeps_xp, d03_routes_bank_through_the_gate; tools/trial_e2e.gd"
+D04,Campfire Recipes,5,extend,/town/cook,Time bands + recipe credit,Shared recipe credit,screens/npc.gd,recipes,-,credited formula
+D05,One Good Pocket,3,built,-,-,Instant slot + rummage,main.gd HUD,pocket,E05,interrupt/reconnect
+D06,Promises Kept,4,new,-,-,Deed categories + guide visibility,town_life.gd,deeds,-,self-serving capped
+D07,Follow the Fault,3,built,Timed strike zone + perfect streaks,-,"Shared Fault Vein: seeded fault per face on a 5x5 grid, direction + distance cues with haptics, EXTRACT or SHORE, two finders on opposite faces open a pocket once (fault.py)","screens/fault.gd, screens/mine_panel.gd","DB.fault, vein seed",E01,"test_combat d07_cues_lead_to_the_fault_and_extract, d07_collapse_loses_loose_and_shoring_holds, d07_simultaneous_final_once; tools/fault_e2e.gd"
+D08,Table Rules,4,new,-,-,Rule tiles in free play,screens/arena.gd,rules,A30,conflicts validated
+D09,A Debt of Favors,5,new,-,-,NPC favors,screens/npc.gd,favors,E10,no repeat on reconnect
+D10,The Rally Bell,6,extend,War Call (city_war.py),Opt-in objective marker,Rally marker,war.gd,markers,B34,cooldown/expiry
+E01,Spawns,3,built,"Boss/monster spawns (boss_bots.py, monster.gd)",Biome-tagged anchors with caps,Anchor table + cooldowns,monster.gd,anchors,-,no extra spawns on reload
+E02,Drop tables,3,built,Boss loot (test_bosses.py),Guaranteed vs weighted,Versioned crawler table,-,drop tables,-,deterministic draws
+E03,Pity,3,built,-,-,Per-account miss counters,-,pity state,E02,attempts 50/51/cap/reset
+E04,Group loot,3,built,Boss shares,Contribution threshold + claim chest,Per-member rolls,-,contribution,E03,parallel claim once
+E05,Health,3,built,Boss HP; war HP,"Player 100 HP, regen, food",Prototype HP rules,duel_view.gd,hp state,-,cap/timer reset
+E06,Damage,3,built,-,-,"max(1, round(atk*100/(100+armor)))",-,rules v1,E05,30/20/15 fixture
+E07,Timing and stamina,3,built,-,-,Stamina costs/timings,-,stamina,E06,duplicate input rejected
+E08,Knockout and drops,3,built,City War knockouts,Revive window + recovery bag,Bag with 25%,-,bags,E05,revive vs timeout race
+E09,XP curve,3,built,Levels + skills to 99,Prototype threshold 50+25L,Player level on 50+25L to 99; migration 2 lifts anyone the new curve would lower (skills keep their curve for now),-,xp migration,D03,"test_combat e09_curve_4_to_5, e09_migration_no_downgrade_runs_once"
+E10,Authoritative resolution,2,built,Server-authoritative routes; no action IDs,-,"action_id replay + expect_ver on flower wagers and every duel stake route; mining strikes, claims and sales replay by action_id (wallet.ONCE_ROUTES, api.gd retries once)",api.gd,"DB.actions, DB.once",-,"test_wallet e10, e10_strike_and_claim_once, challenge_decline_and_accept"

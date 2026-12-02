@@ -6666,7 +6666,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen
 import item_gen as IG
 import theme_sets as TS
 
-VERSION = '1.5.0'
+VERSION = '1.7.0'
 WEAR_SLOTS = ['head', 'back', 'neck', 'body', 'waist', 'hands', 'feet', 'tool']
 SLOT_NAMES = {'head': 'Head', 'back': 'Back', 'neck': 'Neck', 'body': 'Body', 'waist': 'Waist', 'hands': 'Hands',
               'feet': 'Feet', 'tool': 'Pickaxe look'}
@@ -7864,9 +7864,46 @@ import player_bots
 player_bots.install(globals())
 
 
-# ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py): FIFTYFIVEXTWO_GRANTS env
+# ---------------------------------------------------------------- 1.7 master prompt: numbered save migrations (migrations.py)
+import migrations
+migrations.install(globals())
+
+
+# ---------------------------------------------------------------- 1.7 wallet: fresh and eligible test Emblems, receipts, retry-safe wagers (wallet.py)
+# ---------------------------------------------------------------- 1.7 phase 3: monsters hit back (combat.py), before the wallet so its retry guard wraps outermost
+import combat
+combat.install(globals())
+import loot
+loot.install(globals())          # phase 3: crawlers, drop tables, pity, group chests
+import branches
+branches.install(globals())      # phase 3: the cave forks below every floor (Seam or Rift)
+import fault
+fault.install(globals())         # phase 3: Follow the Fault, a shared vein with a seeded fracture map
+
+
+import wallet
+wallet.install(globals())
+
+
+# ---------------------------------------------------------------- 1.7 test-server mode (testmode.py): only with FIFTYFIVEXTWO_TEST_SERVER=1
+import testmode
+testmode.install(globals())
+
+
+# ---------------------------------------------------------------- 1.7 first visit: Mine / Duel / Explore choice and guided route (onboarding.py)
+import onboarding
+onboarding.install(globals())
+
+
+# ---------------------------------------------------------------- 1.7 phase 3: XP curve 50 + 25L and skill trials (progression.py), wraps every route last
+import progression
+progression.install(globals())
+
+
+# ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py, env FIFTYFIVEXTWO_GRANTS)
 import admin_grant
 admin_grant.install(globals())
+testmode.seed_on_boot()          # test server: tester1-4 exist from the first request
 
 
 # ---------------------------------------------------------------------------

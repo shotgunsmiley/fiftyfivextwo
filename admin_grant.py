@@ -54,6 +54,11 @@ def max_out(u):
         r = S.RECIPES.get(rid, {'durability': 600})
         u['gear'][slot] = {'recipe': rid, 'name': 'Void ' + label, 'slot': slot, 'tier': 'void', 'stars': S.MAX_STARS,
                            'dur': r['durability'], 'max_dur': r['durability']}
+    try:
+        import progression
+        progression.T(u)['passed'] = list(progression.GATES)     # maxed accounts have proved every trial
+    except Exception:
+        pass
     for k in S.ORES:
         u['ore'][k] = max(int(u['ore'].get(k, 0)), MAX_ORE)
 

@@ -249,6 +249,19 @@ func _stats() -> void:
 	var best: Dictionary = p.get("best", {})
 	for g in ["quickdraw", "sequence", "sniper", "strikeoff", "tempo", "cartrun", "oresort", "stack"]:
 		UI.add_label(c, "%s: %s (%s), best %s" % [UI.game_name(g), str(ranks.get(g, "Bronze")), UI.n(elo.get(g, 1200)), UI.n(best.get(g))], 18, UI.MUTED)
+	# A19: where your Emblems came from
+	var earned: Dictionary = p.get("wallet", {}).get("earned", {}) if typeof(p.get("wallet", {})) == TYPE_DICTIONARY else {}
+	var ec := UI.add_card(body, "dark")
+	UI.add_label(ec, "EMBLEMS EARNED", 20, UI.AMBER)
+	var names := {"mining": "Mining (veins, foreman)", "checkin": "Check-ins", "quests": "Quests", "grants": "Gifts and grants", "other": "Other"}
+	var total := 0
+	for k in names:
+		var v := int(earned.get(k, 0))
+		total += v
+		if v > 0:
+			UI.add_label(ec, "%s: %s" % [names[k], UI.n(v)], 18)
+	UI.add_label(ec, ("Total earned: %s" % UI.n(total)) if total > 0 else "Nothing earned yet. Mine a vein to start.", 18, UI.MUTED)
+	UI.add_label(ec, "Test Emblems: for fun, no cash value.", 15, UI.MUTED)
 	var luck: Dictionary = p.get("luck", {})
 	UI.add_label(c, "Gambit Hall: %s bets, %s Emblems wagered, %s paid out" % [UI.n(luck.get("bets", 0)), UI.n(luck.get("wagered", 0)), UI.n(luck.get("paid", 0))], 18, UI.MUTED)
 	if p.get("flagged", false):
@@ -295,37 +308,7 @@ func _node_card() -> void:
 		UI.add_label(c, "Recent node rewards", 18, UI.GOLD)
 		for x in rw.slice(0, 6):
 			UI.add_label(c, "+%s Emblems for %s units" % [UI.n(x["emblems"]), UI.n(x["units"])], 16, UI.MUTED)
-	await _devnet_card()
-
-
-# Emblems on Solana devnet: a test token minted only by node rewards, sent to your own wallet.
-func _devnet_card() -> void:
-	var r: Dictionary = await M.api.get_json("/solana/mine")
-	if tab != "stats" or not r.get("ok", false) or not r.get("enabled", false):
-		return
-	var c := UI.add_card(body, "dark")
-	UI.add_label(c, "Emblems ON SOLANA DEVNET", 24, UI.GOLD)
-	UI.add_label(c, "A test token with no cash value. Each node reward is also minted as devnet Emblems to your own Solana wallet (Phantom or Solflare set to devnet). Your game Emblems stay separate.", 16, UI.MUTED)
-	UI.add_label(c, "On chain: %s Emblems    Waiting: %s Emblems" % [UI.n(r["confirmed_emblems"]), UI.n(r["pending_emblems"])], 18)
-	var cur = r.get("sol_wallet")
-	var input := UI.add_input(c, "Paste your devnet wallet address")
-	input.text = "" if cur == null else str(cur)
-	var row := UI.add_row(c, 8)
-	var save_btn := UI.add_button(row, "SAVE WALLET", "teal", 54, 18)
-	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	save_btn.pressed.connect(func():
-		var x: Dictionary = await M.api.post("/solana/wallet", {"address": input.text.strip_edges()})
-		if x.get("ok", false):
-			M.toast("Wallet saved. Waiting rewards will be minted within a minute or two.", UI.TEAL_L)
-			_set_tab("stats")
-		else:
-			M.error_toast(x))
-	if cur != null and r.get("wallet_explorer") != null:
-		var view := UI.add_button(row, "VIEW ON EXPLORER", "stone", 54, 18)
-		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var url := str(r["wallet_explorer"])
-		view.pressed.connect(func(): OS.shell_open(url))
-	UI.add_label(c, "Emblems mint: %s" % str(r["mint"]), 14, UI.MUTED)
+	# 1.7: the Solana devnet card is hidden (Emblems are for fun only, no blockchain)
 
 
 func _settings() -> void:
@@ -396,6 +379,23 @@ func _settings() -> void:
 		M.world.gfx.set_quality(nq)
 		_set_tab("settings"))
 	UI.add_label(c, "HIGH adds soft glow on lamps and crystals, floating motes and fireflies, and finer ground. LOW is smoother on older phones.", 15, UI.MUTED)
+	# paper style prototype: switch the look between the classic 3D one and paper cut-outs
+	var art: String = str(M.settings.get("art", "paper"))
+	var ab := UI.add_button(c, "ART STYLE: %s" % ("PAPER" if art == "paper" else "CLASSIC"), "teal" if art == "paper" else "stone", 60, 22)
+	ab.pressed.connect(func():
+		var na: String = "classic" if art == "paper" else "paper"
+		M.settings["art"] = na
+		M.save_settings()
+		M.world.set_art_style(na)
+		_set_tab("settings"))
+	UI.add_label(c, "PAPER is an early preview of a storybook look: you as a paper cut-out miner in a painted town. Other people stay classic for now.", 15, UI.MUTED)
+	var cb2 := UI.add_button(c, "CROWD TEST", "stone", 60, 22)
+	cb2.pressed.connect(func():
+		M.close_panel()
+		var b = preload("res://scripts/paper/paper_bench.gd").new()
+		M.add_child(b)
+		b.start(M.world))
+	UI.add_label(c, "Walks 1, 10, 25 and 50 extra people around you and measures the frame rate (about 45 seconds). Run it in each art style to compare.", 15, UI.MUTED)
 	UI.add_label(c, "CAMERA", 18, UI.GOLD)
 	UI.add_label(c, "Drag to turn and tilt. Pinch to zoom. Tap the minimap to face north, hold it to reset the view.", 15, UI.MUTED)
 	for opt in [["cam_tall", "HIGH CAMERA"], ["cam_far", "EXTRA ZOOM"], ["cam_inv_yaw", "INVERT LEFT/RIGHT"], ["cam_inv_pitch", "INVERT UP/DOWN"]]:
@@ -443,11 +443,46 @@ func _settings() -> void:
 	var tut := UI.add_button(c2, "SHOW THE TUTORIAL AGAIN", "stone", 50, 18)
 	tut.pressed.connect(func():
 		await M.api.post("/me/flags", {"tutorial": false})
+		await M.api.post("/me/onboard", {"reset": true})    # 1.7: ask the first question again
 		M.profile["tutorial"] = false
+		if M.profile.has("onboard"):
+			M.profile["onboard"]["choice"] = ""
 		M.close_panel()
 		M.enter_game(M.profile))
 	var out := UI.add_button(c2, "LOG OUT", "red", 60, 22)
 	out.pressed.connect(func(): M.close_panel(); M.logout())
+	_test_server_card()
+
+
+# 1.7: only on a test server (its /health says test_server): reset this account to a known start.
+func _test_server_card() -> void:
+	var h: Dictionary = await M.api.get_json("/health")
+	if not bool(h.get("test_server", false)) or not is_inside_tree():
+		return
+	var tc := UI.add_card(body, "teal")
+	UI.add_label(tc, "TEST SERVER", 20, UI.TEAL_L)
+	UI.add_label(tc, "You are on the test server (%s, save schema %d). Test Emblems only, no cash value." % [M.api.base_url.replace("https://", ""), int(h.get("schema", 0))], 15, UI.MUTED)
+	var rb := UI.add_button(tc, "RESET MY TEST ACCOUNT", "teal", 54, 19)
+	rb.pressed.connect(func():
+		var r: Dictionary = await M.api.post("/test/reset_me", {})
+		if r.get("ok", false):
+			M.apply(r)
+			M.toast(str(r.get("message", "Reset.")), UI.TEAL_L)
+		else:
+			M.error_toast(r))
+	UI.add_label(tc, "Sets you to 100 fresh, 0 eligible, clears your receipts and shows the stakes card again.", 15, UI.MUTED)
+	UI.add_label(tc, "Shortcut for your newest active duel (instead of playing both runs):", 15, UI.MUTED)
+	var fr := UI.add_row(tc, 6)
+	for res in ["win", "loss", "draw"]:
+		var fb2 := UI.add_button(fr, res.to_upper(), "stone", 48, 17)
+		fb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fb2.pressed.connect(func():
+			var r2: Dictionary = await M.api.post("/test/finish_duel", {"result": res})
+			if r2.get("ok", false):
+				M.toast("Duel settled as a %s. See SAND DUEL > DUELS." % res, UI.TEAL_L)
+				M.refresh_profile()
+			else:
+				M.error_toast(r2))
 
 
 # The journal: everything you can find, with blanks for what you have not found yet.

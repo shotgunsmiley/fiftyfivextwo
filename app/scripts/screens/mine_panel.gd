@@ -80,6 +80,12 @@ var crack_played := false
 var sess := {}            # this visit to the mine, for the recap when you leave
 # 1.5 steady swing: hands-free mining at about 40% while this screen stays open
 var steady_btn: Button
+var trial_btn: Button          # 1.7 D03: shown while a level trial holds you
+var trial_ui = null
+const Trial = preload("res://scripts/screens/trial.gd")
+var fault_btn: Button          # 1.7 D07: Follow the Fault
+var fault_ui = null
+const Fault = preload("res://scripts/screens/fault.gd")
 var steady_label: Label
 var steady_sid := ""
 var steady_t := 0.0
@@ -138,6 +144,15 @@ func init(m) -> void:
 	lk.pressed.connect(func(): M.open_lake())
 	steady_btn = UI.add_button(more, "STEADY SWING", "stone", 46, 17)
 	steady_btn.pressed.connect(_toggle_steady)
+	fault_btn = UI.add_button(self, "FOLLOW THE FAULT (shared vein)", "red", 46, 17)
+	fault_btn.pressed.connect(func():
+		fault_ui = Fault.new()
+		fault_ui.open(M))
+	trial_btn = UI.add_button(self, "PROVE IT", "red", 52, 19)
+	trial_btn.visible = false
+	trial_btn.pressed.connect(func():
+		trial_ui = Trial.new()
+		trial_ui.open(M))
 	steady_label = UI.add_label(self, "", 16, UI.TEAL_L, true)
 	steady_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	steady_label.visible = false
@@ -328,6 +343,11 @@ func _new_challenge() -> void:
 
 
 func _process(dt: float) -> void:
+	if active and trial_btn != null:
+		var tr: Dictionary = M.profile.get("trial", {}) if typeof(M.profile.get("trial", {})) == TYPE_DICTIONARY else {}
+		trial_btn.visible = tr.get("gated", false)
+		if trial_btn.visible:
+			trial_btn.text = Trial.button_text(tr)
 	if steady_sid == "" or not active:
 		return
 	steady_t += dt

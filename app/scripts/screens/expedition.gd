@@ -16,6 +16,8 @@ var haul_label: Label
 var result: Label
 var strike_btn: Button
 var deeper_btn: Button
+var rift_btn: Button
+var fork_label: Label
 var exit_btn: Button
 var start_box: VBoxContainer
 var play_box: VBoxContainer
@@ -51,8 +53,12 @@ func init(m) -> void:
 	var row := UI.add_row(play_box, 6)
 	strike_btn = UI.add_button(row, "STRIKE", "amber", 96, 34)
 	strike_btn.button_down.connect(_strike)
-	deeper_btn = UI.add_button(row, "GO DEEPER", "void", 96, 26)
-	deeper_btn.pressed.connect(_deeper)
+	deeper_btn = UI.add_button(row, "THE SEAM", "teal", 96, 22)
+	deeper_btn.pressed.connect(_deeper.bind("seam"))
+	# B11: below every cleared floor the cave forks
+	rift_btn = UI.add_button(row, "THE RIFT", "void", 96, 22)
+	rift_btn.pressed.connect(_deeper.bind("rift"))
+	fork_label = UI.add_label(play_box, "", 17, UI.WHITE, true)
 	result = UI.add_label(play_box, "", 19, UI.WHITE, true)
 	haul_label = UI.add_label(play_box, "", 17, UI.TEAL_L, true)
 
@@ -82,7 +88,7 @@ func _render(e, r: Dictionary = {}) -> void:
 		UI.clear(start_box)
 		UI.add_title(start_box, "CAVE EXPEDITION", "Dig down floor by floor. Deeper pays better.")
 		var c := UI.add_card(start_box, "void")
-		UI.add_label(c, "Every swing burns lamp oil. Clear a floor's vein, then GO DEEPER or CLIMB OUT with your haul.", 19)
+		UI.add_label(c, "Every swing burns lamp oil. Clear a floor's vein, then pick a way down (the steady Seam or the richer Rift) or CLIMB OUT with your haul.", 19)
 		UI.add_label(c, "If the oil runs out, the cave collapses and you escape with only half.", 19, UI.AMBER)
 		UI.add_label(c, "Deepest floor so far: %s" % UI.n(r.get("deepest", M.profile.get("deepest", 0))), 19, UI.GOLD)
 		var go_b := UI.add_button(start_box, "LIGHT THE LAMP (6 coal)", "amber", 70, 24)
@@ -109,8 +115,20 @@ func _render(e, r: Dictionary = {}) -> void:
 	M.world.set_lantern(float(e["oil"]) / 100.0)
 	hp_bar.value = float(e["hp"]) / maxf(1.0, float(e["hp_max"]))
 	bar.setup(ch)
-	strike_btn.disabled = bool(e["cleared"])
-	deeper_btn.disabled = not bool(e["cleared"])
+	var cleared := bool(e["cleared"])
+	strike_btn.visible = not cleared
+	strike_btn.disabled = cleared
+	deeper_btn.visible = cleared
+	rift_btn.visible = cleared
+	fork_label.visible = cleared
+	if cleared:
+		var lines := []
+		for rt in e.get("routes", []):
+			lines.append("%s: %s" % [str(rt["name"]), str(rt["line"])])
+		fork_label.text = "The cave forks.\n" + "\n".join(lines)
+	var route := str(e.get("route", ""))
+	if route == "rift":
+		title.text += "  (RIFT)"
 	var h: Dictionary = e["haul"]
 	var parts := []
 	for k in h["ore"].keys():
@@ -170,7 +188,7 @@ func _strike() -> void:
 	if e["cleared"] and not trip.get("cleared", false):
 		M.world.vein_cleared(tier)
 		M.play("coin")
-		M.toast("Floor %s cleared! Go deeper or climb out." % UI.n(e["floor"]), UI.GOLD)
+		M.toast("Floor %s cleared! Pick a way down, or climb out." % UI.n(e["floor"]), UI.GOLD)
 		if r.get("gem") != null:
 			M.toast("Found a %s!" % str(r["gem"]).to_upper(), UI.GOLD)
 			M.play("rare")
@@ -180,8 +198,8 @@ func _strike() -> void:
 	_render(e)
 
 
-func _deeper() -> void:
-	var r: Dictionary = await M.api.post("/expedition/descend", {})
+func _deeper(route: String = "seam") -> void:
+	var r: Dictionary = await M.api.post("/expedition/descend", {"route": route})
 	if not r.get("ok", false):
 		M.error_toast(r)
 		return

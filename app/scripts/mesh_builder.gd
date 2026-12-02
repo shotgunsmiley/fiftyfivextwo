@@ -13,6 +13,8 @@ const WORLD_SHADER = preload("res://shaders/world.gdshader")
 const ATLAS = preload("res://textures/atlas.png")
 const NOISE = preload("res://textures/noise.png")
 const GLOW_SHADER = preload("res://shaders/glow.gdshader")
+const PAPER_WORLD_SHADER = preload("res://shaders/paper_world.gdshader")
+const PAPER_TILES = preload("res://paper/paper_tiles.png")
 
 static var _cache := {}
 static var _solid: ShaderMaterial = null
@@ -37,6 +39,20 @@ static func ground_material() -> ShaderMaterial:
 		_ground = solid_material().duplicate()
 		_ground.set_shader_parameter("is_ground", true)
 	return _ground
+
+
+# Paper style prototype: the world's shared materials switch to the paper shader in place, so
+# every model already in the scene changes at once. Parameters set on them (snow, wind, detail,
+# night) carry across because both shaders use the same names.
+static var paper := false
+
+
+static func set_paper(on: bool) -> void:
+	paper = on
+	for m in [solid_material(), ground_material()]:
+		m.shader = PAPER_WORLD_SHADER if on else WORLD_SHADER
+		if on:
+			m.set_shader_parameter("tiles", PAPER_TILES)
 
 
 static func hero_material() -> ShaderMaterial:

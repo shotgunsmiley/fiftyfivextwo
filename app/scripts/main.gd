@@ -37,6 +37,7 @@ const SCREENS := {
 	"life": preload("res://scripts/screens/life.gd"),
 }
 const TutorialScript = preload("res://scripts/tutorial.gd")
+const GuideScript = preload("res://scripts/guide.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const PopupStyle = preload("res://scripts/popup_style.gd")
@@ -105,6 +106,7 @@ var hero_key := ""
 var pending_challenge := ""
 var pet_key := "-"
 var tutorial = null
+var guide = null           # 1.7 first-visit choice and route (guide.gd)
 var msg_log: VBoxContainer = null     # the game log: last few lines of what just happened
 var daily := {}                       # today's forecast, cart, chest, knight target, merchant (from /me)
 var forge_badge: Label = null         # the red "!" on FORGE when gear needs repair
@@ -159,6 +161,7 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	_load_settings()
 	ps = PopupStyle.new(self)
+	add_child(preload("res://scripts/touch_scroll.gd").new())   # 1.7: drag anywhere in a window to scroll
 	api = ApiScript.new()
 	add_child(api)
 	if str(settings.get("server", "")) != "":
@@ -172,6 +175,7 @@ func _ready() -> void:
 	world = WorldScript.new()
 	world.brightness = [1.0, 1.2, 1.4][clampi(int(settings.get("brightness_i", 0)), 0, 2)]
 	world.gfx_quality = str(settings.get("gfx", "auto"))
+	world.art_style = str(settings.get("art", "paper"))       # 1.7: the paper look is the default
 	apply_camera_settings()
 	add_child(world)
 	world.place_tapped.connect(go)
@@ -190,6 +194,8 @@ func _ready() -> void:
 	war_ctl.setup(self)
 	add_child(war_ctl)
 	world.ground_tapped.connect(func(): follow_name = "")
+	world.crawler_tapped.connect(_on_crawler_tapped)
+	world.area_ready.connect(func(_a): crawler_poll = 0.2)
 	live.ticked.connect(_on_live_tick)
 	live.welcomed.connect(_on_live_welcome)
 	live.refused.connect(_on_live_refused)
@@ -348,23 +354,55 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 	else:
 		_fetch_me_extras()
 	_fetch_tailor()
-	if not prof.get("tutorial", true) and tutorial == null:
-		tutorial = TutorialScript.new()
-		tutorial.setup(self)
-		tutorial.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-		tutorial.offset_top = 150 + safe_top
-		tutorial.offset_left = 16
-		tutorial.offset_right = -16
-		tutorial.finished.connect(func(): tutorial = null)
-		ui_root.add_child(tutorial)
-		tutorial.on_screen(current)
+	_first_visit(prof)
 	if live.world == 0:
 		choose_world(true)
 	ps.apply()
 	# 1.5: ask once how windows should open (not during the tutorial, not over another window)
 	get_tree().create_timer(8.0).timeout.connect(func():
-		if tutorial == null:
+		if tutorial == null and (guide == null or guide.dest == ""):
 			ps.first_run_prompt())
+
+
+# 1.7 (A41/A42): a new player picks MINE, DUEL, EXPLORE or Garrick's tour; a picked place gets a
+# glowing trail that comes back after any interruption until they get there.
+func _first_visit(prof: Dictionary) -> void:
+	if guide == null:
+		guide = GuideScript.new()
+		guide.setup(self)
+		guide.offset_top = 150 + safe_top
+		ui_root.add_child(guide)
+	var ob = prof.get("onboard")
+	if not (ob is Dictionary):
+		# an older server without the first question: Garrick's tour as before
+		if not prof.get("tutorial", true):
+			start_tutorial()
+		return
+	if not prof.get("tutorial", true):
+		if str(ob.get("choice", "")) == "tour":
+			start_tutorial()
+		elif overlay == null:
+			guide.ask()
+		return
+	var g := str(ob.get("guide", ""))
+	if g != "":
+		guide.start(g)
+	elif guide.dest != "":
+		guide.clear()
+
+
+func start_tutorial() -> void:
+	if tutorial != null:
+		return
+	tutorial = TutorialScript.new()
+	tutorial.setup(self)
+	tutorial.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	tutorial.offset_top = 150 + safe_top
+	tutorial.offset_left = 16
+	tutorial.offset_right = -16
+	tutorial.finished.connect(func(): tutorial = null)
+	ui_root.add_child(tutorial)
+	tutorial.on_screen(current)
 
 
 func _set_hud_visible(v: bool) -> void:
@@ -657,6 +695,11 @@ func apply(r: Dictionary) -> void:
 		profile["title"] = r["title"]
 	if r.has("gear"):
 		profile["gear"] = r["gear"]
+	if r.has("trial") and typeof(r["trial"]) == TYPE_DICTIONARY:
+		var was: bool = profile.get("trial", {}).get("gated", false)
+		profile["trial"] = r["trial"]
+		if r["trial"].get("gated", false) and not was:
+			toast("Level %d trial: prove your swing to go higher. Your XP is saved." % int(r["trial"].get("gate", 10)), UI.GOLD)
 	update_hud()
 
 
@@ -807,6 +850,8 @@ func open_panel(pname: String) -> void:
 	_after_sheet_change()
 	node.set_active(pname == "mine" or pname == "expedition")
 	tutorial_event("open_" + pname)
+	if guide != null:
+		guide.on_open(pname)
 	_mark_nav("settings" if pname == "profile" and screen.tab == "settings" else pname)
 	live.set_busy(pname)
 	if not pname in ["menu", "layout"]:
@@ -1246,6 +1291,7 @@ func _process(delta: float) -> void:
 	if api == null or api.token == "" or layout == null or not layout.visible:
 		return
 	_boss_tick(delta)
+	_crawler_tick(delta)
 	_follow_tick(delta)
 	friends_t -= delta
 	if friends_t <= 0.0 and live.world != 0:
@@ -1344,6 +1390,71 @@ func _build_boss_banner() -> void:
 	boss_banner_btn.custom_minimum_size = Vector2(124, 52)
 	boss_banner_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	boss_banner_btn.pressed.connect(open_boss)
+
+
+# ------------------------------------------------------------------ 1.7 phase 3: crawlers in the Deep Veins
+var crawler_poll := 1.0
+var crawlers: Array = []
+var _claiming := {}
+
+
+func _crawler_tick(delta: float) -> void:
+	if world.area != "mine":
+		if not crawlers.is_empty():
+			crawlers = []
+		return
+	crawler_poll -= delta
+	if crawler_poll <= 0.0:
+		crawler_poll = 6.0
+		poll_crawlers()
+
+
+func poll_crawlers() -> void:
+	var r: Dictionary = await api.get_json("/spawns?area=mine")
+	if not r.get("ok", false):
+		return
+	crawlers = r.get("spawns", [])
+	world.set_crawlers(crawlers)
+	for c in r.get("chests", []):
+		claim_chest(str(c.get("chest", "")))
+
+
+# Your share of a crawler you helped kill (E04): each member rolls and opens their own, once.
+func claim_chest(cid: String) -> void:
+	if cid == "" or _claiming.has(cid):
+		return
+	_claiming[cid] = true
+	var r: Dictionary = await api.post("/loot/claim", {"chest": cid})
+	if not r.get("ok", false):
+		return
+	if r.has("ore"):
+		profile["ore"] = r["ore"]
+	if r.has("gems"):
+		profile["gems"] = r["gems"]
+	var got := {}
+	for it in r.get("items", []):
+		var nm: String = UI.ore_name(str(it[1])).to_lower() if str(it[0]) == "ore" else str(it[1])
+		got[nm] = int(got.get(nm, 0)) + int(it[2])
+	var parts := []
+	for nm in got:
+		parts.append("%d %s" % [int(got[nm]), nm])
+	var txt := "Loot: " + ", ".join(PackedStringArray(parts))
+	if r.get("rare", false):
+		txt = "RARE DROP! " + txt
+		play("levelup")
+	toast(txt, UI.GOLD if r.get("rare", false) else UI.TEAL_L)
+	log_msg(txt, UI.TEAL_L)
+	update_hud()
+
+
+func _on_crawler_tapped(aid: String) -> void:
+	var p = world.crawler_pos(aid)
+	if p != null:
+		var to: Vector3 = p + (world.hero.position - p).normalized() * 1.4
+		world.walk_to({"p": [to.x, 0, to.z], "look": [p.x, 0, p.z]}, "")
+	if current != "boss":
+		open_panel("boss")
+	screens["boss"].fight_crawler(aid)
 
 
 func poll_boss_soon() -> void:

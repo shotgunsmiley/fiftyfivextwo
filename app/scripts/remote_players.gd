@@ -5,6 +5,7 @@ extends Node3D
 # Other players do not block you (no one can trap you in a doorway).
 
 const HeroScript = preload("res://scripts/hero.gd")
+const Person = preload("res://scripts/paper/person.gd")
 const MAX_DRAWN := 30
 const BUSY_ICONS := {"forge": "anvil", "arena": "swords", "hall": "dice", "exchange": "coin", "garden": "flower",
 	"tavern": "bubble", "board": "scroll", "market": "stall", "tailor": "scissors", "wardrobe": "hanger",
@@ -71,7 +72,7 @@ func _add(r: Dictionary) -> void:
 		_move(r)
 		_busy(nm, str(r.get("b", "")))
 		return
-	var h = HeroScript.new()
+	var h = Person.make()
 	add_child(h)
 	var look = r.get("k", {})
 	look = look if typeof(look) == TYPE_DICTIONARY else {}
