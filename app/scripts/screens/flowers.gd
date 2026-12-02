@@ -47,7 +47,7 @@ func init(m) -> void:
 	top = VBoxContainer.new()
 	top.add_theme_constant_override("separation", 6)
 	add_child(top)
-	tabs = UI.add_tabs(self, ["hotcold", "poker", "rules"], ["HOT / COLD", "FLOWER POKER", "HOW IT WORKS"], _set_tab)
+	tabs = UI.add_tabs(self, ["hotcold", "poker", "tables", "rules"], ["HOT / COLD", "FLOWER POKER", "TABLES", "HOW IT WORKS"], _set_tab)
 	for k in tabs.keys():
 		tabs[k].add_theme_font_size_override("font_size", 17)
 	body = VBoxContainer.new()
@@ -214,8 +214,44 @@ func _set_tab(t: String) -> void:
 			_render_hotcold()
 		"poker":
 			_render_poker()
+		"tables":
+			_render_tables()
 		"rules":
 			_render_rules()
+
+
+# B29: named tables with four seats, kept on the server. Rounds you play while seated carry the
+# table on their receipt; leaving frees the seat and the receipts stay as they were.
+func _render_tables() -> void:
+	var r: Dictionary = await M.api.get_json("/flowers/tables")
+	if tab != "tables" or not r.get("ok", false):
+		return
+	UI.clear(body)
+	UI.add_label(body, "Sit at a table to play next to friends. Rounds you play while seated show the table on the receipt.", 15, UI.MUTED, true)
+	var mine = r.get("mine")
+	for t in r.get("tables", []):
+		var c := UI.add_card(body, "dark")
+		var tid := str(t["id"])
+		UI.add_label(c, str(t["name"]).to_upper(), 20, UI.AMBER)
+		var row := UI.add_row(c, 4)
+		var i := 0
+		for nm in t["seats"]:
+			var seat := i
+			var here := typeof(mine) == TYPE_DICTIONARY and str(mine["table"]) == tid and int(mine["seat"]) == seat
+			var b := UI.add_button(row, ("YOU" if here else (str(nm) if str(nm) != "" else "SIT")), "teal" if here else ("stone" if str(nm) != "" else "amber"), 44, 14)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if str(nm) == "":
+				b.pressed.connect(func():
+					var s2: Dictionary = await M.api.post("/flowers/table/sit", {"table": tid, "seat": seat})
+					if not s2.get("ok", false):
+						M.error_toast(s2)
+					_set_tab("tables"))
+			i += 1
+	if typeof(mine) == TYPE_DICTIONARY:
+		var lv := UI.add_button(body, "LEAVE MY SEAT", "red", 46, 16)
+		lv.pressed.connect(func():
+			await M.api.post("/flowers/table/leave", {})
+			_set_tab("tables"))
 
 
 func _unit() -> String:

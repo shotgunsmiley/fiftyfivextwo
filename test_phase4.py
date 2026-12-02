@@ -580,6 +580,221 @@ def t_a50_selected_feedback_only():
     assert 'three duels' not in json.dumps(S.DB['feedback']), 'the other entry stays private'
 
 
+
+# ------------------------------------------------------------------ B22-B26, B28-B30
+CP = importlib.import_module('competition')
+
+
+def queue_match(a, b, game='strikeoff', stake=10):
+    P['/pvp/queue'](a, {'game': game, 'stake': stake})
+    out = P['/pvp/queue'](b, {'game': game, 'stake': stake})
+    eq(out['status'], 'matched')
+    return S.DB['matches'][out['match']['id']]
+
+
+def t_b22_ranked_season_rating_and_kit():
+    clear_queues()
+    a, b = duelist(), duelist()
+    look = json.dumps({k: a.get(k) for k in ('appearance', 'wardrobe', 'equipped', 'cosmetics')}, sort_keys=True, default=str)
+    m = queue_match(a, b)
+    eq((m['ranked'], m['kit']), (True, 'standard'))
+    play(m, 60, 20)
+    S.settle_match(m)                                   # retried: rated once
+    ra, rb = CP.rating(a['uid'], 'strikeoff'), CP.rating(b['uid'], 'strikeoff')
+    eq((ra, rb), (1012, 988))
+    eq(json.dumps({k: a.get(k) for k in ('appearance', 'wardrobe', 'equipped', 'cosmetics')}, sort_keys=True, default=str), look, 'cosmetics survive')
+    os.environ['FIFTYFIVEXTWO_FAKE_SEASON'] = '2099-02'
+    try:
+        eq(G['/season'](a, q())['games']['strikeoff'], {'rating': 1000, 'division': 'Bronze'}, 'a new season starts fresh')
+    finally:
+        del os.environ['FIFTYFIVEXTWO_FAKE_SEASON']
+    m2 = challenge_matched(a, b, 10, 'strikeoff')
+    play(m2, 60, 20)
+    eq(CP.rating(a['uid'], 'strikeoff'), 1012, 'friend challenges are not ranked')
+
+
+def t_b23_divisions_widen_when_quiet():
+    clear_queues()
+    a, b = duelist(), duelist()
+    CP._ratings().setdefault(a['uid'], {})['sniper'] = 1500          # Diamond
+    P['/pvp/queue'](a, {'game': 'sniper', 'stake': 10})
+    eq(AR.ticket(a['uid']) is not None, True)
+    eq(CP.ticket_band(a['uid'])['band_text'], 'Searching Diamond')
+    out = P['/pvp/queue'](b, {'game': 'sniper', 'stake': 10})      # Bronze: too far apart
+    eq(out['status'], 'waiting')
+    P['/pvp/cancel'](b, {})
+    adv(CP.WIDEN_1 + 1)
+    eq(CP.ticket_band(a['uid'])['widened'], 1)
+    eq(P['/pvp/queue'](b, {'game': 'sniper', 'stake': 10})['status'], 'waiting', 'one division wider is still not Bronze')
+    P['/pvp/cancel'](b, {})
+    adv(CP.WIDEN_ALL)
+    al = G['/arena/alerts'](a, q())['ticket']
+    eq(al['band_text'], 'Search widened to everyone', 'the ticket says when the search widened')
+    eq(P['/pvp/queue'](b, {'game': 'sniper', 'stake': 10})['status'], 'matched', 'low-population fallback')
+
+
+def four():
+    return [duelist() for _ in range(4)]
+
+
+def team_up(mode, ps, game='sniper'):
+    t = P['/team/create'](ps[0], {'mode': mode, 'game': game})['team']
+    P['/team/join'](ps[1], {'id': t['id'], 'side': 'a'})
+    P['/team/join'](ps[2], {'id': t['id'], 'side': 'b'})
+    P['/team/join'](ps[3], {'id': t['id'], 'side': 'b'})
+    for p in ps[:3]:
+        P['/team/ready'](p, {'id': t['id']})
+    eq(G['/team'](ps[0], q(id=t['id']))['team']['legs'], [], 'nothing opens until all four are ready')
+    P['/team/ready'](ps[3], {'id': t['id']})
+    return CP._teams()[t['id']]
+
+
+def t_b24_doubles_synchronized_and_disconnects():
+    clear_queues()
+    ps = four()
+    tm = team_up('doubles', ps)
+    legs = [S.DB['matches'][x] for x in tm['legs']]
+    eq([m['game'] for m in legs], list(CP.DOUBLES_GAMES), 'lead and anchor play different games')
+    eq(legs[0]['created'], legs[1]['created'], 'synchronized start')
+    play(legs[0], 50, 40)                               # a wins leg 1 narrowly
+    play(legs[1], 10, 90)                               # b wins leg 2 big
+    S.pvp_housekeeping()
+    r = tm['result']
+    eq((r['winner'], r['why']), ('b', 'legs level, decided on margin'))
+    # a disconnect: one player never plays; their leg scores 0 and says so
+    ps2 = four()
+    tm2 = team_up('doubles', ps2)
+    l2 = [S.DB['matches'][x] for x in tm2['legs']]
+    l2[0]['subs'][ps2[0]['uid']] = {'score': 70}
+    l2[1]['subs'][ps2[1]['uid']] = {'score': 70}
+    l2[1]['subs'][ps2[3]['uid']] = {'score': 20}
+    adv(S.MATCH_TTL + 1)
+    S.pvp_housekeeping()
+    eq(tm2['result']['winner'], 'a')
+    assert any('did not play' in n for n in tm2['result']['notes'])
+    # nobody from one team: the other wins
+    ps3 = four()
+    tm3 = team_up('doubles', ps3)
+    for mid in tm3['legs']:
+        m = S.DB['matches'][mid]
+        m['subs'][m['players'][1]] = {'score': 5}
+    adv(S.MATCH_TTL + 1)
+    S.pvp_housekeeping()
+    eq((tm3['result']['winner'], tm3['result']['why']), ('b', 'the other team did not play'))
+
+
+def t_b25_relay_losing_leg_still_counts():
+    clear_queues()
+    ps = four()
+    tm = team_up('relay', ps, 'sniper')
+    eq(len(tm['legs']), 1, 'leg 2 waits for leg 1')
+    play(S.DB['matches'][tm['legs'][0]], 40, 45)        # team a loses leg 1
+    S.pvp_housekeeping()
+    eq(len(tm['legs']), 2)
+    play(S.DB['matches'][tm['legs'][1]], 90, 30)        # and wins leg 2 big
+    S.pvp_housekeeping()
+    eq((tm['result']['winner'], tm['result']['totals']), ('a', {'a': 130.0, 'b': 75.0}))
+
+
+def crew_with(owner, members):
+    cid = S.next_id('cr')
+    S.DB['crews'][cid] = {'id': cid, 'name': 'Test Crew', 'tag': 'TST', 'owner': owner['uid'],
+                          'members': [owner['uid']] + [m['uid'] for m in members], 'created': S.now()}
+    for x in [owner] + members:
+        x['crew'] = cid
+    return cid
+
+
+def t_b26_crew_cup_byes_no_shows_final():
+    clear_queues()
+    o, p2, p3, out = duelist(), duelist(), duelist(), duelist()
+    crew_with(o, [p2, p3])
+    raises('not_officer', lambda: P['/cup/create'](p2, {'game': 'sniper'}))
+    c = P['/cup/create'](o, {'name': 'Spring Cup', 'game': 'sniper', 'preset': 'sudden', 'size': 4, 'open': False})['cup']
+    assert 'Crew members only' in c['terms'] and c['entry'] == 'free'
+    raises('crew_only', lambda: P['/cup/join'](out, {'id': c['id']}))
+    P['/cup/join'](p2, {'id': c['id']})
+    P['/cup/join'](p3, {'id': c['id']})
+    c = P['/cup/start'](o, {'id': c['id']})['cup']
+    r1 = c['rounds'][0]
+    eq([(x['a'], x['b'], x['state']) for x in r1], [(o['username'], 'BYE', 'bye'), (p2['username'], p3['username'], 'active')])
+    cup = CP._cups()[c['id']]
+    m = S.DB['matches'][cup['rounds'][0][1]['match']]
+    m['subs'][p3['uid']] = {'score': 30}                # p2 never plays
+    adv(S.MATCH_TTL + 1)
+    S.pvp_housekeeping()
+    eq((cup['rounds'][0][1]['winner'], cup['rounds'][0][1]['note']), (p3['uid'], 'no-show'))
+    fin = S.DB['matches'][cup['final']]
+    eq(sorted(fin['players']), sorted([o['uid'], p3['uid']]))
+    adv(S.MATCH_TTL + 1)                               # neither plays the final
+    S.pvp_housekeeping()
+    eq((cup['state'], cup['champion']), ('done', o['uid']), 'higher seed goes through')
+    texts = [x['text'] for x in G['/champ/feed'](out, q(id=fin['id']))['snapshots']]
+    assert texts[0].startswith('Spring Cup final'), texts
+
+
+def t_b28_feed_ordered_and_catch_up():
+    clear_queues()
+    a, b, v = duelist(), duelist(), duelist()
+    m = queue_match(a, b, 'sniper', 10)
+    CP.feed(m, '%s started' % a['username'], 'started')
+    CP.feed(m, '%s finished' % a['username'], 'finished')
+    late = G['/champ/feed'](v, q(id=m['id']))['snapshots']
+    eq([x['seq'] for x in late], [1, 2, 3], 'a late viewer gets every snapshot so far')
+    assert all('score' not in x and '60' not in x['text'] for x in late), 'no score before the end'
+    play(m, 60, 20)
+    more = G['/champ/feed'](v, q(id=m['id'], after=3))['snapshots']
+    eq(len(more), 1)
+    assert '60' in more[0]['text'] and more[0]['kind'] == 'result'
+    eq(m['subs'][a['uid']]['score'], 60, 'watching changed nothing')
+
+
+def t_b29_flower_tables_seats_and_receipts():
+    a, b = duelist(), duelist()
+    t = P['/flowers/table/sit'](a, {'table': 't1', 'seat': 2})
+    eq(t['mine'], {'table': 't1', 'seat': 2})
+    raises('seat_taken', lambda: P['/flowers/table/sit'](b, {'table': 't1', 'seat': 2}))
+    seats = next(x for x in G['/flowers/tables'](b, q())['tables'] if x['id'] == 't1')['seats']
+    eq(seats[2], a['username'])
+    S.DB.setdefault('wallet_rules_ack', {})
+    a.setdefault('wallet', {})['rules_ack'] = 99
+    try:
+        r = bets_hc(a, 'hot', 0.9)
+    except NameError:
+        r = P['/luck/hotcold'](a, {'bet': 10, 'pick': 'hot'})
+    rec = r.get('receipt') or {}
+    eq((r.get('table'), rec.get('table')), ('The Rose Table', 'The Rose Table'))
+    P['/flowers/table/leave'](a, {})
+    seats = next(x for x in G['/flowers/tables'](b, q())['tables'] if x['id'] == 't1')['seats']
+    eq(seats[2], '', 'leaving frees the seat')
+    eq(S.DB['receipts'][rec['id']]['table'], 'The Rose Table', 'the settled receipt is kept')
+    P['/flowers/table/sit'](b, {'table': 't1', 'seat': 2})
+
+
+def t_b30_free_league_no_debit_and_titles():
+    clear_queues()
+    S.DB.pop('leagues', None)
+    a, b = duelist(), duelist()
+    bal = (a['balance'], b['balance'])
+    m = challenge_matched(a, b, 0, 'quickdraw')
+    play(m, 50, 20)
+    m = challenge_matched(a, b, 0, 'quickdraw')
+    play(m, 30, 30)
+    eq((a['balance'], b['balance']), bal, 'no stake debit')
+    m = challenge_matched(a, b, 10, 'quickdraw')
+    play(m, 10, 90)                                    # staked: not in the league
+    st = G['/league'](a, q())
+    eq((st['me']['pts'], st['me']['w'], st['me']['d']), (4, 1, 1))
+    eq(st['top'][0]['username'], a['username'])
+    os.environ['FIFTYFIVEXTWO_FAKE_SEASON'] = '2099-03'
+    try:
+        G['/league'](a, q())
+        assert any(t.startswith('League Champion') for t in S.earned_titles(a)), 'a cosmetic title'
+        assert any(t.startswith('League Runner-up') for t in S.earned_titles(b))
+    finally:
+        del os.environ['FIFTYFIVEXTWO_FAKE_SEASON']
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

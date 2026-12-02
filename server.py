@@ -7892,10 +7892,13 @@ import loop
 loop.install(globals())          # phase 4: the session loop (5-minute run, recaps, goals, resume)
 import social
 social.install(globals())        # phase 4: friends in arena, rivalry notices, spectators, private diary
+import competition
+competition.install(globals())   # phase 4: ranked seasons, divisions, team duels, crew cups, championships, flower tables, leagues
 
 
 import wallet
 wallet.install(globals())
+competition.after_wallet(globals())   # B29: flower receipts carry the table you sat at
 
 
 # ---------------------------------------------------------------- 1.7 test-server mode (testmode.py): only with FIFTYFIVEXTWO_TEST_SERVER=1

@@ -39,6 +39,10 @@ var queues := {}                  # 1.8 A21: who is waiting, by game and stake
 var meetups := []
 var square := []                # B21 open challenges on the dueling square
 var arena_friends := {}         # A46 friends in the arena (and whether I am hidden)
+var season := {}                # B22/B23 season rating and division
+var league := {}                # B30 free league standings
+var champ_id := ""              # B28 the championship feed being watched
+var champ_seq := 0
 var challenge_name := ""
 var poll := 0.0
 var open := false
@@ -57,7 +61,9 @@ func init(m) -> void:
 	shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(shell)
 	UI.add_title(shell, "SAND DUEL", "Pure skill. Same challenge for both players. No gear bonuses.")
-	tabs = UI.add_tabs(shell, ["practice", "duels", "tournaments", "flowers", "more"], ["PRACTICE", "DUELS", "CUPS", "FLOWERS", "MORE"], _set_tab)
+	tabs = UI.add_tabs(shell, ["practice", "duels", "teams", "tournaments", "flowers", "more"], ["PRACTICE", "DUELS", "TEAMS", "CUPS", "FLOWERS", "MORE"], _set_tab)
+	for k in tabs.keys():
+		tabs[k].add_theme_font_size_override("font_size", 15)        # six tabs fit across a phone
 	for k in tabs.keys():
 		tabs[k].add_theme_font_size_override("font_size", 17)
 	body = UI.add_scroll(shell)
@@ -117,6 +123,12 @@ func _refresh() -> void:
 		var af: Dictionary = await M.api.get_json("/arena/friends")     # A46
 		if af.get("ok", false):
 			arena_friends = af
+		var se: Dictionary = await M.api.get_json("/season")            # B22/B23
+		if se.get("ok", false):
+			season = se
+		var lg: Dictionary = await M.api.get_json("/league")            # B30
+		if lg.get("ok", false):
+			league = lg
 		if sq.get("ok", false):
 			square = sq.get("open", [])
 		if mu.get("ok", false):
@@ -125,6 +137,8 @@ func _refresh() -> void:
 		if r.get("ok", false) and tab == "duels" and not playing and not sheet:
 			status = r
 			_render_duels()
+	elif tab == "teams":
+		await _render_teams()
 	elif tab == "more":
 		await _render_more()
 	elif tab == "flowers":
@@ -217,6 +231,7 @@ func _render_duels() -> void:
 	UI.add_label(rc, "YOUR RANKS", 20, UI.AMBER)
 	for g in GAMES:
 		UI.add_label(rc, "%s - %s (%s)" % [UI.game_name(g), str(ranks.get(g, "Bronze")), UI.n(elo.get(g, 1200))], 20)
+	_season_card()
 	_wallet_card()
 	var invites: Array = status.get("invites", [])
 	for inv in invites:
@@ -247,6 +262,9 @@ func _render_duels() -> void:
 		var mine = queues.get("mine")
 		if typeof(mine) == TYPE_DICTIONARY:
 			UI.add_label(card, "Wait: " + str(mine.get("estimate", {}).get("text", "")) + " (estimate)", 16, UI.MUTED)
+		if typeof(mine) == TYPE_DICTIONARY and mine.has("band_text"):
+			var wi = mine.get("widen_in")
+			UI.add_label(card, str(mine["band_text"]) + ((" - wider search in %ds" % int(wi)) if wi != null else ""), 16, UI.TEAL_L)
 		UI.add_label(card, "You can keep mining or fishing while you wait. A banner pops up the moment someone takes you on.", 15, UI.MUTED)
 		var sg = queues.get("suggest")
 		if typeof(sg) == TYPE_DICTIONARY:
@@ -448,6 +466,26 @@ static func next_local(hour: int, min_ahead: int = 600) -> int:
 	while t < now + min_ahead:
 		t += 86400
 	return t
+
+
+# B22/B23/B30: this season's rating and division for the picked game, and the free league.
+func _season_card() -> void:
+	if season.is_empty():
+		return
+	var c := UI.add_card(body, "deep")
+	var g: Dictionary = season.get("games", {}).get(duel_game, {})
+	UI.add_label(c, "SEASON %s - %s: %s (%d)" % [str(season.get("season", "")), UI.game_name(duel_game), str(g.get("division", "Bronze")).to_upper(), int(g.get("rating", 1000))], 18, UI.AMBER)
+	UI.add_label(c, str(season.get("kit_text", "")), 14, UI.MUTED, true)
+	var me = league.get("me")
+	var top: Array = league.get("top", [])
+	var line := "FREE LEAGUE (stake 0 duels): "
+	if typeof(me) == TYPE_DICTIONARY:
+		line += "you are #%d with %d pts" % [int(me["rank"]), int(me["pts"])]
+	else:
+		line += "play a free duel to join"
+	if not top.is_empty():
+		line += "  -  leader %s (%d)" % [str(top[0]["username"]), int(top[0]["pts"])]
+	UI.add_label(c, line, 15, UI.TEAL_L, true)
 
 
 # A46: friends who are in the arena right now (only fresh sessions, never someone who hides).
@@ -659,6 +697,111 @@ func _post(path: String, body_data: Dictionary, ok_text: String) -> void:
 	else:
 		M.error_toast(r)
 	await _refresh()
+
+
+# ------------------------------------------------------------------ teams, crew cups, championships (B24-B26, B28)
+func _render_teams() -> void:
+	var tr: Dictionary = await M.api.get_json("/teams")
+	var cr: Dictionary = await M.api.get_json("/cups")
+	var ch: Dictionary = await M.api.get_json("/champ/live")
+	if tab != "teams" or playing or sheet:
+		return
+	UI.clear(body)
+	var tc := UI.add_card(body, "dark")
+	UI.add_label(tc, "TEAM DUELS (2 v 2, free)", 22, UI.AMBER)
+	UI.add_label(tc, "DOUBLES: the lead plays Quickdraw, the anchor plays Rune Sequence, both at once. RELAY: leg 1 then leg 2 in one game; scores add up.", 15, UI.MUTED, true)
+	var mk := UI.add_row(tc, 6)
+	var d1 := UI.add_button(mk, "NEW DOUBLES", "amber", 46, 16)
+	d1.pressed.connect(func(): _post("/team/create", {"mode": "doubles"}, "Doubles open: get three more players."))
+	var gg := duel_game
+	var d2 := UI.add_button(mk, "NEW RELAY (%s)" % UI.game_name(gg).to_upper(), "amber", 46, 16)
+	d2.pressed.connect(func(): _post("/team/create", {"mode": "relay", "game": gg}, "Relay open: get three more players."))
+	for t in tr.get("teams", []):
+		var c := UI.add_card(body, "stone")
+		var tid := str(t["id"])
+		UI.add_label(c, "%s %s  -  %s" % [str(t["mode"]).to_upper(), (" (" + UI.game_name(str(t["game"])) + ")") if t.get("game") != null else "", str(t["state"]).to_upper()], 18, UI.GOLD)
+		UI.add_label(c, "TEAM A: %s   vs   TEAM B: %s" % [" & ".join(t["a"]) if not t["a"].is_empty() else "-", " & ".join(t["b"]) if not t["b"].is_empty() else "-"], 16)
+		if str(t["state"]) == "forming":
+			UI.add_label(c, "Ready: %d of 4  (%s)" % [t["ready"].size(), ", ".join(t["ready"])], 15, UI.MUTED)
+			var row := UI.add_row(c, 6)
+			if not t.get("mine", false):
+				UI.add_button(row, "JOIN A", "teal", 44, 15).pressed.connect(func(): _post("/team/join", {"id": tid, "side": "a"}, "Joined team A."))
+				UI.add_button(row, "JOIN B", "teal", 44, 15).pressed.connect(func(): _post("/team/join", {"id": tid, "side": "b"}, "Joined team B."))
+			else:
+				UI.add_button(row, "READY", "green", 44, 15).pressed.connect(func(): _post("/team/ready", {"id": tid}, "Ready! Legs open when all four are ready."))
+				UI.add_button(row, "LEAVE", "stone", 44, 15).pressed.connect(func(): _post("/team/leave", {"id": tid}, "Left the team duel."))
+		var i := 0
+		for leg in t.get("legs", []):
+			i += 1
+			var sc = leg.get("scores", [])
+			UI.add_label(c, "%s: %s vs %s (%s)%s" % [(["LEAD", "ANCHOR"][i - 1] if str(t["mode"]) == "doubles" and i <= 2 else "LEG %d" % i), leg["players"][0], leg["players"][1], UI.game_name(str(leg["game"])),
+				("  %s - %s" % [str(sc[0]), str(sc[1])]) if sc.size() == 2 and sc[0] != null else ""], 15, UI.CREAM)
+		var res = t.get("result")
+		if typeof(res) == TYPE_DICTIONARY:
+			UI.add_label(c, ("%s WIN - %s" % [" & ".join(res["winners"]), str(res["why"])]) if not res["winners"].is_empty() else str(res["why"]).to_upper(), 17, UI.GREEN)
+			for n in res.get("notes", []):
+				UI.add_label(c, str(n), 14, UI.MUTED)
+		elif str(t["state"]) == "live" and t.get("mine", false):
+			UI.add_label(c, "Your leg is in YOUR DUELS on the DUELS tab: PLAY NOW.", 15, UI.TEAL_L)
+	var cc := UI.add_card(body, "dark")
+	UI.add_label(cc, "CREW CUPS", 22, UI.AMBER)
+	UI.add_label(cc, "Crew leaders publish a cup: game, rules preset, free entry, 4 or 8 places. Byes fill empty places.", 15, UI.MUTED, true)
+	var g4 := duel_game
+	var mkc := UI.add_button(cc, "PUBLISH A %s CUP (4 PLACES, OPEN)" % UI.game_name(g4).to_upper(), "amber", 46, 15)
+	mkc.pressed.connect(func(): _post("/cup/create", {"game": g4, "preset": "standard", "size": 4, "open": true}, "Cup published."))
+	for c2 in cr.get("cups", []):
+		var k := UI.add_card(body, "stone")
+		var cid := str(c2["id"])
+		UI.add_label(k, "%s [%s]  -  %s, %s" % [str(c2["name"]), str(c2["crew"]), UI.game_name(str(c2["game"])), str(c2["preset_text"])], 18, UI.GOLD)
+		UI.add_label(k, str(c2["terms"]), 14, UI.MUTED, true)
+		UI.add_label(k, "Players (%d/%d): %s" % [c2["players"].size(), int(c2["size"]), ", ".join(c2["players"])], 15)
+		var rn := 0
+		for rnd in c2.get("rounds", []):
+			rn += 1
+			for p in rnd:
+				UI.add_label(k, "R%d: %s vs %s%s%s" % [rn, p["a"], p["b"], ("  -> " + str(p["winner"])) if str(p["winner"]) != "" else "", ("  (" + str(p["note"]) + ")") if str(p["note"]) != "" else ""], 15, UI.CREAM)
+		if str(c2["champion"]) != "":
+			UI.add_label(k, "CHAMPION: %s" % str(c2["champion"]), 18, UI.GREEN)
+		if str(c2["state"]) == "open":
+			var kr := UI.add_row(k, 6)
+			if not c2.get("mine", false):
+				UI.add_button(kr, "JOIN", "teal", 44, 15).pressed.connect(func(): _post("/cup/join", {"id": cid}, "You're in the cup."))
+			UI.add_button(kr, "START (HOST)", "amber", 44, 15).pressed.connect(func(): _post("/cup/start", {"id": cid}, "Cup started: round one is in YOUR DUELS."))
+	var lc := UI.add_card(body, "deep")
+	UI.add_label(lc, "CHAMPIONSHIPS", 22, UI.AMBER)
+	var live: Array = ch.get("live", [])
+	if live.is_empty():
+		UI.add_label(lc, "No finals or team duels right now.", 16, UI.MUTED)
+	for x in live:
+		var row2 := UI.add_row(lc, 6)
+		var l := UI.add_label(row2, "%s  (%s)" % [str(x["title"]), str(x["state"])], 16)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var mid := str(x["id"])
+		UI.add_button(row2, "FOLLOW", "teal", 44, 15).pressed.connect(func(): _champ(mid))
+
+
+# B28: ordered snapshots; joining late shows everything so far, and watching never touches the duel.
+func _champ(mid: String) -> void:
+	sheet = true
+	champ_id = mid
+	champ_seq = 0
+	UI.clear(body)
+	UI.add_label(body, "LIVE FEED", 24, UI.GOLD)
+	var feed_box := VBoxContainer.new()
+	body.add_child(feed_box)
+	var bk := UI.add_button(body, "BACK", "stone", 46, 16)
+	bk.pressed.connect(func():
+		champ_id = ""
+		_close_sheet())
+	while champ_id == mid and is_inside_tree():
+		var r: Dictionary = await M.api.get_json("/champ/feed?id=%s&after=%d" % [mid, champ_seq])
+		if r.get("ok", false):
+			for sn in r.get("snapshots", []):
+				champ_seq = maxi(champ_seq, int(sn["seq"]))
+				UI.add_label(feed_box, "%d. %s" % [int(sn["seq"]), str(sn["text"])], 17, UI.GREEN if str(sn["kind"]) == "result" else UI.CREAM, true)
+			if str(r.get("state", "")) != "active":
+				break
+		await get_tree().create_timer(3.0).timeout
 
 
 # ------------------------------------------------------------------ tournaments
