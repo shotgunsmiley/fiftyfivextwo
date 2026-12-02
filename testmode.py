@@ -102,6 +102,14 @@ def h_xp(u, b):
     return {'ok': True, 'xp': u['xp'], 'level': 0, 'title': ''}
 
 
+def seed_on_boot():
+    """Test server only: make the tester accounts if they are missing (a free host forgets its files on restart)."""
+    if enabled() and any(n not in S.DB['names'] for n in TESTERS):
+        with S.DB_LOCK:
+            h_seed({}, '')
+            S.save()
+
+
 def install(g):
     global S
     import sys

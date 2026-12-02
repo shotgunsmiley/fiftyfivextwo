@@ -7903,6 +7903,7 @@ progression.install(globals())
 # ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py, env FIFTYFIVEXTWO_GRANTS)
 import admin_grant
 admin_grant.install(globals())
+testmode.seed_on_boot()          # test server: tester1-4 exist from the first request
 
 
 # ---------------------------------------------------------------------------
