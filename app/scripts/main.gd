@@ -151,6 +151,8 @@ var boss_poll := 2.0
 var boss_banner: PanelContainer = null
 var alerts = null              # 1.8 arena alerts banner and queue chip (alerts.gd)
 var loop_bar = null            # 1.8 session loop: 5-minute run, resume, pinned goal (loop_bar.gd)
+var simple_mine := false       # a brand-new miner sees only the coal swing
+var hud_held := false          # a full window (the fault) hides the bars under it
 var sheets = null              # 1.8 diary, watch and notice sheets (diary.gd)
 var award_since := 0.0         # A34: rewards after this server time are itemized at payday
 var timing := {}               # A40: how long earning 100 / qualifying 100 took this app session
@@ -342,6 +344,7 @@ func _close_overlay() -> void:
 # ---------------------------------------------------------------- HUD
 func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 	profile = prof
+	simple_mine = _brand_new(prof)
 	if layout == null:
 		_build_hud()
 	_set_hud_visible(true)
@@ -374,6 +377,19 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 
 # 1.7 (A41/A42): a new player picks MINE, DUEL, EXPLORE or Garrick's tour; a picked place gets a
 # glowing trail that comes back after any interruption until they get there.
+func _brand_new(prof: Dictionary) -> bool:
+	if bool(settings.get("coal_swung", false)):
+		return false
+	if int(prof.get("lifetime_blocks", 0)) > 0:
+		return false
+	var ore = prof.get("ore", {})
+	if typeof(ore) == TYPE_DICTIONARY:
+		for k in ore:
+			if int(ore[k]) > 0:
+				return false
+	return true
+
+
 func _first_visit(prof: Dictionary) -> void:
 	if guide == null:
 		guide = GuideScript.new()
@@ -839,7 +855,7 @@ func open_panel(pname: String) -> void:
 	if screen.get_parent() == null:
 		var holder := PanelContainer.new()
 		holder.name = "Holder"
-		holder.add_theme_stylebox_override("panel", UI.box(Color(0.11, 0.12, 0.14, 0.94), UI.AMBER, 4, 0))
+		holder.add_theme_stylebox_override("panel", UI.box(UI.CREAM if pname == "mine" else Color(0.11, 0.12, 0.14, 0.94), UI.INK if pname == "mine" else UI.AMBER, 4, 0))
 		holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		holder.offset_left = 10
 		holder.offset_right = -10

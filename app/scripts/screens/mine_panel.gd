@@ -86,6 +86,8 @@ const Trial = preload("res://scripts/screens/trial.gd")
 var fault_btn: Button          # 1.7 D07: Follow the Fault
 var fault_ui = null
 const Fault = preload("res://scripts/screens/fault.gd")
+var ore_row: HBoxContainer
+var more_row: HBoxContainer
 var steady_label: Label
 var steady_sid := ""
 var steady_t := 0.0
@@ -112,7 +114,7 @@ func init(m) -> void:
 	add_child(bar)
 	strike_btn = UI.add_button(self, "STRIKE", "amber", 92, 38)
 	strike_btn.button_down.connect(_on_strike)
-	result = UI.add_label(self, "Tap a vein or pick one below. Strike when the marker is in the gold.", 20, UI.WHITE, true)
+	result = UI.add_label(self, "Tap a vein or pick one below. Strike when the marker is in the gold.", 20, UI.INK, true)
 	var sr := UI.add_row(self, 6)
 	streak_label = UI.add_label(sr, "", 19, UI.AMBER)
 	event_label = UI.add_label(sr, "", 17, UI.GOLD)
@@ -129,20 +131,20 @@ func init(m) -> void:
 	chest_btn.pressed.connect(_claim_chest)
 	cart_btn.visible = false
 	chest_btn.visible = false
-	var row := UI.add_row(self, 6)
+	ore_row = UI.add_row(self, 6)
 	for t in [1, 2, 3, 4]:
 		# 62 tall so a locked vein can show "LOCKED" over its name on two lines
-		var b := UI.add_button(row, ["", "COAL", "IRON", "CRYSTAL", "VOID"][t], "stone", 62, 17)
+		var b := UI.add_button(ore_row, ["", "COAL", "IRON", "CRYSTAL", "VOID"][t], "stone", 62, 17)
 		b.clip_text = false
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.pressed.connect(func(): select_tier(t))
 		tier_btns[t] = b
-	var more := UI.add_row(self, 6)
-	var ex := UI.add_button(more, "EXPEDITION", "void", 46, 17)
+	more_row = UI.add_row(self, 6)
+	var ex := UI.add_button(more_row, "EXPEDITION", "void", 46, 17)
 	ex.pressed.connect(func(): M.open_expedition())
-	var lk := UI.add_button(more, "UNDERGROUND LAKE", "teal", 46, 17)
+	var lk := UI.add_button(more_row, "UNDERGROUND LAKE", "teal", 46, 17)
 	lk.pressed.connect(func(): M.open_lake())
-	steady_btn = UI.add_button(more, "STEADY SWING", "stone", 46, 17)
+	steady_btn = UI.add_button(more_row, "STEADY SWING", "stone", 46, 17)
 	steady_btn.pressed.connect(_toggle_steady)
 	fault_btn = UI.add_button(self, "FOLLOW THE FAULT (shared vein)", "red", 46, 17)
 	fault_btn.pressed.connect(func():
@@ -169,6 +171,35 @@ func init(m) -> void:
 		node_label.add_theme_color_override("font_color", color))
 
 
+func _fresh() -> bool:
+	if bool(M.settings.get("coal_swung", false)):
+		return false
+	if int(M.profile.get("lifetime_blocks", 0)) > 0:
+		return false
+	var ore = M.profile.get("ore", {})
+	if typeof(ore) == TYPE_DICTIONARY:
+		for k in ore:
+			if int(ore[k]) > 0:
+				return false
+	return true
+
+
+func _apply_fresh() -> void:
+	var fresh := _fresh()
+	M.simple_mine = fresh
+	if ore_row != null:
+		ore_row.visible = not fresh
+	if more_row != null:
+		more_row.visible = not fresh
+	if fault_btn != null:
+		fault_btn.visible = not fresh
+	if fresh:
+		result.text = "Swing the coal."
+		result.add_theme_color_override("font_color", UI.INK)
+	if M.loop_bar != null:
+		M.loop_bar.visible = M.loop_bar.shown()
+
+
 func on_open() -> void:
 	active = true
 	sess = {"t0": Time.get_ticks_msec(), "strikes": 0, "hits": 0, "veins": 0, "xp": 0, "gems": 0, "lucky": 0}
@@ -178,6 +209,7 @@ func on_open() -> void:
 	if not _vein(tier).get("unlocked", false):
 		tier = 1
 	select_tier(tier, false)
+	_apply_fresh()
 
 
 func on_close() -> void:
@@ -188,6 +220,7 @@ func on_close() -> void:
 	challenge_id = ""
 	bar.setup({})
 	M.world.hero.set_glow(false)
+	M.simple_mine = _fresh()
 	# A33: the visit recap comes from the server, which counted each confirmed strike once
 	var gems := int(sess.get("gems", 0))
 	sess = {}
@@ -529,6 +562,10 @@ func _show_result(r: Dictionary) -> void:
 		M.play("thud")
 		M.vibrate(15)
 		w.hero.stumble()
+	if q != "miss" and not bool(M.settings.get("coal_swung", false)):
+		M.settings["coal_swung"] = true
+		M.save_settings()
+		_apply_fresh()
 	var streak := int(r.get("streak", 0))
 	# at a perfect-streak milestone the milestone line below is printed instead of the per-strike line
 	var milestone: bool = q == "perfect" and streak in [10, 25, 50, 100]

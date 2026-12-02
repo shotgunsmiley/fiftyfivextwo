@@ -42,6 +42,8 @@ func _notification(what: int) -> void:
 
 
 func shown() -> bool:
+	if M.hud_held or M.simple_mine:
+		return false
 	return M.current in ["", "mine"]
 
 
