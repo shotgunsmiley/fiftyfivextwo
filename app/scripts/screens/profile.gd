@@ -414,7 +414,9 @@ func _settings() -> void:
 	intro.pressed.connect(func():
 		M.close_panel()
 		M.go("town")
-		await M.world.play_intro())
+		M.audio.hush()
+		await M.world.play_intro()
+		M.audio.set_area("town"))
 	var ic := UI.add_card(body, "teal")
 	UI.add_label(ic, "INVITE A FRIEND", 20, UI.TEAL_L)
 	UI.add_label(ic, "Your invite code: %s" % str(M.profile.get("invite_code", "")), 22, UI.GOLD)

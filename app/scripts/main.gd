@@ -251,9 +251,11 @@ func _start() -> void:
 	UI.add_label(box, TIPS[randi() % TIPS.size()], 18, UI.TEAL_L, true).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not settings.get("intro_seen", false):
 		_close_overlay()
+		audio.hush()
 		await world.play_intro()
 		settings["intro_seen"] = true
 		save_settings()
+		audio.set_area("town")
 		cover = _show_overlay()
 		box = UI.add_card(cover, "deep")
 		UI.add_title(box, "FIFTYFIVEXTWO", "Swing the pick. Power the network.")

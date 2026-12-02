@@ -31,7 +31,16 @@ func setup(m) -> void:
 		a.volume_db = -60.0
 		add_child(a)
 		amb.append(a)
-	set_area("town")
+	if bool(M.settings.get("intro_seen", false)):
+		set_area("town")
+
+
+func hush() -> void:
+	music_name = ""
+	amb_name = ""
+	for p in music + amb:
+		p.stop()
+		p.volume_db = -80.0
 
 
 func _stream(name: String) -> AudioStream:
