@@ -465,6 +465,26 @@ func _settings() -> void:
 		M.enter_game(M.profile))
 	var out := UI.add_button(c2, "LOG OUT", "red", 60, 22)
 	out.pressed.connect(func(): M.close_panel(); M.logout())
+	_test_server_card()
+
+
+# 1.7: only on a test server (its /health says test_server): reset this account to a known start.
+func _test_server_card() -> void:
+	var h: Dictionary = await M.api.get_json("/health")
+	if not bool(h.get("test_server", false)) or not is_inside_tree():
+		return
+	var tc := UI.add_card(body, "teal")
+	UI.add_label(tc, "TEST SERVER", 20, UI.TEAL_L)
+	UI.add_label(tc, "You are on the test server (%s, save schema %d). Test Emblems only, no cash value." % [M.api.base_url.replace("https://", ""), int(h.get("schema", 0))], 15, UI.MUTED)
+	var rb := UI.add_button(tc, "RESET MY TEST ACCOUNT", "teal", 54, 19)
+	rb.pressed.connect(func():
+		var r: Dictionary = await M.api.post("/test/reset_me", {})
+		if r.get("ok", false):
+			M.apply(r)
+			M.toast(str(r.get("message", "Reset.")), UI.TEAL_L)
+		else:
+			M.error_toast(r))
+	UI.add_label(tc, "Sets you to 100 fresh, 0 eligible, clears your receipts and shows the stakes card again.", 15, UI.MUTED)
 
 
 # The journal: everything you can find, with blanks for what you have not found yet.

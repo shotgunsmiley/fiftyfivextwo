@@ -25,7 +25,7 @@ static var _mat: ShaderMaterial = null
 static var _skin: Skin = null
 
 var paper: Node3D = null
-var skel: Skeleton3D = null
+var pskel: Skeleton3D = null       # (1.6 hero.gd already has its own skel)
 var pmesh: MeshInstance3D = null
 var view := 0
 var _pending_view := 0
@@ -42,7 +42,11 @@ func _init() -> void:
 
 
 func build(appearance: Dictionary, tier: String) -> void:
+	# the paper puppet follows the classic pivot body (1.6's skinned body is not built underneath)
+	var was: bool = force_classic
+	force_classic = true
 	super.build(appearance, tier)
+	force_classic = was
 	# keep the invisible body for the animation; drop its 3D meshes
 	for k in parts:
 		for c in (parts[k] as Node3D).get_children():
@@ -151,12 +155,12 @@ func _make_paper() -> void:
 	paper = Node3D.new()
 	paper.name = "paper"
 	add_child(paper)
-	skel = Skeleton3D.new()
-	paper.add_child(skel)
+	pskel = Skeleton3D.new()
+	paper.add_child(pskel)
 	for b in BONES:
-		skel.add_bone(b)
+		pskel.add_bone(b)
 	pmesh = MeshInstance3D.new()
-	skel.add_child(pmesh)
+	pskel.add_child(pmesh)
 	pmesh.skeleton = NodePath("..")
 	pmesh.skin = _skin
 	pmesh.material_override = _mat
@@ -274,6 +278,6 @@ func _paper_update(delta: float) -> void:
 				ang *= clampf(absf(sa) * 1.4, 0.0, 1.0)
 		if stretch:
 			sc = clampf(v2.length(), 0.32, 1.0)
-		skel.set_bone_pose_position(i, pos)
-		skel.set_bone_pose_rotation(i, Quaternion(Vector3.BACK, ang))
-		skel.set_bone_pose_scale(i, Vector3(1.0, sc, 1.0))
+		pskel.set_bone_pose_position(i, pos)
+		pskel.set_bone_pose_rotation(i, Quaternion(Vector3.BACK, ang))
+		pskel.set_bone_pose_scale(i, Vector3(1.0, sc, 1.0))

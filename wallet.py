@@ -1,0 +1,389 @@
+"""fiftyfiveXtwo wallet (master prompt phase 2: A01-A20, A43, E10 foundation).
+
+Two balances in one wallet snapshot. Emblems are a for-fun test currency with NO cash value;
+"eligible" is a proposed game rule only and is never connected to live funds.
+
+  fresh     Emblems you earned (mining, node check-ins, anything minted) and have not won in a wager.
+  eligible  the gross proceeds of a settled, nonzero, decisive wager in a qualifying game.
+
+Rules (RULES_VERSION 1, documented and tested in test_wallet.py):
+  * Mining and check-ins add to fresh only.                                        (A01)
+  * A stake comes from fresh by default. If fresh is short the server refuses with
+    'choose_funds' and the player must pick explicitly; any eligible Emblems used
+    must be confirmed by exact amount ('confirm_eligible').                       (A05, A06)
+  * Win: the whole payout (the gross proceeds) becomes eligible. The fresh part of
+    the stake is consumed into it. Loss: the stake is consumed.                    (A11, A13)
+  * Push / draw / refund: each Emblem goes back to the bucket it came from.
+    A draw makes zero new eligible Emblems.                                         (A14)
+  * Any other spend (forge, shop, fees, other luck games) uses fresh first, so
+    eligible Emblems are protected until fresh runs out.
+  * Integer Emblems only. Fractional luck-game payouts keep the existing per-player
+    carry (payout_of): whole Emblems now, the fraction carries to the next win.
+  * Qualifying games: Hot/Cold and Flower Poker (house-banked flowers). Duels join
+    in the next increment. Practice / zero-stake play never qualifies.             (A30)
+
+Every settled qualifying round writes one immutable receipt (A12) that the history
+page lists and filters (A18). Wager calls accept an action_id: a retry with the same id
+returns the original reply instead of playing again (E10), and expect_ver refuses a
+call made against an out-of-date wallet.
+"""
+import math, threading, datetime
+
+S = None
+MG = None
+RULES_VERSION = 1
+QUALIFYING = {'hotcold': 'Hot or Cold', 'fpoker': 'Flower Poker'}
+WAGER_ROUTES = {'/luck/hotcold': 'hotcold', '/luck/fpoker': 'fpoker'}
+RECEIPTS_PER_USER = 500
+ACTION_TTL = 24 * 3600
+ACTIONS_CAP = 20000
+EARN_CATS = {'node reward': 'checkin', 'vein_cleared': 'mining', 'foreman buyback': 'mining', 'quest': 'quests'}
+LABEL = 'Test Emblems: a for-fun game currency with no cash value. Eligible is a preview game rule only.'
+
+CTX = threading.local()
+
+
+def W(u):
+    return MG.user_wallet_defaults(u)
+
+
+def fresh(u):
+    return int(u['balance']) - int(W(u)['eligible'])
+
+
+def wallet_view(u):
+    w = W(u)
+    f = fresh(u)
+    ses = u.get('wallet_session') or {}
+    return {'balance': int(u['balance']), 'fresh': f, 'eligible': int(w['eligible']), 'ver': int(w.get('ver', 0)),
+            'rules_version': RULES_VERSION, 'rules_ack': int(w.get('rules_ack', 0)),
+            'needs_rules': int(w.get('rules_ack', 0)) < RULES_VERSION, 'label': LABEL,
+            'min_bet': S.MIN_BET, 'max_bet': S.MAX_BET, 'earned': dict(u.get('earn', {})),
+            'session': _session_view(u) if ses else None}
+
+
+def rounds_estimate(f, stake):
+    """A17: how many rounds of this stake your fresh Emblems cover (the last may be short)."""
+    if stake <= 0:
+        return {'rounds': None, 'note': 'practice: no stake'}
+    full = f // stake
+    rem = f - full * stake
+    return {'rounds': int(math.ceil(f / float(stake))) if f > 0 else 0, 'full': int(full),
+            'remainder': int(rem), 'remainder_below_min': 0 < rem < S.MIN_BET}
+
+
+# ------------------------------------------------------------------ money movement hooks
+def _install_move(g):
+    prev = g['move']
+
+    def move(src, dst, amount, reason, ref=''):
+        prev(src, dst, amount, reason, ref)
+        amount = int(amount)
+        if amount <= 0:
+            return
+        if src.startswith('u:') and not getattr(CTX, 'manual', False):
+            u = S.DB['users'].get(src[2:])
+            if u is not None:
+                w = W(u)
+                w['eligible'] = min(int(w['eligible']), int(u['balance']))    # fresh is spent first
+        if dst.startswith('u:') and src == 'mint':
+            u = S.DB['users'].get(dst[2:])
+            if u is not None:
+                e = u.setdefault('earn', {})
+                cat = EARN_CATS.get(reason, 'other')
+                e[cat] = e.get(cat, 0) + amount
+                ses = u.get('wallet_session')
+                if ses is not None:
+                    ses['earned'] = ses.get('earned', 0) + amount
+    g['move'] = move
+
+
+def _split(u, bet, b):
+    """Which bucket pays a stake. Default fresh; eligible only with an exact confirmation."""
+    f, e = fresh(u), int(W(u)['eligible'])
+    fund = str(b.get('fund', 'fresh'))
+    confirm = S.to_int(b.get('confirm_eligible'), -1)
+    if fund == 'fresh':
+        if f < bet:
+            raise S.ApiError('choose_funds', 'You have %d fresh Emblems. Use %d eligible for the rest, lower the stake, or cancel.'
+                             % (max(0, f), bet - max(0, f)))
+        return {'fresh': bet, 'eligible': 0}
+    if fund == 'mixed':
+        ff = max(0, min(f, bet))
+        need = bet - ff
+    elif fund == 'eligible':
+        ff, need = 0, bet
+    else:
+        raise S.ApiError('bad_fund', 'Pick fresh, mixed or eligible.')
+    if need > e:
+        raise S.ApiError('not_enough', 'Not enough Emblems for that stake.')
+    if need > 0 and confirm != need:
+        raise S.ApiError('confirm_eligible', 'Confirm the exact %d eligible Emblems first.' % need)
+    return {'fresh': ff, 'eligible': need}
+
+
+def _install_stakes(g):
+    prev_of, prev_take, prev_pay = g['stake_of'], g['stake_take'], g['stake_pay']
+
+    def stake_of(u, b):
+        s = prev_of(u, b)
+        game = getattr(CTX, 'game', None)
+        if game and s['cur'] == 'emblems' and s['bet'] > 0:
+            s['src'] = _split(u, s['bet'], b)
+            s['game'] = game
+        return s
+
+    def stake_take(u, s, tag):
+        if 'src' not in s:
+            return prev_take(u, s, tag)
+        w = W(u)
+        e0 = int(w['eligible'])
+        CTX.manual = True
+        try:
+            prev_take(u, s, tag)
+        finally:
+            CTX.manual = False
+        w['eligible'] = e0 - s['src']['eligible']
+
+    def stake_pay(u, s, exact, tag, game):
+        payout = prev_pay(u, s, exact, tag, game)
+        if 'src' not in s:
+            return payout
+        w = W(u)
+        bet = s['bet']
+        if exact == bet:                    # push: each Emblem back to its own bucket
+            result, gained = 'push', 0
+            w['eligible'] = int(w['eligible']) + s['src']['eligible']
+        elif payout > 0:
+            result, gained = 'win', payout
+            w['eligible'] = int(w['eligible']) + payout
+        else:
+            result, gained = 'loss', 0
+        CTX.settle = {'game': s['game'], 'stake': bet, 'src': dict(s['src']), 'result': result, 'gross': int(payout),
+                      'net': int(payout) - bet, 'burn': 0, 'eligible_gained': gained,
+                      'eligible_returned': s['src']['eligible'] if result == 'push' else 0}
+        return payout
+
+    g['stake_of'], g['stake_take'], g['stake_pay'] = stake_of, stake_take, stake_pay
+
+
+# ------------------------------------------------------------------ receipts
+def make_receipt(u, st, ref='', action_id=''):
+    w = W(u)
+    rid = S.next_id('rc')
+    rec = {'id': rid, 'uid': u['uid'], 't': round(S.now(), 3), 'game': st['game'], 'game_name': QUALIFYING.get(st['game'], st['game']),
+           'stake': st['stake'], 'from_fresh': st['src']['fresh'], 'from_eligible': st['src']['eligible'],
+           'result': st['result'], 'gross': st['gross'], 'net': st['net'], 'burn': st.get('burn', 0),
+           'eligible_gained': st['eligible_gained'], 'eligible_returned': st.get('eligible_returned', 0),
+           'fresh_consumed': st['src']['fresh'] if st['result'] != 'push' else 0,
+           'fresh_after': fresh(u), 'eligible_after': int(w['eligible']), 'balance_after': int(u['balance']),
+           'rules_version': RULES_VERSION, 'ref': ref, 'action_id': action_id}
+    S.DB.setdefault('receipts', {})[rid] = rec
+    ids = u.setdefault('receipt_ids', [])
+    ids.append(rid)
+    if len(ids) > RECEIPTS_PER_USER:
+        for old in ids[:-RECEIPTS_PER_USER]:
+            S.DB['receipts'].pop(old, None)
+        del ids[:-RECEIPTS_PER_USER]
+    w['ver'] = int(w.get('ver', 0)) + 1
+    ses = u.get('wallet_session')
+    if ses is None:
+        ses = _session_start(u, before=st)
+    ses['rounds'] += 1
+    ses['staked'] += st['stake']
+    ses['gross'] += st['gross']
+    ses['net'] += st['net']
+    ses['eligible_gained'] += st['eligible_gained']
+    return rec
+
+
+# ------------------------------------------------------------------ retry-safe wager routes (E10)
+def _purge_actions():
+    acts = S.DB.setdefault('actions', {})
+    if len(acts) <= ACTIONS_CAP:
+        return
+    cut = S.now() - ACTION_TTL
+    for k in [k for k, v in acts.items() if v.get('t', 0) < cut]:
+        del acts[k]
+    if len(acts) > ACTIONS_CAP:
+        for k, _ in sorted(acts.items(), key=lambda kv: kv[1].get('t', 0))[:len(acts) - ACTIONS_CAP]:
+            del acts[k]
+
+
+def _wrap_wager(route, game, fn):
+    def handler(u, b):
+        aid = str(b.get('action_id', ''))[:64]
+        key = u['uid'] + ':' + aid
+        acts = S.DB.setdefault('actions', {})
+        if aid and key in acts:
+            out = dict(acts[key]['reply'])
+            out['replayed'] = True
+            out['wallet'] = wallet_view(u)
+            return out
+        ev = S.to_int(b.get('expect_ver'), None)
+        if ev is not None and ev != int(W(u).get('ver', 0)):
+            raise S.ApiError('stale_wallet', 'Your wallet changed since this screen loaded. It has been refreshed - check and try again.')
+        CTX.game, CTX.settle = game, None
+        try:
+            out = fn(u, b)
+            st = CTX.settle
+        finally:
+            CTX.game, CTX.settle = None, None
+        if st is not None:
+            rec = make_receipt(u, st, ref=route, action_id=aid)
+            out['receipt'] = rec
+        out['wallet'] = wallet_view(u)
+        if aid:
+            acts[key] = {'t': round(S.now(), 3), 'reply': {k: v for k, v in out.items() if k != 'wallet'}}
+            _purge_actions()
+        S.save()
+        return out
+    return handler
+
+
+# ------------------------------------------------------------------ sessions (A16, A20)
+def _session_start(u, before=None):
+    f, e = fresh(u), int(W(u)['eligible'])
+    if before is not None and before['result'] != 'push':     # started by a settlement: rewind to just before it
+        f += before['src']['fresh']
+        e += before['src']['eligible'] - before['eligible_gained']
+    ses = {'t0': round(S.now(), 3), 'fresh0': f, 'eligible0': e, 'rounds': 0, 'staked': 0, 'gross': 0, 'net': 0,
+           'eligible_gained': 0, 'earned': 0}
+    u['wallet_session'] = ses
+    return ses
+
+
+def _session_view(u):
+    ses = u.get('wallet_session') or {}
+    if not ses:
+        return None
+    return {'minutes': int((S.now() - ses['t0']) // 60), 'rounds': ses['rounds'], 'staked': ses['staked'], 'gross': ses['gross'],
+            'net': ses['net'], 'eligible_gained': ses['eligible_gained'], 'earned': ses.get('earned', 0),
+            'fresh_start': ses['fresh0'], 'eligible_start': ses['eligible0'], 'fresh_now': fresh(u), 'eligible_now': int(W(u)['eligible'])}
+
+
+def h_session_finish(u, b):
+    view = _session_view(u)
+    pending = [q for q in S.DB.get('queue', []) if q.get('uid') == u['uid']]
+    u['wallet_session'] = None
+    S.save()
+    return {'ok': True, 'session': view, 'pending': len(pending), 'wallet': wallet_view(u),
+            'message': 'Session finished.' + (' You still have %d queued stake(s); they stay safe and settle or refund on their own.' % len(pending) if pending else '')}
+
+
+def h_session_start(u, b):
+    _session_start(u)
+    S.save()
+    return {'ok': True, 'wallet': wallet_view(u)}
+
+
+# ------------------------------------------------------------------ read routes
+def h_wallet(u, q):
+    stake = S.to_int((q.get('stake') or ['10'])[0], 10)
+    return {'ok': True, 'wallet': wallet_view(u), 'estimate': rounds_estimate(fresh(u), stake)}
+
+
+def _branch(f, e, stake, src, gross, kind):
+    if kind == 'push':
+        return {'fresh': f, 'eligible': e, 'gross': stake, 'net': 0}
+    f2, e2 = f - src['fresh'], e - src['eligible']
+    return {'fresh': f2, 'eligible': e2 + gross, 'gross': gross, 'net': gross - stake}
+
+
+def h_quote(u, q):
+    """A03/A04/A08/A09: what each outcome would leave you with, before you stake."""
+    game = (q.get('game') or ['hotcold'])[0]
+    stake = S.to_int((q.get('stake') or ['10'])[0], 10)
+    fund = (q.get('fund') or ['fresh'])[0]
+    f, e = fresh(u), int(W(u)['eligible'])
+    out = {'ok': True, 'game': game, 'stake': stake, 'max_loss': stake, 'fresh': f, 'eligible': e, 'label': LABEL}
+    try:
+        src = _split(u, stake, {'fund': fund, 'confirm_eligible': stake - min(max(f, 0), stake) if fund == 'mixed' else stake})
+        out['src'] = src
+    except S.ApiError as ex:
+        out['src'] = None
+        out['problem'] = {'code': ex.code, 'message': ex.message}
+        src = {'fresh': min(max(f, 0), stake), 'eligible': stake - min(max(f, 0), stake)}
+    dust = float(u.get('luck', {}).get('dust', 0.0))
+    if game == 'hotcold':
+        gross = int(stake * S.HC_MULT + dust)
+        out['branches'] = {'win': _branch(f, e, stake, src, gross, 'win'), 'loss': _branch(f, e, stake, src, 0, 'loss')}
+        out['odds'] = {'win': 0.48, 'loss_wrong_side': 0.48, 'loss_white_black': 0.04, 'multiplier': S.HC_MULT}
+    elif game == 'fpoker':
+        gross = int(stake * S.FP_MULT + dust)
+        out['branches'] = {'win': _branch(f, e, stake, src, gross, 'win'), 'push': _branch(f, e, stake, src, stake, 'push'),
+                           'loss': _branch(f, e, stake, src, 0, 'loss')}
+        out['odds'] = {'win': round(S.FP_WIN_P, 4), 'push': round(S.FP_TIE_P, 4), 'loss': round(S.FP_WIN_P, 4), 'multiplier': S.FP_MULT}
+    elif game == 'duel':
+        pot = stake * 2
+        burn = int(pot * S.RAKE)
+        out['pot'], out['burn'], out['winner_gross'] = pot, burn, pot - burn
+        out['branches'] = {'win': _branch(f, e, stake, src, pot - burn, 'win'), 'draw': _branch(f, e, stake, src, stake, 'push'),
+                           'loss': _branch(f, e, stake, src, 0, 'loss')}
+    else:
+        raise S.ApiError('bad_game')
+    out['estimate'] = rounds_estimate(f, stake)
+    return out
+
+
+def h_receipts(u, q):
+    """A18: your receipts, newest first, filtered by game, result, day (YYYY-MM-DD) or id."""
+    game = (q.get('game') or [''])[0]
+    result = (q.get('result') or [''])[0]
+    day = (q.get('day') or [''])[0]
+    rid = (q.get('id') or [''])[0].strip()
+    page = max(0, S.to_int((q.get('page') or ['0'])[0], 0))
+    per = 20
+    rows = []
+    for i in reversed(u.get('receipt_ids', [])):
+        r = S.DB.get('receipts', {}).get(i)
+        if r is None:
+            continue
+        if game and r['game'] != game:
+            continue
+        if result and r['result'] != result:
+            continue
+        if day and datetime.datetime.utcfromtimestamp(r['t']).strftime('%Y-%m-%d') != day:
+            continue
+        if rid and rid.lower() not in r['id'].lower():
+            continue
+        rows.append(r)
+    return {'ok': True, 'receipts': rows[page * per:(page + 1) * per], 'total': len(rows), 'page': page, 'pages': max(1, -(-len(rows) // per))}
+
+
+def h_receipt(u, q):
+    rid = (q.get('id') or [''])[0]
+    r = S.DB.get('receipts', {}).get(rid)
+    if r is None or r['uid'] != u['uid']:
+        raise S.ApiError('no_receipt', 'No receipt with that ID.', 404)
+    return {'ok': True, 'receipt': r}
+
+
+def h_ack(u, b):
+    v = S.to_int(b.get('version'), 0)
+    if v != RULES_VERSION:
+        raise S.ApiError('bad_version', 'Those rules are out of date. Reopen the rules card.')
+    W(u)['rules_ack'] = v
+    S.save()
+    return {'ok': True, 'wallet': wallet_view(u)}
+
+
+def install(g):
+    global S, MG
+    import sys
+    S = sys.modules[g['__name__']]
+    MG = sys.modules['migrations']
+    _install_move(g)
+    _install_stakes(g)
+    for route, game in WAGER_ROUTES.items():
+        g['POST_AUTH'][route] = _wrap_wager(route, game, g['POST_AUTH'][route])
+    g['GET_AUTH'].update({'/wallet': h_wallet, '/wallet/quote': h_quote, '/wallet/receipts': h_receipts, '/wallet/receipt': h_receipt})
+    g['POST_AUTH'].update({'/wallet/ack': h_ack, '/wallet/finish': h_session_finish, '/wallet/start': h_session_start})
+    prev_pv = g['profile_view']
+
+    def profile_view(u, full=True):
+        out = prev_pv(u, full)
+        if isinstance(out, dict):
+            out['wallet'] = wallet_view(u)
+        return out
+    g['profile_view'] = profile_view

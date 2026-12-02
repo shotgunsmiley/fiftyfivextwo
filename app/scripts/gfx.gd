@@ -253,6 +253,7 @@ func on_sky(hor: Color, day: float, night: float, dusk: float) -> void:
 		m.set_shader_parameter("rim", 0.4 + 0.15 * night)
 		m.set_shader_parameter("spec_light", 1.0 - 0.55 * night)
 		m.set_shader_parameter("fill", 0.15 * night)
+	HeroScript.KIT.set_light({"rim_color": rc, "rim": 0.4 + 0.15 * night, "spec_light": 1.0 - 0.55 * night, "fill": 0.15 * night})
 	MB.set_glow_param("boost", 1.0 + 0.35 * night)
 	# paper characters: painted colour tinted by the hour (warm at dusk, moonlit blue at night)
 	var pt := Color(1, 1, 1).lerp(Color("#ffd9b0"), dusk * 0.5).lerp(Color("#7d8fbf"), night * 0.85)

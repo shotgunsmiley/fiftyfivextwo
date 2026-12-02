@@ -1,0 +1,310 @@
+"""fiftyfiveXtwo 1.7 wallet, migrations and test-server mode (master prompt phases 1-2).
+Run:  python3 test_wallet.py
+"""
+import os, sys, tempfile, importlib, time, json, copy
+
+for k in list(os.environ):
+    if k.startswith('FIFTYFIVEXTWO_'):
+        del os.environ[k]
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ['FIFTYFIVEXTWO_DATA_FILE'] = tempfile.mktemp(suffix='.json')
+os.environ['FIFTYFIVEXTWO_TEST_SERVER'] = '1'
+os.environ['FIFTYFIVEXTWO_BOTS'] = '0'
+os.environ.pop('DATABASE_URL', None)
+sys.path.insert(0, HERE)
+S = importlib.import_module('server')
+MG = importlib.import_module('migrations')
+WL = importlib.import_module('wallet')
+CLOCK = [time.time()]
+S.now = lambda: CLOCK[0]
+S.save = lambda *a, **k: None
+P, G = S.POST_AUTH, S.GET_AUTH
+RESULTS = []
+N = [0]
+
+
+def check(name, fn):
+    try:
+        RESULTS.append(('PASS', name, fn() or ''))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        RESULTS.append(('FAIL', name, repr(e)))
+
+
+def eq(a, b, what=''):
+    if a != b:
+        raise AssertionError('%s: %r != %r' % (what, a, b))
+
+
+def raises(code, fn):
+    try:
+        fn()
+    except S.ApiError as e:
+        if e.code != code:
+            raise AssertionError('expected %s, got %s' % (code, e.code))
+        return
+    raise AssertionError('expected %s, nothing raised' % code)
+
+
+def fresh_user(fresh=100):
+    N[0] += 1
+    S.REQ.ip = '10.9.%d.%d' % (N[0] // 200, N[0] % 200 + 1)
+    u = S.new_user('wl%03d' % N[0], 'secret123')
+    S.DB['users'][u['uid']] = u
+    S.DB['names'][u['username']] = u['uid']
+    S.user_fix(u)
+    if fresh:
+        S.move('mint', S.U(u['uid']), fresh, 'test')
+    return u
+
+
+def q(**kw):
+    return {k: [str(v)] for k, v in kw.items()}
+
+
+def books():
+    users = sum(u['balance'] for u in S.DB['users'].values())
+    return users + sum(S.DB['accounts'].values()) == 0
+
+
+def force(u, *rolls):
+    """Make the next provably-fair floats come out as given (deterministic draws)."""
+    seq = list(rolls)
+    orig = S.fair_floats
+
+    def ff(uu, n=1):
+        if uu is u and seq:
+            vals = seq[:n]
+            del seq[:n]
+            return vals, 0
+        return orig(uu, n)
+    S.fair_floats = ff
+    return lambda: setattr(S, 'fair_floats', orig)
+
+
+def bets_hc(u, pick, roll, **extra):
+    undo = force(u, roll)
+    try:
+        b = {'bet': 10, 'pick': pick}
+        b.update(extra)
+        return P['/luck/hotcold'](u, b)
+    finally:
+        undo()
+
+
+# ---------------------------------------------------------------- migrations (phase 1)
+def t_migration_rehearsal():
+    old = {'users': {'a': {'uid': 'a', 'username': 'a', 'balance': 70}, 'b': {'uid': 'b', 'username': 'b', 'balance': 30}},
+           'accounts': {'mint': -100, 'burn': 0}}
+    db = copy.deepcopy(old)
+    ran = MG.run(db)
+    eq(len(ran), 1, 'ran once')
+    eq(db['schema'], MG.LATEST)
+    eq(db['users']['a']['wallet']['eligible'], 0, 'legacy balance is fresh')
+    eq(db['users']['a']['balance'], 70, 'balance kept')
+    eq(ran[0]['report']['emblems_marked_fresh'], 100)
+    again = MG.run(db)
+    eq(again, [], 'second run does nothing')
+    eq(len(db['migrations']), 1)
+
+
+def t_live_db_migrated():
+    eq(S.DB['schema'], MG.LATEST)
+    u = fresh_user()
+    eq(u['wallet']['eligible'], 0)
+    eq(u['wallet']['provenance'], 'new_account')
+
+
+# ---------------------------------------------------------------- A01 two balances
+def t_a01_mining_only_fresh():
+    u = fresh_user(0)
+    S.move('mint', S.U(u['uid']), 7, 'node reward')
+    S.move('mint', S.U(u['uid']), 3, 'vein_cleared')
+    w = G['/wallet'](u, q())['wallet']
+    eq((w['fresh'], w['eligible']), (10, 0))
+    eq(w['earned'], {'checkin': 7, 'mining': 3}, 'A19 categories')
+
+
+# ---------------------------------------------------------------- A43 ten-Emblem lesson on a real round
+def t_a43_win_loss():
+    u = fresh_user()
+    r = bets_hc(u, 'hot', 0.01)          # red: hot wins
+    eq(r['win'], True)
+    w = r['wallet']
+    eq(w['fresh'], 90, 'fresh after win')
+    eq(w['eligible'], r['payout'], 'gross becomes eligible')
+    eq(r['receipt']['net'], r['payout'] - 10, 'A11 net')
+    eq(r['receipt']['fresh_consumed'], 10)
+    v = fresh_user()
+    r = bets_hc(v, 'hot', 0.5)           # blue: cold, hot loses
+    eq((r['wallet']['fresh'], r['wallet']['eligible']), (90, 0), 'loss')
+    v2 = fresh_user()
+    r = bets_hc(v2, 'cold', 0.99)        # black: house
+    eq(r['receipt']['result'], 'loss')
+    assert books()
+
+
+def t_a14_push_returns_buckets():
+    u = fresh_user()
+    # matching hands: 5 flowers each, same colours -> same rank -> push
+    undo = force(u, *([0.0, 0.2, 0.4, 0.6, 0.8] * 2))
+    try:
+        r = P['/luck/fpoker'](u, {'bet': 10})
+    finally:
+        undo()
+    eq(r['result'], 'push')
+    eq((r['wallet']['fresh'], r['wallet']['eligible']), (100, 0), 'draw makes no eligible')
+    eq(r['receipt']['eligible_gained'], 0)
+
+
+def t_a05_a06_funding():
+    u = fresh_user()
+    r = bets_hc(u, 'hot', 0.01)           # win: 90 fresh, ~20 eligible
+    e = r['wallet']['eligible']
+    S.move(S.U(u['uid']), 'burn', 85, 'test spend')   # fresh-first spend: 5 fresh left, eligible intact
+    w = G['/wallet'](u, q())['wallet']
+    eq((w['fresh'], w['eligible']), (5, e), 'spends use fresh first')
+    raises('choose_funds', lambda: bets_hc(u, 'hot', 0.01))
+    raises('confirm_eligible', lambda: bets_hc(u, 'hot', 0.01, fund='mixed'))
+    raises('confirm_eligible', lambda: bets_hc(u, 'hot', 0.01, fund='mixed', confirm_eligible=4))
+    w = G['/wallet'](u, q())['wallet']
+    eq((w['fresh'], w['eligible']), (5, e), 'refused stake leaves both buckets')
+    r = bets_hc(u, 'hot', 0.5, fund='mixed', confirm_eligible=5)      # loses: 5 fresh + 5 eligible consumed
+    eq(r['receipt']['from_fresh'], 5)
+    eq(r['receipt']['from_eligible'], 5)
+    eq((r['wallet']['fresh'], r['wallet']['eligible']), (0, e - 5), 'A13 mixed loss reconciles')
+
+
+def t_a13_mixed_win():
+    u = fresh_user()
+    bets_hc(u, 'hot', 0.01)
+    S.move(S.U(u['uid']), 'burn', 85, 'test spend')
+    e = G['/wallet'](u, q())['wallet']['eligible']
+    r = bets_hc(u, 'hot', 0.01, fund='mixed', confirm_eligible=5)
+    eq(r['receipt']['eligible_after'], e - 5 + r['payout'])
+    eq(r['receipt']['fresh_after'], 0)
+    assert books()
+
+
+def t_a03_quote_matches_settlement():
+    u = fresh_user()
+    qt = G['/wallet/quote'](u, q(game='hotcold', stake=10))
+    r = bets_hc(u, 'hot', 0.01)
+    eq((r['wallet']['fresh'], r['wallet']['eligible']), (qt['branches']['win']['fresh'], qt['branches']['win']['eligible']), 'win branch')
+    v = fresh_user()
+    qt = G['/wallet/quote'](v, q(game='hotcold', stake=10))
+    r = bets_hc(v, 'hot', 0.5)
+    eq((r['wallet']['fresh'], r['wallet']['eligible']), (qt['branches']['loss']['fresh'], qt['branches']['loss']['eligible']), 'loss branch')
+    eq(qt['max_loss'], 10, 'A04')
+
+
+def t_a08_duel_quote():
+    u = fresh_user()
+    qt = G['/wallet/quote'](u, q(game='duel', stake=10))
+    eq((qt['pot'], qt['burn'], qt['winner_gross']), (20, 1, 19), 'two tens preview nineteen gross')
+    eq(qt['branches']['win']['net'], 9, '+9 net')
+    eq((qt['branches']['draw']['fresh'], qt['branches']['draw']['eligible']), (100, 0))
+
+
+def t_a17_estimate():
+    eq(WL.rounds_estimate(100, 10)['rounds'], 10)
+    e = WL.rounds_estimate(25, 10)
+    eq((e['rounds'], e['full'], e['remainder']), (3, 2, 5))
+    eq(WL.rounds_estimate(0, 10)['rounds'], 0)
+    eq(WL.rounds_estimate(50, 0)['rounds'], None, 'zero stake handled')
+
+
+def t_e10_retry_same_result():
+    u = fresh_user()
+    r1 = bets_hc(u, 'hot', 0.01, action_id='abc-1')
+    r2 = bets_hc(u, 'hot', 0.5, action_id='abc-1')        # a retry: different roll would lose, but it is the same action
+    eq(r2['replayed'], True)
+    eq(r2['receipt']['id'], r1['receipt']['id'], 'same receipt')
+    eq(r2['wallet']['eligible'], r1['wallet']['eligible'], 'no second settlement')
+    eq(len(u['receipt_ids']), 1)
+
+
+def t_expect_ver():
+    u = fresh_user()
+    ver = G['/wallet'](u, q())['wallet']['ver']
+    bets_hc(u, 'hot', 0.01, expect_ver=ver)
+    raises('stale_wallet', lambda: bets_hc(u, 'hot', 0.01, expect_ver=ver))
+
+
+def t_a12_a18_receipts():
+    u = fresh_user()
+    bets_hc(u, 'hot', 0.01)
+    bets_hc(u, 'hot', 0.5)
+    undo = force(u, *([0.0] * 5 + [0.1, 0.3, 0.5, 0.7, 0.9]))
+    try:
+        P['/luck/fpoker'](u, {'bet': 10})
+    finally:
+        undo()
+    allr = G['/wallet/receipts'](u, q())
+    eq(allr['total'], 3)
+    eq(G['/wallet/receipts'](u, q(result='loss'))['total'], 1)
+    eq(G['/wallet/receipts'](u, q(game='fpoker'))['total'], 1)
+    rid = allr['receipts'][0]['id']
+    eq(G['/wallet/receipt'](u, q(id=rid))['receipt']['id'], rid)
+    other = fresh_user()
+    raises('no_receipt', lambda: G['/wallet/receipt'](other, q(id=rid)))
+    # survives a save + reload of the snapshot
+    snap = json.loads(json.dumps(S.DB))
+    eq(snap['receipts'][rid]['stake'], 10)
+
+
+def t_a20_session():
+    u = fresh_user()
+    P['/wallet/start'](u, {})
+    bets_hc(u, 'hot', 0.01)
+    bets_hc(u, 'hot', 0.5)
+    out = P['/wallet/finish'](u, {})
+    s = out['session']
+    eq(s['rounds'], 2)
+    eq(s['staked'], 20)
+    eq(s['fresh_now'], 80, 'A16 fresh remaining')
+
+
+def t_ore_and_other_games_untouched():
+    u = fresh_user()
+    u['ore']['coal'] = 50
+    r = P['/luck/hotcold'](u, {'bet': 5, 'pick': 'hot', 'currency': 'ore', 'ore': 'coal'})
+    assert 'receipt' not in r, 'ore bets make no Emblem receipt'
+    P['/luck/flip'](u, {'bet': 5, 'pick': 'teal'})
+    w = G['/wallet'](u, q())['wallet']
+    eq(w['eligible'], 0, 'non-qualifying game never makes eligible')
+    assert books()
+
+
+def t_ack():
+    u = fresh_user()
+    eq(G['/wallet'](u, q())['wallet']['needs_rules'], True)
+    P['/wallet/ack'](u, {'version': WL.RULES_VERSION})
+    eq(G['/wallet'](u, q())['wallet']['needs_rules'], False)
+    raises('bad_version', lambda: P['/wallet/ack'](u, {'version': 99}))
+
+
+# ---------------------------------------------------------------- test-server mode
+def t_testmode():
+    eq(S.GET_PUBLIC['/health']({})['test_server'], True)
+    out = S.POST_PUBLIC['/test/seed']({}, '10.0.0.1')
+    eq(out['accounts'], ['tester1', 'tester2', 'tester3', 'tester4'])
+    t1 = S.DB['users'][S.DB['names']['tester1']]
+    bets_hc(t1, 'hot', 0.01)
+    P['/test/reset_me'](t1, {})
+    w = G['/wallet'](t1, q())['wallet']
+    eq((w['fresh'], w['eligible'], len(t1['receipt_ids'])), (100, 0, len(t1['receipt_ids'])))
+    eq(G['/wallet/receipts'](t1, q())['total'], 0, 'receipts cleared')
+    assert books()
+
+
+for name, fn in list(globals().items()):
+    if name.startswith('t_') and callable(fn):
+        check(name[2:], fn)
+
+for r in RESULTS:
+    print(r[0], r[1], r[2] if r[0] == 'FAIL' else '')
+fails = sum(1 for r in RESULTS if r[0] == 'FAIL')
+print('%d passed, %d failed' % (len(RESULTS) - fails, fails))
+sys.exit(1 if fails else 0)

@@ -411,6 +411,7 @@ func show_area(area_name: String, opts: Dictionary = {}) -> void:
 			env.fog_depth_curve = 1.2
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = (1.0 if town else (1.0 if area_name == "cabin" else 1.25)) * brightness
+	_char_light()
 	# a warm lamp on the miner's belt so the ground around you is always readable underground
 	if headlamp == null:
 		headlamp = OmniLight3D.new()
@@ -518,10 +519,25 @@ func _place_hero(spot: Dictionary) -> void:
 	_snap_camera()
 
 
+# 1.6 characters: keep skin and cloth out of clipping when the sun and ambient add up past 1
+func _char_light() -> void:
+	if sun == null or env == null:
+		return
+	# Painted characters want soft, even light: the town's bright sun plus ambient clipped them on the
+	# lit side and left faces muddy in shadow. Lit sides land at the day's brightness, with a flat
+	# share of it as fill, so the sun still models the form and lanterns still warm him at night.
+	var total: float = maxf(sun.light_energy + env.ambient_light_energy, 0.01)
+	var bright := clampf(total / 2.45, 0.3, 1.0)
+	var flat := 0.62 * bright
+	HeroScript.KIT.set_light({"light_scale": clampf((bright - flat) / total, 0.15, 1.0), "day_fill": flat})
+
+
 func _face(target: Vector3, who: Node3D = null) -> void:
 	var body: Node3D = hero if who == null else who
 	var t := Vector3(target.x, body.position.y, target.z)
 	if t.distance_to(body.position) > 0.05:
+		if body.has_method("cancel_turn"):
+			body.cancel_turn()
 		body.look_at(t, Vector3.UP)
 
 
@@ -578,6 +594,7 @@ func _update_sky(force: bool = false) -> void:
 	env.tonemap_exposure = (1.0 + 0.2 * night) * brightness
 	env.fog_light_color = hor
 	gfx.on_sky(hor, day, night, dusk)
+	_char_light()
 	for f in flickers:
 		if f["kind"] == "fire":
 			f["base_now"] = float(f["base"]) * (1.0 + night * 0.9)
@@ -1410,7 +1427,11 @@ func _step_walker(w: Dictionary, delta: float, is_hero: bool) -> bool:
 		var q: Vector2 = pts[0]
 		var d := at.distance_to(q)
 		if d > 0.05:
-			_face(Vector3(q.x, 0, q.y), n)
+			if n.has_method("turn_toward") and n.skinned:
+				# 1.6: turn smoothly toward the next point instead of snapping
+				n.turn_toward(atan2(-(q.x - at.x), -(q.y - at.y)))
+			else:
+				_face(Vector3(q.x, 0, q.y), n)
 		if d <= step:
 			at = q
 			step -= d
@@ -2523,14 +2544,18 @@ func _spawn_district_folk() -> void:
 	_folk({"skin": 1, "hair_style": 1, "hair_color": 4, "shirt": 9, "pants": 2, "accent": 2, "face": 0},
 		dc + Vector3(1.3, 0, -4.4), dc + Vector3(1.3, 0, 2.0))
 	# two duellists sparring in the middle pit
-	var a = _folk({"skin": 2, "hair_style": 0, "hair_color": 1, "shirt": 4, "pants": 1, "accent": 1, "face": 3},
+	# 1.6: in plate, so they read as fighters from across the square
+	var a = _folk({"skin": 2, "hair_style": 0, "hair_color": 1, "shirt": 4, "pants": 1, "accent": 1, "face": 3, "role": "guard",
+		"top": 1, "gear": ["breastplate", "pauldrons", "vambraces", "greaves"]},
 		dc + Vector3(-1.1, 0, 6.0), dc + Vector3(1.1, 0, 6.0), "sword")
-	var b = _folk({"skin": 0, "hair_style": 2, "hair_color": 2, "shirt": 3, "pants": 0, "accent": 3, "face": 1},
+	var b = _folk({"skin": 0, "hair_style": 2, "hair_color": 2, "shirt": 3, "pants": 0, "accent": 3, "face": 1, "role": "guard",
+		"top": 1, "gear": ["pauldrons", "vambraces"]},
 		dc + Vector3(1.1, 0, 6.0), dc + Vector3(-1.1, 0, 6.0), "sword")
 	_spar(a, b, spar_gen)
 	# a watcher at the rail of each outer pit
-	_folk(HeroScript.random_look(_rng(11)), dc + Vector3(-9.6, 0, 2.2), dc + Vector3(-9.6, 0, 6.0))
-	_folk(HeroScript.random_look(_rng(12)), dc + Vector3(9.0, 0, 2.2), dc + Vector3(9.6, 0, 6.0))
+	# the two rival scouts: a rogue in dark leathers and a hooded traveller
+	_folk(HeroScript.role_look(HeroScript.random_look(_rng(11)), "rogue"), dc + Vector3(-9.6, 0, 2.2), dc + Vector3(-9.6, 0, 6.0), "sword")
+	_folk(HeroScript.role_look(HeroScript.random_look(_rng(12)), "traveler"), dc + Vector3(9.0, 0, 2.2), dc + Vector3(9.6, 0, 6.0), "none")
 	# the flower host stands across the green from you; clerks behind two booths
 	_folk({"skin": 3, "hair_style": 1, "hair_color": 0, "shirt": 7, "pants": 3, "accent": 1, "face": 2},
 		ec + Vector3(0, 0, 14.6), ec + Vector3(0, 0, 9.6))

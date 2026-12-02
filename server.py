@@ -7864,6 +7864,21 @@ import player_bots
 player_bots.install(globals())
 
 
+# ---------------------------------------------------------------- 1.7 master prompt: numbered save migrations (migrations.py)
+import migrations
+migrations.install(globals())
+
+
+# ---------------------------------------------------------------- 1.7 wallet: fresh and eligible test Emblems, receipts, retry-safe wagers (wallet.py)
+import wallet
+wallet.install(globals())
+
+
+# ---------------------------------------------------------------- 1.7 test-server mode (testmode.py): only with FIFTYFIVEXTWO_TEST_SERVER=1
+import testmode
+testmode.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
