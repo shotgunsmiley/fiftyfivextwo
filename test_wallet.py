@@ -417,6 +417,29 @@ def t_series_win():
     assert books()
 
 
+def t_a41_first_choice_and_route():
+    u = fresh_user()
+    eq(S.profile_view(u)['onboard']['choice'], '', 'new player has not picked')
+    raises_bad = P['/me/onboard'](u, {'choice': 'swim'})
+    eq(raises_bad['ok'], False)
+    before = dict(S.DB.get('onboard_counts', {}))
+    r = P['/me/onboard'](u, {'choice': 'duel'})
+    eq((r['onboard']['choice'], r['onboard']['guide'], r['tutorial']), ('duel', 'arena', True))
+    eq(S.DB['onboard_counts']['duel'], before.get('duel', 0) + 1, 'first pick counted')
+    P['/me/onboard'](u, {'choice': 'mine'})
+    eq(S.DB['onboard_counts']['duel'], before.get('duel', 0) + 1, 'a second pick is not counted again')
+    eq(S.profile_view(u)['onboard']['guide'], 'mine', 'route survives (relaunch reads profile)')
+    P['/me/onboard'](u, {'arrived': 'arena'})
+    eq(S.profile_view(u)['onboard']['guide'], 'mine', 'arriving somewhere else keeps the route')
+    P['/me/onboard'](u, {'arrived': 'mine'})
+    eq(S.profile_view(u)['onboard']['guide'], '', 'arrival clears the route')
+    P['/me/onboard'](u, {'reset': True})
+    eq(S.profile_view(u)['onboard']['choice'], '', 'replay asks again')
+    t = fresh_user()
+    r = P['/me/onboard'](t, {'choice': 'tour'})
+    eq((r['onboard']['guide'], r['tutorial']), ('', False), 'tour keeps Garrick on')
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

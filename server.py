@@ -7879,6 +7879,11 @@ import testmode
 testmode.install(globals())
 
 
+# ---------------------------------------------------------------- 1.7 first visit: Mine / Duel / Explore choice and guided route (onboarding.py)
+import onboarding
+onboarding.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------

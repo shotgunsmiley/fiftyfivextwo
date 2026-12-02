@@ -63,7 +63,6 @@ func on_close() -> void:
 func _load() -> void:
 	var r: Dictionary = await M.api.get_json("/network/stats")
 	var me: Dictionary = await M.api.get_json("/node/status")
-	var sol: Dictionary = await M.api.get_json("/solana/mine")
 	UI.clear(body)
 	if not r.get("ok", false):
 		M.error_toast(r)
@@ -94,7 +93,8 @@ func _load() -> void:
 		var mc := UI.add_card(body, "stone")
 		UI.add_label(mc, "YOUR PHONE", 20, UI.AMBER)
 		UI.add_label(mc, "Check-ins today: %s of %s  -  earned so far: %s Emblems" % [UI.n(me.get("units_today", 0)), UI.n(me.get("daily_cap", 0)), UI.n(me.get("total_earned", 0))], 18)
-	_wallet_card(sol)
+	# 1.7: the Solana test-network card is hidden. Emblems are for fun only, with no cash value.
+	UI.add_label(body, "Emblems are an in-game balance for fun. They have no cash value and cannot be cashed out.", 15, UI.MUTED, true)
 
 
 func _wallet_card(sol: Dictionary) -> void:

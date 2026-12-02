@@ -39,8 +39,8 @@ A37,Pinned goal,4,extend,"Quests, shared goals (town_life.py)",One pinned object
 A38,Optional next goal,4,new,-,-,Suggest after repeat visits,main.gd,-,A37,dismiss keeps activity
 A39,Resume shortcut,4,new,-,-,Remember last activity,main.gd,settings,-,expired destination -> town
 A40,Phone timing,4,new,-,Needs device runs,Instrument earn-100 / qualify-100,main.gd,-,device,S23 FE medians
-A41,First choice,2,extend,"Tutorial (Old Garrick) walks mining, network, forge, arena",Mine / Duel / Explore choice,Choice card at onboarding,tutorial.gd,u.flags,-,each opens a destination
-A42,Guided destination,2,extend,tutorial.gd highlights steps,World route to the choice,Route arrow; clears on arrival,"tutorial.gd, world.gd",-,A41,interrupt restore
+A41,First choice,2,built,"Tutorial (Old Garrick) walks mining, network, forge, arena",Mine / Duel / Explore choice,Choice card at onboarding,tutorial.gd,u.flags,-,each opens a destination
+A42,Guided destination,2,built,tutorial.gd highlights steps,World route to the choice,Route arrow; clears on arrival,"tutorial.gd, world.gd",-,A41,interrupt restore
 A43,Ten-Emblem lesson,2,built,None,-,"Interactive WIN/LOSS/DRAW example: 90/19, 90/0, 100/0","screens/flowers.gd, screens/wallet_ui.gd",-,A01,wallet_e2e lesson checks
 A44,Practice flower round,2,built,None,-,"PRACTICE mode: local demo flowers, no wallet write","screens/flowers.gd, screens/wallet_ui.gd",-,-,wallet_e2e practice
 A45,Color outcomes,2,partial,Colour chips with names,Grayscale check on phone,Results say HOT (warm colour) / COLD (cool colour) / WHITE-BLACK,"screens/flowers.gd, screens/wallet_ui.gd",-,-,grayscale screenshot

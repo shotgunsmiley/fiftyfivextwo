@@ -37,6 +37,7 @@ const SCREENS := {
 	"life": preload("res://scripts/screens/life.gd"),
 }
 const TutorialScript = preload("res://scripts/tutorial.gd")
+const GuideScript = preload("res://scripts/guide.gd")
 const MinimapScript = preload("res://scripts/minimap.gd")
 const PixelFont = preload("res://scripts/pixel_font.gd")
 const PopupStyle = preload("res://scripts/popup_style.gd")
@@ -104,6 +105,7 @@ var hero_key := ""
 var pending_challenge := ""
 var pet_key := "-"
 var tutorial = null
+var guide = null           # 1.7 first-visit choice and route (guide.gd)
 var msg_log: VBoxContainer = null     # the game log: last few lines of what just happened
 var daily := {}                       # today's forecast, cart, chest, knight target, merchant (from /me)
 var forge_badge: Label = null         # the red "!" on FORGE when gear needs repair
@@ -349,23 +351,55 @@ func enter_game(prof: Dictionary, me: Dictionary = {}) -> void:
 	else:
 		_fetch_me_extras()
 	_fetch_tailor()
-	if not prof.get("tutorial", true) and tutorial == null:
-		tutorial = TutorialScript.new()
-		tutorial.setup(self)
-		tutorial.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-		tutorial.offset_top = 150 + safe_top
-		tutorial.offset_left = 16
-		tutorial.offset_right = -16
-		tutorial.finished.connect(func(): tutorial = null)
-		ui_root.add_child(tutorial)
-		tutorial.on_screen(current)
+	_first_visit(prof)
 	if live.world == 0:
 		choose_world(true)
 	ps.apply()
 	# 1.5: ask once how windows should open (not during the tutorial, not over another window)
 	get_tree().create_timer(8.0).timeout.connect(func():
-		if tutorial == null:
+		if tutorial == null and (guide == null or guide.dest == ""):
 			ps.first_run_prompt())
+
+
+# 1.7 (A41/A42): a new player picks MINE, DUEL, EXPLORE or Garrick's tour; a picked place gets a
+# glowing trail that comes back after any interruption until they get there.
+func _first_visit(prof: Dictionary) -> void:
+	if guide == null:
+		guide = GuideScript.new()
+		guide.setup(self)
+		guide.offset_top = 150 + safe_top
+		ui_root.add_child(guide)
+	var ob = prof.get("onboard")
+	if not (ob is Dictionary):
+		# an older server without the first question: Garrick's tour as before
+		if not prof.get("tutorial", true):
+			start_tutorial()
+		return
+	if not prof.get("tutorial", true):
+		if str(ob.get("choice", "")) == "tour":
+			start_tutorial()
+		elif overlay == null:
+			guide.ask()
+		return
+	var g := str(ob.get("guide", ""))
+	if g != "":
+		guide.start(g)
+	elif guide.dest != "":
+		guide.clear()
+
+
+func start_tutorial() -> void:
+	if tutorial != null:
+		return
+	tutorial = TutorialScript.new()
+	tutorial.setup(self)
+	tutorial.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	tutorial.offset_top = 150 + safe_top
+	tutorial.offset_left = 16
+	tutorial.offset_right = -16
+	tutorial.finished.connect(func(): tutorial = null)
+	ui_root.add_child(tutorial)
+	tutorial.on_screen(current)
 
 
 func _set_hud_visible(v: bool) -> void:
@@ -801,6 +835,8 @@ func open_panel(pname: String) -> void:
 	_after_sheet_change()
 	node.set_active(pname == "mine" or pname == "expedition")
 	tutorial_event("open_" + pname)
+	if guide != null:
+		guide.on_open(pname)
 	_mark_nav("settings" if pname == "profile" and screen.tab == "settings" else pname)
 	live.set_busy(pname)
 	if not pname in ["menu", "layout"]:

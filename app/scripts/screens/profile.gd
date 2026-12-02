@@ -295,7 +295,7 @@ func _node_card() -> void:
 		UI.add_label(c, "Recent node rewards", 18, UI.GOLD)
 		for x in rw.slice(0, 6):
 			UI.add_label(c, "+%s Emblems for %s units" % [UI.n(x["emblems"]), UI.n(x["units"])], 16, UI.MUTED)
-	await _devnet_card()
+	# 1.7: the Solana devnet card is hidden (Emblems are for fun only, no blockchain)
 
 
 # Emblems on Solana devnet: a test token minted only by node rewards, sent to your own wallet.
@@ -460,7 +460,10 @@ func _settings() -> void:
 	var tut := UI.add_button(c2, "SHOW THE TUTORIAL AGAIN", "stone", 50, 18)
 	tut.pressed.connect(func():
 		await M.api.post("/me/flags", {"tutorial": false})
+		await M.api.post("/me/onboard", {"reset": true})    # 1.7: ask the first question again
 		M.profile["tutorial"] = false
+		if M.profile.has("onboard"):
+			M.profile["onboard"]["choice"] = ""
 		M.close_panel()
 		M.enter_game(M.profile))
 	var out := UI.add_button(c2, "LOG OUT", "red", 60, 22)
