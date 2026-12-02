@@ -42,9 +42,11 @@ func _notification(what: int) -> void:
 
 
 func shown() -> bool:
-	if M.hud_held or M.simple_mine:
+	if M.hud_held or M.simple_mine or M.current != "":
 		return false
-	return M.current in ["", "mine"]
+	if M.guide != null and str(M.guide.dest) != "":
+		return false
+	return true
 
 
 func tick(delta: float) -> void:
@@ -109,51 +111,19 @@ func _run_text() -> String:
 
 func render() -> void:
 	UI.clear(box)
-	run_btn = UI.add_button(box, _run_text(), "amber" if not run.is_empty() else "dark", 40, 15)
-	run_btn.pressed.connect(_on_run)
-	var rp := str(resume.get("place", "town"))
-	if rp != "town" and M.current == "" and not (rp in ["mine", "fault"] and not run.is_empty()):
-		var rb := UI.add_button(box, "RESUME: %s" % str(resume.get("label", rp)), "teal", 40, 15)
-		rb.pressed.connect(func(): M.go(rp if rp != "fault" else "mine"))
+	run_btn = null
+	# One line on the world. Everything else lives on a page, not in a stack of banners.
+	if not run.is_empty():
+		run_btn = UI.add_button(box, _run_text(), "amber", 44, 16)
+		run_btn.pressed.connect(_on_run)
+		return
 	var p = goal.get("pinned")
 	if typeof(p) == TYPE_DICTIONARY:
-		var txt := "GOAL: %s  %d/%d" % [str(p["title"]), int(p["progress"]), int(p["target"])]
+		var txt := "%s  %d/%d" % [str(p["title"]), int(p["progress"]), int(p["target"])]
 		if bool(p.get("done", false)):
-			txt = "GOAL DONE: %s - PICK NEXT" % str(p["title"])
-		var gb := UI.add_button(box, txt, "green" if bool(p.get("done", false)) else "stone", 40, 15)
+			txt = "DONE: %s" % str(p["title"])
+		var gb := UI.add_button(box, txt, "green" if bool(p.get("done", false)) else "stone", 44, 16)
 		gb.pressed.connect(_pick)
-	elif not goal.get("choices", []).is_empty():
-		var pb := UI.add_button(box, "PIN A GOAL", "stone", 40, 15)
-		pb.pressed.connect(_pick)
-	if M.current == "":
-		var ob := UI.add_button(box, "ORDERS", "amber", 40, 15)
-		ob.pressed.connect(func(): M.open_panel("orders"))
-		if not notices.is_empty():
-			var n: Dictionary = notices[0]
-			var Arena = load("res://scripts/screens/arena.gd")
-			var nb2 := UI.add_button(box, "%s: %s  %s" % ["RIVALRY" if str(n.get("kind", "")) == "rivalry" else "MEETUP", str(n.get("title", "")), Arena.local_when(int(n["t"]))], "dark", 40, 14)
-			nb2.pressed.connect(func(): M.sheets.open_notice(n))
-		var sr := UI.add_row(box, 4)
-		var wb := UI.add_button(sr, "WATCH DUELS", "stone", 40, 14)
-		wb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wb.pressed.connect(func(): M.sheets.open_watch())
-		var db := UI.add_button(sr, "DIARY", "stone", 40, 14)
-		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		db.pressed.connect(func(): M.sheets.open_diary())
-		var gb2 := UI.add_button(sr, "GUIDES", "stone", 40, 14)
-		gb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		gb2.pressed.connect(func(): M.sheets.open_guides())
-	var sg = goal.get("suggest")
-	if typeof(sg) == TYPE_DICTIONARY and M.current == "":
-		var row := UI.add_row(box, 4)
-		var place := str(sg["place"])
-		var tb := UI.add_button(row, "TRY %s?" % str(sg["label"]), "teal", 40, 14)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.pressed.connect(func(): M.go(place if place != "fault" else "mine"))
-		var nb := UI.add_button(row, "NO THANKS", "stone", 40, 14)
-		nb.pressed.connect(func():
-			await M.api.post("/goal/suggest/dismiss", {})
-			await refresh())
 
 
 func _on_run() -> void:

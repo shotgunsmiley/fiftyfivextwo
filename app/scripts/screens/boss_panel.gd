@@ -45,7 +45,7 @@ func init(m) -> void:
 	clock = UI.add_label(top, "", 20, UI.MUTED)
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hp_bar = UI.add_bar(self, 1.0, hp_col, 22)
-	hp_label = UI.add_label(self, "", 17, UI.WHITE, true)
+	hp_label = UI.add_label(self, "", 17, UI.INK, true)
 	trick = UI.add_label(self, "", 18, UI.AMBER, true)
 	trick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud = FightHud.new()
@@ -59,7 +59,7 @@ func init(m) -> void:
 	strike_btn = UI.add_button(srow, "STRIKE", "red", 88, 36)
 	strike_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strike_btn.button_down.connect(_on_strike)
-	result = UI.add_label(self, "", 20, UI.WHITE, true)
+	result = UI.add_label(self, "", 20, UI.INK, true)
 	var lower := VBoxContainer.new()
 	add_child(lower)
 	hud.setup(M, srow, lower)

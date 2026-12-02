@@ -142,7 +142,7 @@ func on_open(pname: String) -> void:
 
 func _build_chip() -> void:
 	chip = PanelContainer.new()
-	chip.add_theme_stylebox_override("panel", UI.box(Color(0.07, 0.08, 0.1, 0.92), UI.GOLD, 3, 10))
+	chip.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 3, 4))
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	chip.visible = false
 	add_child(chip)
@@ -150,7 +150,7 @@ func _build_chip() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	chip.add_child(row)
-	chip_text = UI.add_label(row, "", 20, UI.GOLD)
+	chip_text = UI.add_label(row, "", 20, UI.INK)
 	chip_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chip_text.autowrap_mode = TextServer.AUTOWRAP_OFF
 	chip_text.clip_text = true

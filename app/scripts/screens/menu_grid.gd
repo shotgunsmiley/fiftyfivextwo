@@ -32,6 +32,9 @@ func on_open() -> void:
 		if k in bar:
 			continue
 		_tile(k)
+	_tool("scroll", "DIARY", func(): M.sheets.open_diary())
+	_tool("scroll", "GUIDES", func(): M.sheets.open_guides())
+	_tool("swords", "WATCH", func(): M.sheets.open_watch())
 
 
 func on_close() -> void:
@@ -43,7 +46,7 @@ func _tile(key: String) -> void:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.custom_minimum_size = Vector2(0, 100)
-	p.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.OUTLINE, 3))
+	p.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 3))
 	grid.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
@@ -53,7 +56,7 @@ func _tile(key: String) -> void:
 	var ic := UI.add_icon(v, d[0], 44)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var l := UI.add_label(v, d[1], 16, UI.WHITE, true)
+	var l := UI.add_label(v, d[1], 16, UI.INK, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if key == "forge" and M.forge_badge != null and M.forge_badge.visible:
 		l.text = d[1] + " !"
@@ -65,4 +68,30 @@ func _tile(key: String) -> void:
 		M.play("click")
 		M.close_panel()
 		M.nav_to(key))
+	p.add_child(b)
+
+
+func _tool(icon_name: String, label: String, on_press: Callable) -> void:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.custom_minimum_size = Vector2(0, 100)
+	p.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 3))
+	grid.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	var ic := UI.add_icon(v, icon_name, 44)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var l := UI.add_label(v, label, 16, UI.INK, true)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func():
+		M.play("click")
+		M.close_panel()
+		on_press.call())
 	p.add_child(b)

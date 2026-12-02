@@ -452,7 +452,7 @@ func _build_hud() -> void:
 		sheets.setup(self)
 	UI.add_space(layout, int(safe_top))
 	top_bar = PanelContainer.new()
-	top_bar.add_theme_stylebox_override("panel", UI.box(Color("#2b2724"), UI.AMBER, 4, 4))
+	top_bar.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 4, 4))
 	layout.add_child(top_bar)
 	# 1.3: one slim row. The ore counters fold into the ORE button unless LAYOUT says always show them.
 	var tv := VBoxContainer.new()
@@ -470,7 +470,7 @@ func _build_hud() -> void:
 		play("click")
 		counters_open = not counters_open
 		_apply_counters())
-	hud["level"] = UI.add_label(r1, "", 17, UI.TEAL_L)
+	hud["level"] = UI.add_label(r1, "", 17, UI.INK)
 	hud["level"].horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# 1.4: which world you are on and how many are around you; tap to switch worlds
 	hud["world"] = UI.add_button(r1, "WORLD", "stone", 44, 16)
@@ -508,7 +508,7 @@ func _build_hud() -> void:
 	content.add_child(toast_label)
 	_build_world_overlay()
 	nav_bar = PanelContainer.new()
-	nav_bar.add_theme_stylebox_override("panel", UI.box(Color("#1f2328"), UI.OUTLINE, 4))
+	nav_bar.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 4))
 	layout.add_child(nav_bar)
 	nav_row = HBoxContainer.new()
 	nav_row.add_theme_constant_override("separation", 4)
@@ -566,17 +566,8 @@ func _apply_counters() -> void:
 	counters_btn.text = "ORE -" if counters_open else "ORE +"
 
 
-func is_short(pname: String) -> bool:
-	if ps != null:
-		var o: int = ps.short_override(pname)
-		if o != -1:
-			return o == 1
-	if pname in FIXED_SHORT:
-		return true
-	if pname in SHEET_PANELS:
-		var sh = settings.get("sheet", {})
-		var d := "short" if pname in SHORT_DEFAULT else "tall"
-		return str(sh.get(pname, d) if typeof(sh) == TYPE_DICTIONARY else d) == "short"
+func is_short(_pname: String) -> bool:
+	# Pages replace the view. A half-sheet left the banners, the log, and the menu all open at once.
 	return false
 
 
@@ -632,7 +623,7 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.custom_minimum_size = Vector2(0, 84)
-	p.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.OUTLINE, 3))
+	p.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 3))
 	parent.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
@@ -640,7 +631,7 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 	p.add_child(v)
 	var ic := UI.add_icon(v, icon_name, 40)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := UI.add_label(v, label, 16, UI.WHITE, true)
+	var l := UI.add_label(v, label, 16, UI.INK, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b := Button.new()
 	b.flat = true
@@ -659,7 +650,7 @@ func _nav_item(parent: Node, key: String, icon_name: String, label: String) -> P
 func _mark_nav(active: String) -> void:
 	for k in nav_buttons.keys():
 		var p: PanelContainer = nav_buttons[k]
-		p.add_theme_stylebox_override("panel", UI.box(Color("#5a4618") if k == active else UI.PANEL, UI.AMBER if k == active else UI.OUTLINE, 3))
+		p.add_theme_stylebox_override("panel", UI.box(UI.AMBER if k == active else UI.CREAM, UI.INK, 3))
 
 
 func update_hud() -> void:
@@ -855,7 +846,7 @@ func open_panel(pname: String) -> void:
 	if screen.get_parent() == null:
 		var holder := PanelContainer.new()
 		holder.name = "Holder"
-		holder.add_theme_stylebox_override("panel", UI.box(UI.CREAM if pname == "mine" else Color(0.11, 0.12, 0.14, 0.94), UI.INK if pname == "mine" else UI.AMBER, 4, 0))
+		holder.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.INK, 4, 0))
 		holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		holder.offset_left = 10
 		holder.offset_right = -10
@@ -1137,7 +1128,7 @@ func log_msg(text: String, color: Color = UI.WHITE) -> void:
 	l.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	msg_log.add_child(l)
-	while msg_log.get_child_count() > 4:
+	while msg_log.get_child_count() > 1:
 		var old := msg_log.get_child(0)
 		msg_log.remove_child(old)
 		old.queue_free()

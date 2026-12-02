@@ -27,7 +27,7 @@ func init(m) -> void:
 	back.custom_minimum_size = Vector2(120, 50)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	back.pressed.connect(func(): M.go("mine"))
-	info = UI.add_label(self, "Cast your line, wait for the bobber to dip, then REEL fast.", 20, UI.WHITE, true)
+	info = UI.add_label(self, "Cast your line, wait for the bobber to dip, then REEL fast.", 20, UI.INK, true)
 	cast_btn = UI.add_button(self, "CAST", "teal", 110, 38)
 	cast_btn.button_down.connect(_press)
 	UI.add_label(self, "Faster hands catch rarer fish.", 15, UI.MUTED, true)

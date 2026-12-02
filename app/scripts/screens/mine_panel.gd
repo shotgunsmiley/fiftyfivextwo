@@ -88,6 +88,10 @@ var fault_ui = null
 const Fault = preload("res://scripts/screens/fault.gd")
 var ore_row: HBoxContainer
 var more_row: HBoxContainer
+var page_row: HBoxContainer
+var swing_tab: Button
+var jobs_tab: Button
+var page := "swing"
 var steady_label: Label
 var steady_sid := ""
 var steady_t := 0.0
@@ -102,6 +106,11 @@ func init(m) -> void:
 	M = m
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 10)
+	page_row = UI.add_row(self, 6)
+	swing_tab = UI.add_button(page_row, "SWING", "amber", 48, 18)
+	jobs_tab = UI.add_button(page_row, "JOBS", "stone", 48, 18)
+	swing_tab.pressed.connect(func(): _show_page("swing"))
+	jobs_tab.pressed.connect(func(): _show_page("jobs"))
 	var top := UI.add_row(self)
 	vein_label = UI.add_label(top, "Coal Seam", 26, UI.GOLD)
 	info = UI.add_label(top, "", 18, UI.MUTED)
@@ -184,18 +193,35 @@ func _fresh() -> bool:
 	return true
 
 
+func _show_page(p: String) -> void:
+	page = "swing" if _fresh() else p
+	var swing := page == "swing"
+	bar.visible = swing
+	strike_btn.visible = swing
+	hp_bar.visible = swing
+	result.visible = swing
+	info.visible = swing
+	if daily_row != null:
+		daily_row.visible = swing
+	ore_row.visible = not swing
+	more_row.visible = not swing
+	fault_btn.visible = not swing
+	node_label.visible = not swing
+	steady_label.visible = not swing and steady_label.text != ""
+	jobs_tab.visible = not _fresh()
+	page_row.visible = not _fresh()
+	UI.style_button(swing_tab, "amber" if swing else "stone")
+	UI.style_button(jobs_tab, "amber" if not swing else "stone")
+
+
 func _apply_fresh() -> void:
 	var fresh := _fresh()
 	M.simple_mine = fresh
-	if ore_row != null:
-		ore_row.visible = not fresh
-	if more_row != null:
-		more_row.visible = not fresh
-	if fault_btn != null:
-		fault_btn.visible = not fresh
 	if fresh:
 		result.text = "Swing the coal."
 		result.add_theme_color_override("font_color", UI.INK)
+		page = "swing"
+	_show_page(page)
 	if M.loop_bar != null:
 		M.loop_bar.visible = M.loop_bar.shown()
 
