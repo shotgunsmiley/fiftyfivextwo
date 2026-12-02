@@ -7864,6 +7864,11 @@ import player_bots
 player_bots.install(globals())
 
 
+# ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py): FIFTYFIVEXTWO_GRANTS env
+import admin_grant
+admin_grant.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
