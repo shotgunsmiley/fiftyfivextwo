@@ -257,7 +257,7 @@ func on_sky(hor: Color, day: float, night: float, dusk: float) -> void:
 	MB.set_glow_param("boost", 1.0 + 0.35 * night)
 	# paper characters: painted colour tinted by the hour (warm at dusk, moonlit blue at night)
 	var pt := Color(1, 1, 1).lerp(Color("#ffd9b0"), dusk * 0.5).lerp(Color("#7d8fbf"), night * 0.85)
-	PaperHeroScript.paper_material().set_shader_parameter("tint", pt)
+	PaperHeroScript.set_tint(pt)
 	if particles != null:
 		_style_particles()
 

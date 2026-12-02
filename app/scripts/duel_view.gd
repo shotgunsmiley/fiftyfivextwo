@@ -11,6 +11,7 @@ extends SubViewportContainer
 signal round_done(winner: String)
 
 const HeroScript = preload("res://scripts/hero.gd")
+const Person = preload("res://scripts/paper/person.gd")
 
 const ME_HOME := Vector3(-1.05, 0, 0)
 const OP_HOME := Vector3(1.05, 0, 0)
@@ -70,10 +71,12 @@ func setup(m, me_look: Dictionary, me_tier: String, opp_name: String, op_look: D
 	sun.light_color = Color("#ffe2b8")
 	vp.add_child(sun)
 	_build_arena()
-	me = HeroScript.new()
+	me = Person.make()
+	if Person.paper:
+		me.wear_cap = true
 	vp.add_child(me)
 	me.build(me_look, me_tier)
-	op = HeroScript.new()
+	op = Person.make()
 	vp.add_child(op)
 	op.build(op_look, "iron")
 	_place()

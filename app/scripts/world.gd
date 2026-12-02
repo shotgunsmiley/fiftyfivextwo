@@ -22,6 +22,7 @@ const MD = preload("res://scripts/model_data.gd")
 const MB = preload("res://scripts/mesh_builder.gd")
 const HeroScript = preload("res://scripts/hero.gd")
 const PaperHeroScript = preload("res://scripts/paper/paper_hero.gd")
+const Person = preload("res://scripts/paper/person.gd")
 const MonsterScript = preload("res://scripts/monster.gd")
 const SKY_SHADER = preload("res://shaders/sky.gdshader")
 const WATER_SHADER = preload("res://shaders/water.gdshader")
@@ -220,8 +221,11 @@ func _ready() -> void:
 	area_root = Node3D.new()
 	add_child(area_root)
 	hero = (PaperHeroScript if art_style == "paper" else HeroScript).new()
+	if art_style == "paper":
+		hero.wear_cap = true       # your miner's cap
 	add_child(hero)
 	MB.set_paper(art_style == "paper")
+	Person.paper = art_style == "paper"
 	others = preload("res://scripts/remote_players.gd").new()
 	add_child(others)
 	others.setup(self)
@@ -246,11 +250,14 @@ func set_art_style(style: String) -> void:
 		return
 	art_style = style
 	MB.set_paper(style == "paper")
+	Person.paper = style == "paper"
 	if hero == null:
 		return
 	_stop_hero_walk()
 	var old: Node3D = hero
 	var nh = (PaperHeroScript if style == "paper" else HeroScript).new()
+	if style == "paper":
+		nh.wear_cap = true
 	add_child(nh)
 	nh.transform = old.transform
 	for c in old.get_children():
@@ -262,6 +269,12 @@ func set_art_style(style: String) -> void:
 	rod = null
 	if area == "lake":
 		_hold_rod(true)
+	# everyone else switches too: other players come back in the new style on the next update,
+	# and the place is rebuilt so its townsfolk, shopkeepers and fighters do
+	if area != "":
+		var a := area
+		area = ""                  # show_area skips the place you are already in
+		show_area(a, area_opts)
 
 
 func show_area(area_name: String, opts: Dictionary = {}) -> void:
@@ -653,7 +666,7 @@ func _spawn_townsfolk() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2007
 	for i in range(5):
-		var n = HeroScript.new()
+		var n = Person.make()
 		area_root.add_child(n)
 		n.build(HeroScript.random_look(rng), "starter")
 		var w: Array = MD.WANDER[i * 2 % MD.WANDER.size()]
@@ -2106,7 +2119,7 @@ func _spawn_merchant() -> void:
 		merchant = null
 	if not merchant_here or area != "town":
 		return
-	merchant = HeroScript.new()
+	merchant = Person.make()
 	area_root.add_child(merchant)
 	merchant.build({"skin": 3, "hair_style": 3, "hair_color": 4, "shirt": 8, "pants": 2, "accent": 1, "face": 4}, "starter")
 	merchant.set_tool("none")
@@ -2442,7 +2455,7 @@ func _update_fighters() -> void:
 		var dir := base.rotated(Vector3.UP, ang)
 		var at := BOSS_POS + dir * (boss_reach() + 0.15)
 		if not fighters.has(nm):
-			var h = HeroScript.new()
+			var h = Person.make()
 			area_root.add_child(h)
 			var look = row.get("look", {})
 			h.build(look if typeof(look) == TYPE_DICTIONARY else {}, "iron")
@@ -2526,7 +2539,7 @@ func set_brightness(b: float) -> void:
 # People who live in Sand Duel and at the Ultimate Exchange: a healer at the hall door,
 # two sparring duellists in the middle pit, a flower host on the green, clerks in the booths.
 func _folk(look: Dictionary, at: Vector3, face: Vector3, tool := "") -> Node3D:
-	var n = HeroScript.new()
+	var n = Person.make()
 	area_root.add_child(n)
 	n.build(look, "starter")
 	n.position = at

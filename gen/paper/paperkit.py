@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage
 
+HOLE = -1
 INK = np.array([46, 30, 20]) / 255.0
 BORDER = np.array([247, 240, 222]) / 255.0
 CUT = np.array([196, 184, 158]) / 255.0
@@ -120,8 +121,15 @@ class Solid:
         return hit, z, phi, n
 
 
-def render_piece(solids, a, palette, ppm=320, ss=3, border_px=3.6, ink_px=1.9, line_px=1.05, seed=1):
-    """solids: list of Solid drawn as one paper piece. Returns (RGBA PIL image, pivot (px, py))."""
+def render_piece(solids, a, palette, ppm=320, ss=3, border_px=3.6, ink_px=1.9, line_px=1.05, seed=1,
+                 occluders=(), slots=None):
+    """solids: list of Solid drawn as one paper piece. Returns (RGBA PIL image, pivot (px, py)).
+
+    occluders: solids that hide what is behind them but are not drawn (hair over a head: the head is
+    its own piece, the hair piece only keeps what shows in front of it).
+    A material may return HOLE (-1) where a solid is open (a hood's face opening).
+    slots: one recolour slot per palette index (0 = keep the paint). Then a third value is returned:
+    an L image of slot * 32 per pixel, for the game to tint skin, hair and clothes per person."""
     a = math.radians(a)
     x0 = min(s.bounds(a)[0] for s in solids)
     x1 = max(s.bounds(a)[1] for s in solids)
@@ -140,6 +148,11 @@ def render_piece(solids, a, palette, ppm=320, ss=3, border_px=3.6, ink_px=1.9, l
     mid = np.zeros(X.shape, dtype=int)
     nrm = np.zeros(X.shape + (3,))
     shade_k = np.ones(X.shape)
+    for o in occluders:
+        hit, z, phi, n = o.cast(X, Y, a)
+        take = hit & (z > best_z)
+        best_z = np.where(take, z, best_z)
+        sid = np.where(take, -2, sid)
     for i, s in enumerate(solids):
         hit, z, phi, n = s.cast(X, Y, a)
         take = hit & (z > best_z)
@@ -148,6 +161,7 @@ def render_piece(solids, a, palette, ppm=320, ss=3, border_px=3.6, ink_px=1.9, l
         m = s.mat(phi, Y)
         if np.isscalar(m) or np.ndim(m) == 0:
             m = np.full(X.shape, int(m))
+        take &= m != HOLE
         best_z = np.where(take, z, best_z)
         sid = np.where(take, i, sid)
         mid = np.where(take, m, mid)
@@ -212,7 +226,12 @@ def render_piece(solids, a, palette, ppm=320, ss=3, border_px=3.6, ink_px=1.9, l
     arr[..., 3] = np.where(arr[..., 3] > 0.5, 1.0, arr[..., 3] * 2 * arr[..., 3])
     img = Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8), "RGBA")
     piv = (-x0 * ppm, y1 * ppm)
-    return img, piv
+    if slots is None:
+        return img, piv
+    sl = np.array(slots)[np.clip(mid, 0, len(slots) - 1)]
+    sl = np.where(alpha, sl, 0)
+    mimg = Image.fromarray((sl * 32).astype(np.uint8), "L").resize((W, H), Image.NEAREST)
+    return img, piv, mimg
 
 
 def smooth(e0, e1, x):
@@ -253,3 +272,12 @@ def pack(images, width=2048, gap=4):
     for n, (rx, ry, w, h) in rects.items():
         atlas.paste(images[n], (rx, ry))
     return bleed(atlas), rects
+
+
+def pack_masks(masks, rects, size):
+    """the recolour masks, placed exactly where pack() put their pieces"""
+    out = Image.new("L", size, 0)
+    for n, (rx, ry, w, h) in rects.items():
+        if n in masks:
+            out.paste(masks[n], (rx, ry))
+    return out

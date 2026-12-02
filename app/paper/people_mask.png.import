@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4ny16gptdoho"
-path="res://.godot/imported/atlas_miner.png-729553cb61738601a0ab9aedc943d0ce.ctex"
+uid="uid://u1ktwhtu52py"
+path="res://.godot/imported/people_mask.png-2efadb9e3e28b7339ab20d134aa8b5e6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://paper/atlas_miner.png"
-dest_files=["res://.godot/imported/atlas_miner.png-729553cb61738601a0ab9aedc943d0ce.ctex"]
+source_file="res://paper/people_mask.png"
+dest_files=["res://.godot/imported/people_mask.png-2efadb9e3e28b7339ab20d134aa8b5e6.ctex"]
 
 [params]
 
@@ -21,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -31,4 +31,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1
