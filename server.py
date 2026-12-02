@@ -7884,6 +7884,11 @@ import onboarding
 onboarding.install(globals())
 
 
+# ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py, env FIFTYFIVEXTWO_GRANTS)
+import admin_grant
+admin_grant.install(globals())
+
+
 # ---------------------------------------------------------------------------
 # START
 # ---------------------------------------------------------------------------
