@@ -171,19 +171,20 @@ def t_kept_company():
 def t_chat_reply():
     calls = []
 
-    def fake(system, chat, name):
-        calls.append((system, chat, name))
+    def fake(system, chat, name, why='room', to='', heard=''):
+        calls.append((system, chat, name, why, to, heard))
         return '%s: lol yeah the crystal vein is rough today' % name
     B._groq = fake
     os.environ['GROQ_API_KEY'] = 'test'
     g = human()
     S.live_join(g, {'w': 1, 'a': 'town', 'x': 0, 'z': 6.5}, 'poll')
     name = next(b for b in B.BOTS.values() if b.rec['world'] == 1 and b.online()).name
+    del B.BRAIN_Q[:]
     before = len(S.DB['messages'])
     S.DB['users'][g['uid']]['last_chat'] = 0
     P['/chat/send'](g, {'channel': 'lobby', 'text': 'hey %s how is mining going?' % name})
-    job = B.BRAIN_Q[0]
-    assert job['uid'] == S.DB['names'][name.lower()]
+    job = [j for j in B.BRAIN_Q if j['why'] == 'named'][0]
+    assert job['uid'] == S.DB['names'][name.lower()] and job['to'] == g['username'] and 'mining' in job['heard'], job
     # run the brain once by hand
     import threading
     th = threading.Thread(target=B.brain_loop, daemon=True)
@@ -197,8 +198,15 @@ def t_chat_reply():
     assert calls and said, (calls, said)
     said = [m for m in said if m['text'] == 'lol yeah the crystal vein is rough today']
     assert said, 'model line not posted'
-    assert 'Never say you are an AI' in calls[0][0] and any('Gage55' in x for x in calls[0][1])
-    return '%s answered with the model: "%s"' % (name, said[-1]['text'])
+    named = [c for c in calls if c[3] == 'named']
+    assert named and 'Never say you are an AI' in named[0][0] and any('Gage55' in x for x in named[0][1])
+    # with the model off, a player still gets an answer that uses their name
+    os.environ['GROQ_API_KEY'] = ''
+    bot = B.BOTS[S.DB['names'][name.lower()]]
+    r = B.fallback_reply(bot, 'room', 'Gage55', 'hiii')
+    assert 'Gage55' in r, r
+    return '%s answered with the model: "%s"; %d model calls (replies, banter, greetings); fallback: "%s"' % (
+        name, said[-1]['text'], len(calls), r)
 
 
 def t_duel_human():

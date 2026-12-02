@@ -16,7 +16,7 @@ Switches (Render > Environment):
   GROQ_API_KEY                     lets bots answer players with the model; without it they use the line pool
   FIFTYFIVEXTWO_BOT_MODEL          model id (default openai/gpt-oss-20b)
   FIFTYFIVEXTWO_BOT_LLM_DAY        most model replies per day (default 800; Groq's free plan allows 1,000)
-  FIFTYFIVEXTWO_BOTS_WITH_PLAYER   bots kept online in a world while a real player is there (default 4)
+  FIFTYFIVEXTWO_BOTS_WITH_PLAYER   bots kept online in a world while a real player is there (default 8)
 """
 import os, json, math, time, random, threading, hashlib, secrets, datetime, re, traceback
 import urllib.request
@@ -32,7 +32,7 @@ CW = None
 HERE = os.path.dirname(os.path.abspath(__file__))
 PER_CITY = 5
 STEP = 0.1                                   # bot loop tick, seconds
-KEEP_WITH_PLAYER = int(os.environ.get('FIFTYFIVEXTWO_BOTS_WITH_PLAYER', '4'))
+KEEP_WITH_PLAYER = int(os.environ.get('FIFTYFIVEXTWO_BOTS_WITH_PLAYER', '8'))
 LLM_DAY = int(os.environ.get('FIFTYFIVEXTWO_BOT_LLM_DAY', '800'))
 LLM_MIN_GAP = 2.5                            # seconds between model calls (Groq free: 30 a minute)
 MODEL = os.environ.get('FIFTYFIVEXTWO_BOT_MODEL', 'openai/gpt-oss-20b').strip()
@@ -418,9 +418,13 @@ class Bot:
             return
         self.duel_step(t)
         if t >= self.next_chat:
-            self.next_chat = t + self.rng.uniform(150, 600) / max(0.2, self.chat_rate)
+            busy = bool(real_players(self.rec['world']))
+            self.next_chat = t + self.rng.uniform(50, 200 if busy else 400) / max(0.2, self.chat_rate)
             if not self.duel:
-                self.say(self.line({'mine': 'mine', 'hall': 'hall', 'trade': 'trade'}.get(self.act, 'town')))
+                if busy and llm_ok() and self.rng.random() < 0.25:
+                    ask_brain(self, 'lobby', S.real_channel(self.u, 'lobby'), 'ambient')
+                else:
+                    self.say(self.line({'mine': 'mine', 'hall': 'hall', 'trade': 'trade'}.get(self.act, 'town')))
         if t < self.next:
             return
         if self.duel:
@@ -933,22 +937,40 @@ def _recent(channel, n=10):
     return out[-n:]
 
 
-def ask_brain(bot, channel_send, channel_real, why):
+def ask_brain(bot, channel_send, channel_real, why, to='', heard='', depth=0):
     """Queue a model reply. Falls back to a pool line when the model is off or out of budget."""
     with BRAIN_LOCK:
-        if len(BRAIN_Q) > 12:
+        if len(BRAIN_Q) > 16:
             return
-        BRAIN_Q.append({'uid': bot.uid, 'send': channel_send, 'real': channel_real, 'why': why,
-                        'sys': _facts(bot), 'chat': _recent(channel_real), 't': time.time()})
+        job = {'uid': bot.uid, 'send': channel_send, 'real': channel_real, 'why': why, 'to': to,
+               'heard': heard, 'depth': depth, 'sys': _facts(bot), 'chat': _recent(channel_real), 't': time.time()}
+        if why in ('named', 'dm', 'room'):           # a real player waiting on an answer goes ahead of small talk
+            at = next((i for i, j in enumerate(BRAIN_Q) if j['why'] not in ('named', 'dm', 'room')), len(BRAIN_Q))
+            BRAIN_Q.insert(at, job)
+        else:
+            BRAIN_Q.append(job)
     BRAIN_EVT.set()
 
 
-def _groq(system, chat, name):
+ASKS = {
+    'ambient': 'Say something to the chat that keeps the conversation going: react to what people said, or ask '
+               'someone a question about what they are doing in the game.',
+    'banter': 'Answer %(to)s directly and keep the chat going, like friends chatting while they play.',
+    'greet': '%(to)s just came online. Welcome them by name like a friendly regular and ask what they are up to.',
+    'room': '%(to)s just said: "%(heard)s". Reply to them by name and keep the conversation going; '
+            'if they asked something, answer it.',
+    'named': '%(to)s is talking to you and said: "%(heard)s". Answer them directly by name.',
+    'dm': '%(to)s sent you a private message: "%(heard)s". Answer it.',
+}
+
+
+def _groq(system, chat, name, why='room', to='', heard=''):
     key = os.environ.get('GROQ_API_KEY', '').strip()
+    ask = ASKS.get(why, ASKS['room']) % {'to': to or 'someone', 'heard': heard[:150]}
     body = {'model': MODEL, 'temperature': 0.9, 'max_completion_tokens': 400,
             'messages': [{'role': 'system', 'content': system},
                          {'role': 'user', 'content': 'Recent chat:\n' + ('\n'.join(chat) or '(quiet)') +
-                          '\n\nWrite %s\'s next chat message only.' % name}]}
+                          '\n\n' + ask + '\nWrite %s\'s next chat message only.' % name}]}
     if 'gpt-oss' in MODEL:
         body['reasoning_effort'] = 'low'
         body['include_reasoning'] = False
@@ -968,6 +990,64 @@ def clean(text, name):
     if re.search(r'(?i)\b(as an ai|language model|i am an ai|i\'m an ai|chatgpt|openai|assistant)\b', text):
         return ''
     return text[:120]
+
+
+FALLBACK = {
+    'greet': ['hey {to}!', 'yo {to}, welcome back', 'oh hey {to}, what you up to', '{to}! perfect timing, mine is busy',
+              'evening {to}', 'sup {to}, hows it going'],
+    'hello': ['hey {to}', 'yo {to}', 'hi {to}! you mining tonight?', 'hey hey {to}', 'sup {to}, hows your day'],
+    'question': ['good q {to}, i think the guide in town knows', 'not sure {to}, try asking the foreman',
+                 'idk {to} tbh, what did you try', 'hmm {to} i would check the notice board', 'ask me after this vein {to} lol'],
+    'room': ['haha true {to}', 'facts {to}', 'lol {to}', 'same here {to}', 'oh nice {to}', 'how far are you {to}?',
+             'what level are you now {to}', 'you going for crystal {to}?', 'gl {to}', 'thats wild {to}'],
+    'ambient': ['anyone up for a duel later?', 'who else is mining rn', 'what is everyone working on',
+                'how much is iron going for today', 'this vein hates me', 'any tips for the trial at 10?'],
+    'dm': ['hey {to}!', 'whats up {to}', 'mining rn, wbu {to}', 'yo {to}, need something?'],
+}
+
+
+def fallback_reply(bot, why, to, heard):
+    """A pool line that still answers the person, for when the model is off or out of budget."""
+    low = (heard or '').lower()
+    kind = why
+    if why in ('room', 'named', 'banter'):
+        if re.search(r'\b(hi|hii+|hey+|hello|yo|sup|gm|gn|evening|morning)\b', low):
+            kind = 'hello'
+        elif '?' in low:
+            kind = 'question'
+        else:
+            kind = 'room'
+    pool = FALLBACK.get(kind, FALLBACK['room'])
+    return bot.rng.choice(pool).format(to=to or 'all')
+
+
+def chime_in(bot, real, text, depth):
+    """Bots talk to each other too, while a real player is around to see it (a short exchange, not a loop)."""
+    if depth >= 2 or not real_players(bot.rec['world']):
+        return
+    others = [x for x in BOTS.values() if x is not bot and x.online() and x.rec['world'] == bot.rec['world']]
+    if not others or random.random() > (0.45 if depth == 0 else 0.25):
+        return
+    other = random.choice(others)
+    other.later(random.uniform(6, 18), lambda: ask_brain(other, 'lobby', real, 'banter', bot.name, text, depth + 1))
+
+
+GREETED = {}
+
+
+def greet_newcomers(t, world, here):
+    """A real player comes online: a bot says hello by name (once per half hour per player)."""
+    online = [b for b in BOTS.values() if b.online() and b.rec['world'] == world]
+    if not online:
+        return
+    for c in here:
+        u = S.DB['users'].get(c.uid)
+        if not u or t - GREETED.get(c.uid, 0) < 1800:
+            continue
+        GREETED[c.uid] = t
+        b = random.choice(online)
+        b.later(random.uniform(8, 25), lambda b=b, u=u: ask_brain(b, 'lobby', S.real_channel(u, 'lobby'), 'greet',
+                                                                  u['username']))
 
 
 def brain_loop():
@@ -995,17 +1075,18 @@ def brain_loop():
             if use:
                 last = time.time()
                 try:
-                    text = clean(_groq(job['sys'], job['chat'], name), name)
+                    text = clean(_groq(job['sys'], job['chat'], name, job['why'], job.get('to', ''), job.get('heard', '')), name)
                 except Exception as e:
                     print('bots: model call failed: %r' % (e,), flush=True)
             if not text and bot is not None:
-                text = bot.rng.choice(['lol', 'true', 'haha', 'idk tbh', 'yeah', 'fr', 'nice', 'gl', 'same']) if job['why'] != 'dm' \
-                    else bot.rng.choice(['hey', 'whats up', 'yo', 'mining rn, wbu'])
+                text = fallback_reply(bot, job['why'], job.get('to', ''), job.get('heard', ''))
             if bot is None or not text:
                 continue
             delay = 1.5 + len(text) * 0.07 + bot.rng.uniform(0, 2.5)
             with S.DB_LOCK:
                 bot.later(delay, lambda b=bot, tx=text, ch=job['send']: b.say(tx, ch))
+                if job['send'] == 'lobby' and job['why'] != 'dm':
+                    chime_in(bot, job['real'], text, job.get('depth', 0))
 
 
 def on_chat(u, b, out):
@@ -1020,7 +1101,7 @@ def on_chat(u, b, out):
         other = parts[0] if len(parts) == 2 and parts[1] == u['uid'] else (parts[1] if len(parts) == 2 else '')
         bot = BOTS.get(other)
         if bot and bot.online():
-            ask_brain(bot, channel, real, 'dm')
+            ask_brain(bot, channel, real, 'dm', u['username'], text)
         return
     if channel != 'lobby':
         return
@@ -1032,9 +1113,10 @@ def on_chat(u, b, out):
     low = text.lower()
     named = [x for x in here if x.name.lower() in low or (len(x.name) > 4 and x.name.lower()[:5] in low)]
     rng = random.Random()
+    who = u['username']
     if named:
         for x in named[:2]:
-            ask_brain(x, 'lobby', real, 'named')
+            ask_brain(x, 'lobby', real, 'named', who, text)
         return
     near = []
     if c is not None:
@@ -1045,13 +1127,13 @@ def on_chat(u, b, out):
                 px, pz, _ = xc.pos()
                 if math.hypot(px - mx, pz - mz) < 12:
                     near.append(x)
-    question = '?' in low or re.search(r'\b(hi|hey|hello|yo|anyone|who|sup|gm|gn)\b', low)
-    p = 0.85 if question else 0.45
+    question = '?' in low or re.search(r'\b(hi+|hey+|hello|yo|anyone|who|sup|gm|gn)\b', low)
     pool = near or here
-    if rng.random() < p:
-        ask_brain(rng.choice(pool), 'lobby', real, 'room')
-        if question and len(pool) > 1 and rng.random() < 0.25:
-            ask_brain(rng.choice(pool), 'lobby', real, 'room')
+    first = rng.choice(pool)
+    ask_brain(first, 'lobby', real, 'room', who, text)          # a real player always gets an answer
+    rest = [x for x in here if x is not first]
+    if rest and rng.random() < (0.5 if question else 0.25):
+        ask_brain(rng.choice(rest), 'lobby', real, 'room', who, text)
 
 
 def _chat_wrap(fn):
@@ -1149,8 +1231,10 @@ def manage(t):
                     b.log_on(t + 60 * random.uniform(40, 80))     # a real player answered the War Call: the city rallies
                     b.extra_until = b.on_until
     for world in open_worlds:
-        if not real_players(world):
+        here = real_players(world)
+        if not here:
             continue
+        greet_newcomers(t, world, here)
         mine = [b for b in BOTS.values() if b.rec['world'] == world]
         online = [b for b in mine if b.online()]
         want = min(KEEP_WITH_PLAYER, len(mine))
