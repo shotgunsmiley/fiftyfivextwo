@@ -92,8 +92,12 @@ def h_seed(b, ip):
 
 
 def h_xp(u, b):
-    """Test server only: add XP to yourself (the level gates still hold it back)."""
+    """Test server only: add XP (the level gates still hold it back) and ore, {"ore": {"coal": 12}}, to yourself."""
     u['xp'] = int(u.get('xp', 0)) + max(0, min(10 ** 6, S.to_int(b.get('xp'), 0)))
+    ore = b.get('ore') if isinstance(b.get('ore'), dict) else {}
+    for k, n in ore.items():
+        if k in u['ore']:
+            u['ore'][k] += max(0, min(10 ** 4, S.to_int(n, 0)))
     S.save()
     return {'ok': True, 'xp': u['xp'], 'level': 0, 'title': ''}
 

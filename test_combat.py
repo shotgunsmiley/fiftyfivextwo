@@ -425,6 +425,64 @@ def t_d03_routes_bank_through_the_gate():
     eq((pv['level'], pv['trial']['gated']), (10, True))
 
 
+
+# ------------------------------------------------------------------ B11 branching expeditions
+BR = importlib.import_module('branches')
+
+
+def exp_clear(u):
+    for i in range(60):
+        e = u['expedition']
+        if e['cleared']:
+            return
+        ch = S.exp_view(e)['challenge']
+        best = None
+        for target in (ch['zone_center'], 2 - ch['zone_center']):
+            t = ((target - ch['offset']) % 2.0) / ch['speed'] * 1000.0
+            while t < 300:
+                t += 2.0 / ch['speed'] * 1000.0
+            best = t if best is None else min(best, t)
+        tap = int(best) + (i % 5 - 2) * 7
+        adv(tap / 1000.0 + 0.5)
+        out = P['/expedition/strike'](u, {'tap_ms': tap})
+        assert not out.get('collapsed'), 'collapsed'
+    raise AssertionError('floor never cleared')
+
+
+def t_b11_two_routes():
+    u = user()
+    u['ore']['coal'] = 60
+    P['/expedition/start'](u, {})
+    base = u['expedition']['seed']
+    exp_clear(u)
+    v = S.exp_view(u['expedition'])
+    eq([r['id'] for r in v['routes']], ['seam', 'rift'], 'fork offered')
+    raises('bad_route', lambda: P['/expedition/descend'](u, {'route': 'up'}))
+    eq((u['expedition']['seed'], u['expedition']['floor']), (base, 1), 'bad route changes nothing')
+    out = P['/expedition/descend'](u, {'route': 'rift'})
+    f = out['expedition']['challenge']
+    plain = S.exp_floor(BR.node_seed(base, ['seam']), 2)
+    eq((f['tier'], f['ore'], f['route']), (plain['tier'] + 1, 'iron', 'rift'), 'rift is the next ore up')
+    eq(out['expedition']['hp_max'], int(round(plain['hp'] * 1.3)), 'rift vein is tougher')
+    eq(S.exp_floor(BR.node_seed(base, ['rift']), 2), f, 'same path, same vein')
+    exp_clear(u)
+    oil = u['expedition']['oil']
+    out = P['/expedition/descend'](u, {'route': 'seam'})
+    eq(out['expedition']['oil'], min(100, oil + BR.SEAM_OIL), 'seam feeds the lamp')
+    eq(out['expedition']['path'], ['rift', 'seam'])
+    exp_clear(u)
+    got = P['/expedition/exit'](u, {})['banked']
+    assert got['ore'].get('iron', 0) >= 4 and got['ore'].get('coal', 0) >= 3, got
+    # a second trip down the other way
+    P['/expedition/start'](u, {})
+    exp_clear(u)
+    P['/expedition/descend'](u, {})                       # no route: the seam, as before
+    eq(u['expedition']['path'], ['seam'])
+    exp_clear(u)
+    got = P['/expedition/exit'](u, {})['banked']
+    eq(sorted(got['ore']), ['coal'], 'seam trip stays on coal')
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

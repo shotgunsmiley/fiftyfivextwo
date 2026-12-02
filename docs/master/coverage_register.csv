@@ -59,7 +59,7 @@ B07,Landmark restoration,5,extend,"World donations (/world/donate), rekindle",Vi
 B08,District gatherings,5,new,-,-,Weekly schedule by district,town_life.gd,schedule,A25,overlap routing
 B09,Cooperative shortcuts,5,new,-,-,Two complementary switches open a route,world.gd,discovery,C04,persist for participants
 B10,Fallen kingdoms,5,new,-,-,Retired territory as ruins,world.gd,snapshots,B02,old sites navigable
-B11,Branching mine expeditions,3,extend,Cave expeditions with descend/exit (server.py),Graph with alternative veins,Two-route graph,screens/expedition.gd,expedition graph,E01,complete two routes
+B11,Branching mine expeditions,3,built,Cave expeditions with descend/exit (server.py),-,"Every cleared floor forks: the Seam (+15 oil) or the Rift (next ore up, tougher); floors keyed by trip seed + path (branches.py)",screens/expedition.gd,"expedition.path, node seeds",E01,test_combat b11_two_routes; tools/expedition_e2e.gd
 B12,Roles,5,new,Townsfolk roles (visual),-,Scout/miner/smith tasks,screens/expedition.gd,roles,B11,each contributes
 B13,Commissions,5,extend,Smith's commission (town_collect.py),"Reserve inputs, atomic delivery",Player-to-player commission,screens/npc.gd,escrow,E10,cancellation
 B14,Solo supply contracts,5,extend,/town/contract,Partial delivery terms,Partial deliver,screens/npc.gd,contracts,-,partial/complete

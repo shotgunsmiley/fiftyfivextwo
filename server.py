@@ -7875,6 +7875,8 @@ import combat
 combat.install(globals())
 import loot
 loot.install(globals())          # phase 3: crawlers, drop tables, pity, group chests
+import branches
+branches.install(globals())      # phase 3: the cave forks below every floor (Seam or Rift)
 
 
 import wallet
