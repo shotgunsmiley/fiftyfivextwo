@@ -104,6 +104,7 @@ def t_d02_moves_and_counters():
     fight(u)
     seen = {}
     for _ in range(40):
+        CB.C(u)['hp'] = 100                       # repeats land unanswered; never let them knock us out
         mv = to_next(u)
         if mv['move'] in seen:
             land(u)
