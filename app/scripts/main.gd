@@ -175,7 +175,7 @@ func _ready() -> void:
 	world = WorldScript.new()
 	world.brightness = [1.0, 1.2, 1.4][clampi(int(settings.get("brightness_i", 0)), 0, 2)]
 	world.gfx_quality = str(settings.get("gfx", "auto"))
-	world.art_style = str(settings.get("art", "classic"))     # paper style prototype
+	world.art_style = str(settings.get("art", "paper"))       # 1.7: the paper look is the default
 	apply_camera_settings()
 	add_child(world)
 	world.place_tapped.connect(go)

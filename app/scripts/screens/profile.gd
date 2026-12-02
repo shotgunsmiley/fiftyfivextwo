@@ -380,8 +380,8 @@ func _settings() -> void:
 		_set_tab("settings"))
 	UI.add_label(c, "HIGH adds soft glow on lamps and crystals, floating motes and fireflies, and finer ground. LOW is smoother on older phones.", 15, UI.MUTED)
 	# paper style prototype: switch the look between the classic 3D one and paper cut-outs
-	var art: String = str(M.settings.get("art", "classic"))
-	var ab := UI.add_button(c, "ART STYLE: %s" % ("PAPER (PREVIEW)" if art == "paper" else "CLASSIC"), "teal" if art == "paper" else "stone", 60, 22)
+	var art: String = str(M.settings.get("art", "paper"))
+	var ab := UI.add_button(c, "ART STYLE: %s" % ("PAPER" if art == "paper" else "CLASSIC"), "teal" if art == "paper" else "stone", 60, 22)
 	ab.pressed.connect(func():
 		var na: String = "classic" if art == "paper" else "paper"
 		M.settings["art"] = na
