@@ -10,7 +10,7 @@ const MAX_DRAWN := 30
 const BUSY_ICONS := {"forge": "anvil", "arena": "swords", "hall": "dice", "exchange": "coin", "garden": "flower",
 	"tavern": "bubble", "board": "scroll", "market": "stall", "tailor": "scissors", "wardrobe": "hanger",
 	"network": "emblem_crystal", "profile": "star", "mine": "pickaxe", "fishing": "star", "boss": "swords",
-	"menu": "menu", "layout": "layout"}
+	"menu": "menu", "layout": "layout", "square": "banner"}     # square: an open challenge (B21)
 const SAY_SECONDS := 5.0
 const NAME_COLOR := Color("#f5e7b8")
 const FRIEND_COLOR := Color("#7fe3d3")

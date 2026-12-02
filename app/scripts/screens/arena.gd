@@ -37,6 +37,7 @@ var duel_game := "quickdraw"
 var duel_stake := 10
 var queues := {}                  # 1.8 A21: who is waiting, by game and stake
 var meetups := []
+var square := []                # B21 open challenges on the dueling square
 var challenge_name := ""
 var poll := 0.0
 var open := false
@@ -111,6 +112,9 @@ func _refresh() -> void:
 		if qs.get("ok", false):
 			queues = qs
 		var mu: Dictionary = await M.api.get_json("/arena/meetups")     # A25
+		var sq: Dictionary = await M.api.get_json("/arena/square")      # B21
+		if sq.get("ok", false):
+			square = sq.get("open", [])
 		if mu.get("ok", false):
 			meetups = mu.get("meetups", [])
 		await WUI.refresh(M, duel_stake)
@@ -213,7 +217,16 @@ func _render_duels() -> void:
 	var invites: Array = status.get("invites", [])
 	for inv in invites:
 		var ic := UI.add_card(body, "gold")
-		UI.add_label(ic, "%s challenges you: %s for %s Emblems" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])], 22, UI.GOLD)
+		var kind := str(inv.get("kind", "challenge"))
+		var head := "%s challenges you: %s for %s Emblems" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])]
+		if kind == "rematch":
+			head = "%s wants a rematch: %s for %s Emblems (same as last time or lower)" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])]
+		elif kind == "raised":
+			head = "%s wants a RAISED rematch: %s Emblems, up from %s" % [inv["from"], UI.n(inv["stake"]), UI.n(inv.get("previous", 0))]
+		UI.add_label(ic, head, 22, UI.GOLD)
+		# A27: the exact terms you are agreeing to, with their version
+		UI.add_label(ic, "Terms v%d  #%s  -  %d:%02d left%s" % [int(inv.get("v", 1)), str(inv.get("terms_hash", "")), int(inv.get("expires_in", 0)) / 60, int(inv.get("expires_in", 0)) % 60,
+			"  -  CHANGED since first sent" if int(inv.get("v", 1)) > 1 else ""], 15, UI.AMBER if int(inv.get("v", 1)) > 1 else UI.MUTED)
 		if int(inv["stake"]) > 0:
 			var ql := UI.add_label(ic, _duel_quote(int(inv["stake"])), 15, UI.CREAM)
 			ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -271,7 +284,20 @@ func _render_duels() -> void:
 		)
 	var sent: Array = status.get("sent", [])
 	for s in sent:
-		UI.add_label(body, "Waiting for %s to accept your %s challenge (%s Emblems)." % [s["to"], UI.game_name(s["game"]), UI.n(s["stake"])], 18, UI.MUTED)
+		var sc := UI.add_card(body, "stone")
+		UI.add_label(sc, "Waiting for %s to accept your %s %s (%s Emblems). Terms v%d #%s." % [s["to"], UI.game_name(s["game"]),
+			{"rematch": "rematch", "raised": "raised rematch"}.get(str(s.get("kind", "")), "challenge"), UI.n(s["stake"]), int(s.get("v", 1)), str(s.get("terms_hash", ""))], 17, UI.MUTED)
+		# A27: changing a term sends new terms; their earlier view of the old ones no longer counts
+		var er := UI.add_row(sc, 4)
+		var sid: String = s["id"]
+		for sv in [0, 10, 25, 50, 100]:
+			if sv == int(s["stake"]):
+				continue
+			var v2: int = sv
+			var eb := UI.add_button(er, "%d" % sv, "stone", 44, 16)
+			eb.pressed.connect(func(): _stake_post("/pvp/invite/edit", {"invite_id": sid, "stake": v2}, v2, "New terms sent (stake %d)." % v2))
+		var wd := UI.add_button(sc, "WITHDRAW (STAKE BACK)", "red", 46, 16)
+		wd.pressed.connect(func(): _post("/pvp/invite/cancel", {"invite_id": sid}, "Challenge withdrawn. Stake returned."))
 	var matches: Array = status.get("matches", [])
 	if not matches.is_empty():
 		UI.add_label(body, "YOUR DUELS", 22, UI.AMBER)
@@ -301,19 +327,92 @@ func _render_duels() -> void:
 					txt = "LOST  (%s vs %s)" % [UI.n(m["my_score"]), UI.n(m["their_score"])]
 					col = UI.RED
 			UI.add_label(mc, txt, 20, col)
-			if res != null and res.get("winner") != null:
+			var rec: Dictionary = m.get("record", {})
+			if not rec.is_empty():
+				UI.add_label(mc, "This season, %s: %d won, %d lost, %d drawn" % [UI.game_name(str(m["game"])), int(rec.get("wins", 0)), int(rec.get("losses", 0)), int(rec.get("draws", 0))], 15, UI.MUTED)
+			if res != null:
 				var mid2: String = m["id"]
-				var won: bool = str(res["winner"]) == str(M.profile.get("username", ""))
+				var won: bool = res.get("winner") != null and str(res["winner"]) == str(M.profile.get("username", ""))
+				var st2 := int(m["stake"])
 				var br := UI.add_row(mc, 6)
 				if won:
 					var sh := UI.add_button(br, "SHARE WIN", "teal", 50, 18)
 					sh.pressed.connect(func(): M.share_card({"kind": "duel", "match_id": mid2}))
-				elif int(m["stake"]) > 0:
-					var rm := UI.add_button(br, "DOUBLE OR NOTHING (%d)" % (int(m["stake"]) * 2), "amber", 50, 18)
-					rm.pressed.connect(func(): _post("/pvp/rematch", {"match_id": mid2}, "Rematch offered at double the stake!"))
-				var wb := UI.add_button(br, "REPLAY", "stone", 50, 18)
-				wb.pressed.connect(func(): _show_replay(mid2))
+				if res.get("winner") != null:
+					var wb := UI.add_button(br, "REPLAY", "stone", 50, 18)
+					wb.pressed.connect(func(): _show_replay(mid2))
+				if m.get("rematch_open", false):
+					UI.add_label(mc, "Rematch offered - waiting for an answer.", 15, UI.TEAL_L)
+				elif not m.get("rematch_done", false) and (res.get("winner") != null or str(res.get("reason", "")) == "draw"):
+					# A28: the same stake first; A29: raising is a separate offer they must accept fresh
+					var rr := UI.add_row(mc, 6)
+					var rm := UI.add_button(rr, "REMATCH (%d)" % st2, "amber", 50, 18)
+					rm.pressed.connect(func(): _stake_post("/pvp/rematch", {"match_id": mid2}, st2, "Rematch offered at the same stake."))
+					var up := _raise_of(st2)
+					if up > st2:
+						var rb := UI.add_button(rr, "OFFER %d" % up, "stone", 50, 16)
+						rb.pressed.connect(func(): _stake_post("/pvp/rematch", {"match_id": mid2, "stake": up}, up, "Raised rematch offered. They have 2 minutes to accept."))
+	_square_card()
 	_meetups_card()
+
+
+func _raise_of(st: int) -> int:
+	for s in status.get("stakes", [0, 10, 25, 50, 100, 250]):
+		if int(s) > maxi(st, 0) and int(s) >= st * 2:
+			return int(s)
+	return st
+
+
+# B21: open challenges on the dueling square. Inspect shows the exact terms before you can accept.
+func _square_card() -> void:
+	var c := UI.add_card(body, "deep")
+	UI.add_label(c, "DUELING SQUARE", 22, UI.AMBER)
+	var mine = status.get("square")
+	if typeof(mine) == TYPE_DICTIONARY:
+		UI.add_label(c, "Your challenge is up: %s for %d Emblems (%d min left)." % [UI.game_name(str(mine["game"])), int(mine["stake"]), int(mine["expires_in"]) / 60], 17, UI.TEAL_L)
+		var oid: String = mine["id"]
+		var wd := UI.add_button(c, "TAKE IT DOWN (STAKE BACK)", "red", 46, 16)
+		wd.pressed.connect(func(): _post("/arena/open/cancel", {"id": oid}, "Taken down. Stake returned."))
+	for o in square:
+		if o.get("mine", false):
+			continue
+		var row := UI.add_row(c, 6)
+		var l := UI.add_label(row, "%s: %s, %d Emblems" % [str(o["by"]), UI.game_name(str(o["game"])), int(o["stake"])], 17)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var od: Dictionary = o
+		var ib := UI.add_button(row, "INSPECT", "teal", 44, 16)
+		ib.pressed.connect(func(): _inspect_open(od))
+	if square.is_empty() or (square.size() == 1 and square[0].get("mine", false)):
+		UI.add_label(c, "No open challenges on the square right now.", 16, UI.MUTED)
+	if typeof(mine) != TYPE_DICTIONARY:
+		var g := duel_game
+		var st := duel_stake
+		var pb := UI.add_button(c, "POST %s FOR %d ON THE SQUARE" % [UI.game_name(g).to_upper(), st], "amber", 50, 17)
+		pb.pressed.connect(func(): _stake_post("/arena/open", {"game": g, "stake": st}, st, "Your challenge is on the square."))
+
+
+func _inspect_open(o: Dictionary) -> void:
+	sheet = true
+	UI.clear(body)
+	var c := UI.add_card(body, "gold")
+	UI.add_label(c, "%s's CHALLENGE" % str(o["by"]).to_upper(), 24, UI.GOLD)
+	var t: Dictionary = o.get("terms", {})
+	for line in ["Game: %s" % UI.game_name(str(o["game"])), "Stake: %d Emblems each" % int(o["stake"]),
+			"Pot %d, burn %d, winner gets %d back" % [int(o["pot"]), int(o["burn"]), int(o["gross"])],
+			"Most you can lose: %d" % int(o["max_loss"]), "Rules: %s" % (", ".join(t.get("rules", [])) if not t.get("rules", []).is_empty() else "standard"),
+			"Terms v%d  #%s" % [int(t.get("v", 1)), str(o["terms_hash"])]]:
+		UI.add_label(c, line, 18)
+	var ql := UI.add_label(c, _duel_quote(int(o["stake"])), 15, UI.CREAM)
+	ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var oid: String = o["id"]
+	var h: String = o["terms_hash"]
+	var st := int(o["stake"])
+	var ab := UI.add_button(c, "ACCEPT THESE TERMS", "green", 56, 20)
+	ab.pressed.connect(func():
+		sheet = false
+		_stake_post("/arena/open/accept", {"id": oid, "terms_hash": h}, st, "Duel on!"))
+	var bk := UI.add_button(c, "BACK", "stone", 50, 18)
+	bk.pressed.connect(_close_sheet)
 
 
 # A25: arena meetups are kept in server time; each phone shows its own weekday and clock.
@@ -382,13 +481,40 @@ func _queue(extra: Dictionary = {}) -> void:
 	await _refresh()
 
 
-func _respond(iid: String, yes: bool) -> void:
+func _respond(iid: String, yes: bool, raise_ok: bool = false) -> void:
 	var st := 0
+	var h := ""
+	var kind := ""
+	var prev := 0
 	for inv in status.get("invites", []):
 		if str(inv["id"]) == iid:
 			st = int(inv["stake"])
+			h = str(inv.get("terms_hash", ""))
+			kind = str(inv.get("kind", ""))
+			prev = int(inv.get("previous", 0))
+	if yes and kind == "raised" and not raise_ok:
+		# A29: a raised rematch needs its own clear yes, with the new maximum loss in front of you
+		sheet = true
+		UI.clear(body)
+		var c := UI.add_card(body, "gold")
+		UI.add_label(c, "RAISE THE STAKE?", 26, UI.GOLD)
+		UI.add_label(c, "Last duel: %d Emblems. This rematch: %d Emblems." % [prev, st], 20)
+		var ql := UI.add_label(c, _duel_quote(st), 16, UI.CREAM)
+		ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var yes_b := UI.add_button(c, "YES, RAISE TO %d" % st, "amber", 58, 20)
+		yes_b.pressed.connect(func():
+			sheet = false
+			_respond(iid, true, true))
+		var no_b := UI.add_button(c, "NO THANKS", "stone", 52, 18)
+		no_b.pressed.connect(func():
+			sheet = false
+			_respond(iid, false))
+		return
 	if yes:
-		await _stake_post("/pvp/respond", {"invite_id": iid, "accept": true}, st, "Duel on!")
+		var extra := {"terms_hash": h}
+		if kind == "raised":
+			extra["confirm_raise"] = true
+		await _stake_post("/pvp/respond", {"invite_id": iid, "accept": true}, st, "Duel on!", extra)
 	else:
 		await _post("/pvp/respond", {"invite_id": iid, "accept": false}, "Declined.")
 

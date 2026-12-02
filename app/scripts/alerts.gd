@@ -99,7 +99,13 @@ func apply(r: Dictionary) -> void:
 func _show_invite(i: Dictionary) -> void:
 	shown_id = "i" + str(i["id"])
 	seen[shown_id] = true
-	banner_text.text = "%s challenges you: %s for %d Emblems (%d:%02d left)" % [str(i["from"]), UI.game_name(str(i["game"])), int(i["stake"]), int(i["expires_in"]) / 60, int(i["expires_in"]) % 60]
+	var what := "challenges you"
+	match str(i.get("kind", "")):
+		"rematch":
+			what = "wants a rematch"
+		"raised":
+			what = "wants a RAISED rematch (was %d)" % int(i.get("previous", 0))
+	banner_text.text = "%s %s: %s for %d Emblems (%d:%02d left)" % [str(i["from"]), what, UI.game_name(str(i["game"])), int(i["stake"]), int(i["expires_in"]) / 60, int(i["expires_in"]) % 60]
 	UI.clear(banner_row)
 	var see := UI.add_button(banner_row, "SEE IT", "green", 50, 18)
 	see.pressed.connect(func():

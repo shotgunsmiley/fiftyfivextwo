@@ -163,6 +163,156 @@ def t_a26_wait_estimates():
     eq(AR.estimate('sniper', 25)['enough'], False, 'old waits expire')
 
 
+
+# ------------------------------------------------------------------ A27-A29, B21, B27
+DU = importlib.import_module('duels')
+
+
+def inv_for(u):
+    return G['/pvp/status'](u, q())['invites']
+
+
+def play(m, sa, sb):
+    a, b = m['players']
+    m['subs'][a] = {'score': sa}
+    m['subs'][b] = {'score': sb}
+    S.settle_match(m)
+
+
+def challenge_matched(a, b, stake=10, game='quickdraw'):
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': game, 'stake': stake})
+    i = inv_for(b)[0]
+    out = P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': True, 'terms_hash': i['terms_hash']})
+    return S.DB['matches'][out['match']['id']]
+
+
+def t_a27_terms_versioned_edit_invalidates():
+    clear_queues()
+    a, b = duelist(), duelist()
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'quickdraw', 'stake': 10})
+    i1 = inv_for(b)[0]
+    eq((i1['v'], i1['terms']['stake'], i1['terms']['from']), (1, 10, a['username']))
+    e = P['/pvp/invite/edit'](a, {'invite_id': r['invite_id'], 'stake': 25})
+    eq(a['balance'], 175, 'old stake refunded, new one held')
+    i2 = inv_for(b)[0]
+    eq((i2['v'], i2['terms']['stake'], len(inv_for(b))), (2, 25, 1))
+    assert i2['terms_hash'] != i1['terms_hash']
+    raises('terms_changed', lambda: P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': True, 'terms_hash': i1['terms_hash']}))
+    raises('terms_changed', lambda: P['/pvp/respond'](b, {'invite_id': i2['id'], 'accept': True, 'terms_hash': i1['terms_hash']}))
+    raises('terms_changed', lambda: P['/pvp/respond'](b, {'invite_id': i2['id'], 'accept': True}))
+    out = P['/pvp/respond'](b, {'invite_id': i2['id'], 'accept': True, 'terms_hash': i2['terms_hash']})
+    m = S.DB['matches'][out['match']['id']]
+    eq((m['stake'], m['terms_hash'], b['balance']), (25, i2['terms_hash'], 175))
+
+
+def t_a27_first_version_without_hash_still_accepts():
+    clear_queues()
+    a, b = duelist(), duelist()
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'sniper', 'stake': 10})
+    eq(P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': True})['status'], 'matched')
+
+
+def t_a28_equal_rematch_never_raises_exposure():
+    clear_queues()
+    a, b = duelist(), duelist()
+    m = challenge_matched(a, b, 25)
+    play(m, 20, 50)                                   # b wins
+    bal_a, bal_b = a['balance'], b['balance']
+    r = P['/pvp/rematch'](a, {'match_id': m['id']})
+    eq((r['stake'], r['kind'], r['previous']), (25, 'rematch', 25), 'previous stake first')
+    eq(a['balance'], bal_a - 25)
+    raises('already', lambda: P['/pvp/rematch'](b, {'match_id': m['id']}))
+    i = inv_for(b)[0]
+    eq((i['kind'], i['terms']['stake'], i['previous']), ('rematch', 25, 25))
+    out = P['/pvp/respond'](b, {'invite_id': i['id'], 'accept': True, 'terms_hash': i['terms_hash']})
+    m2 = S.DB['matches'][out['match']['id']]
+    eq((m2['stake'], m2['rematch_of'], b['balance']), (25, m['id'], bal_b - 25), 'exposure unchanged')
+    play(m2, 30, 30)
+    r3 = P['/pvp/rematch'](b, {'match_id': m2['id'], 'stake': 10})
+    eq(r3['kind'], 'rematch', 'a lower rematch is ordinary')
+    raises('already', lambda: P['/pvp/rematch'](a, {'match_id': m['id']}))
+
+
+def t_a29_raised_rematch_needs_fresh_acceptance():
+    clear_queues()
+    a, b = duelist(), duelist()
+    m = challenge_matched(a, b, 10)
+    play(m, 20, 50)
+    bal_a = a['balance']
+    r = P['/pvp/rematch'](a, {'match_id': m['id'], 'stake': 50})
+    eq((r['kind'], r['stake']), ('raised', 50))
+    i = inv_for(b)[0]
+    raises('terms_changed', lambda: P['/pvp/respond'](b, {'invite_id': i['id'], 'accept': True}))
+    raises('confirm_raise', lambda: P['/pvp/respond'](b, {'invite_id': i['id'], 'accept': True, 'terms_hash': i['terms_hash']}))
+    # denial: refunded at once, and the duel can be rematched again
+    P['/pvp/respond'](b, {'invite_id': i['id'], 'accept': False})
+    eq(a['balance'], bal_a, 'declined raise refunded')
+    # timeout: an unanswered raise lapses after 2 minutes and is refunded
+    P['/pvp/rematch'](a, {'match_id': m['id'], 'stake': 50})
+    adv(DU.RAISE_TTL + 1)
+    eq(inv_for(b), [], 'raise lapsed')
+    eq(a['balance'], bal_a, 'lapsed raise refunded')
+    # disconnect: the accept is retried with the same action id after a dropped line; one stake only
+    P['/pvp/rematch'](a, {'match_id': m['id'], 'stake': 50})
+    i = inv_for(b)[0]
+    bal_b = b['balance']
+    body = {'invite_id': i['id'], 'accept': True, 'terms_hash': i['terms_hash'], 'confirm_raise': True, 'action_id': 'retry-1'}
+    o1 = P['/pvp/respond'](b, dict(body))
+    o2 = P['/pvp/respond'](b, dict(body))
+    eq(o1['match']['id'], o2['match']['id'])
+    eq(b['balance'], bal_b - 50, 'retried accept staked once')
+
+
+def t_b21_square_inspect_then_accept():
+    clear_queues()
+    a, b, c = duelist(), duelist(), duelist()
+    o = P['/arena/open'](a, {'game': 'sniper', 'stake': 25})['open']
+    eq(a['balance'], 175)
+    raises('already_posted', lambda: P['/arena/open'](a, {'game': 'sniper', 'stake': 10}))
+    sq = G['/arena/square'](b, q())['open']
+    eq((len(sq), sq[0]['by'], sq[0]['pot'], sq[0]['burn'], sq[0]['max_loss']), (1, a['username'], 50, 2, 25))
+    eq(S.live_default_busy(a['uid']), 'square', 'a banner over the poster in town')
+    raises('terms_changed', lambda: P['/arena/open/accept'](b, {'id': o['id']}))
+    raises('own_challenge', lambda: P['/arena/open/accept'](a, {'id': o['id'], 'terms_hash': o['terms_hash']}))
+    out = P['/arena/open/accept'](b, {'id': o['id'], 'terms_hash': sq[0]['terms_hash']})
+    eq((out['status'], b['balance']), ('matched', 175))
+    raises('invite_gone', lambda: P['/arena/open/accept'](c, {'id': o['id'], 'terms_hash': o['terms_hash']}))
+    o2 = P['/arena/open'](c, {'game': 'quickdraw', 'stake': 10})['open']
+    P['/arena/open/cancel'](c, {'id': o2['id']})
+    eq(c['balance'], 200, 'withdrawn challenge refunded')
+    P['/arena/open'](c, {'game': 'quickdraw', 'stake': 10})
+    adv(DU.OPEN_TTL + 1)
+    eq(G['/arena/square'](b, q())['open'], [])
+    eq(c['balance'], 200, 'expired challenge refunded')
+
+
+def t_b27_rival_records_by_ruleset_and_season():
+    clear_queues()
+    a, b = duelist(), duelist()
+    m = challenge_matched(a, b, 10, 'quickdraw')
+    play(m, 50, 20)
+    S.settle_match(m)                                  # a retried settle
+    DU.record_match(m)
+    m2 = challenge_matched(a, b, 0, 'sniper')
+    play(m2, 30, 30)
+    m3 = challenge_matched(b, a, 0, 'quickdraw')
+    play(m3, 50, 20)                                   # b wins
+    r = G['/arena/rival'](a, q(name=b['username']))
+    rows = {x['ruleset']: (x['wins'], x['losses'], x['draws']) for x in r['records']}
+    eq(rows, {'quickdraw': (1, 1, 0), 'sniper': (0, 0, 1)}, 'counted once each, by ruleset')
+    eq(r['total'], {'wins': 1, 'losses': 1, 'draws': 1})
+    os.environ['FIFTYFIVEXTWO_FAKE_SEASON'] = '2099-01'
+    try:
+        m4 = challenge_matched(a, b, 0, 'quickdraw')
+        play(m4, 50, 20)
+        seasons = sorted({x['season'] for x in G['/arena/rival'](a, q(name=b['username']))['records']})
+        eq(len(seasons), 2, 'a new season starts its own record')
+    finally:
+        del os.environ['FIFTYFIVEXTWO_FAKE_SEASON']
+    st = G['/pvp/status'](a, q())
+    eq(st['matches'][0]['record']['wins'] >= 1, True)
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

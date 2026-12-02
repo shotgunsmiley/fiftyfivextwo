@@ -25,9 +25,9 @@ A23,Match alerts,4,built,Invites list in the arena only,-,"GET /arena/alerts (in
 A24,Nearby stakes,4,built,STAKES fixed list,-,When nobody waits at your stake the next occupied stake is suggested; SWITCH replaces the ticket in one step (old ticket kept on failure),screens/arena.gd,"arena.py suggest, /arena/switch",A21,test_phase4 a24_nearby_stake_and_switch
 A25,Meetups,4,built,City War times in Central (city_war.py),-,"Arena meetups stored in epoch seconds (5 min to 30 days ahead, 3 per host, filtered titles); phone shows its own weekday and time; join, leave, cancel",screens/arena.gd,DB.meetups,-,test_phase4 a25_meetup_server_time
 A26,Wait estimates,4,built,-,-,"Completed waits per game and stake (7 days, newest 25); median with sample count, under 3 samples says not enough",screens/arena.gd,DB.queue_waits,A21,test_phase4 a26_wait_estimates
-A27,Friend stake agreement,4,extend,pvp/challenge to a named player with stake,Versioned terms both confirm,terms hash on challenge,screens/arena.gd,h_pvp_challenge,A15,edit invalidates
-A28,Equal rematch,4,extend,"/pvp/rematch exists but DOUBLES the stake (max(10, stake*2))",Offer previous stake first; never raises exposure,Offer the same stake first,screens/arena.gd,h_rematch,A27,rematch exposure test
-A29,Raised rematch,4,new,-,-,Fresh acceptance both sides,screens/arena.gd,h_rematch,A28,deny/timeout/disconnect
+A27,Friend stake agreement,4,built,pvp/challenge to a named player with stake,-,"Every challenge carries versioned terms (game, stake, rules, who, kind) and a hash; accepting needs the hash shown; the challenger editing a term refunds, re-stakes as a new version and an accept of the old terms is refused","screens/arena.gd, alerts.gd","duels.py terms, /pvp/invite/edit",A15,"test_phase4 a27_terms_versioned_edit_invalidates, a27_first_version_without_hash_still_accepts; tools/rematch_e2e.gd"
+A28,Equal rematch,4,built,/pvp/rematch doubled the stake,-,"REMATCH offers the previous stake first (either player, wins and draws, once per duel); same or lower is an ordinary rematch that never raises exposure; DOUBLE OR NOTHING removed",screens/arena.gd,duels.py h_rematch,A27,test_phase4 a28_equal_rematch_never_raises_exposure; tools/rematch_e2e.gd
+A29,Raised rematch,4,built,-,-,"A higher stake is a separate offer: the other player must accept the exact terms and confirm the raise on its own screen; decline refunds at once, it lapses after 2 minutes (refunded), a retried accept stakes once",screens/arena.gd,duels.py RAISE_TTL,A28,"test_phase4 a29_raised_rematch_needs_fresh_acceptance (deny, timeout, disconnect retry); tools/rematch_e2e.gd"
 A30,Practice identity,2,built,Stake 0 duels and practice games exist; flower PRACTICE demo added,Label zero-stake duels as practice in wallet,"Stake 0 = PRACTICE MATCH label in the arena, no lot and no receipt; flower PRACTICE demo",screens/arena.gd,-,-,"duel_e2e, test_wallet"
 A31,Five-minute loop,4,new,Many short activities,Timed shortcut with a finish,Town shortcut to a 5-minute vein run,"world.gd, main.gd",-,A37,time on S23 FE
 A32,Duration hints,4,new,-,-,Show ~length before start,menus,telemetry of durations,A40,estimate flagged
@@ -69,13 +69,13 @@ B17,Apprenticeships,5,extend,"Mentor/apprentice (town_collect.py, /mentor)",Teac
 B18,Maker signatures,5,extend,Gear naming (/gear/name),Creator on instances,maker field,screens/forge.gd,gear.maker,B13,inspect after buy/equip
 B19,Seasonal professions,5,new,Seasons (season_key),-,Season recipe data,screens/forge.gd,season data,-,rollover keeps work
 B20,Mining discoveries,5,extend,"Curio Book scraps, lore",Vein/location story fragments,Fragments per vein,screens/mine_panel.gd,discoveries,-,duplicate no double
-B21,Dueling square,4,extend,"Sand Duel pits, KOTH",Open challenges on stands,Challenge stands,"world.gd, screens/arena.gd",challenges,A27,inspect terms first
+B21,Dueling square,4,built,"Sand Duel pits, KOTH",-,"Open challenges on the square (one per player, 30 min, refunded on withdraw or expiry); a banner shows over the poster in town; INSPECT shows the exact terms, pot, burn, max loss and hash before ACCEPT THESE TERMS","screens/arena.gd, remote_players.gd","DB.open_duels, /arena/square, /arena/open",A27,test_phase4 b21_square_inspect_then_accept; tools/rematch_e2e.gd
 B22,Ranked seasons,4,extend,Elo per game with seasonal drift,Normalized gear profile,Season rating,screens/arena.gd,elo,-,cosmetics survive
 B23,Divisions,4,new,-,-,Skill bands + fallback,screens/arena.gd,bands,B22,wider search shown
 B24,Doubles,4,new,-,-,2v2 teams,screens/arena.gd,team matches,E10,four accounts
 B25,Relay duels,4,new,-,-,Team legs,screens/arena.gd,legs,B24,losing leg contributes
 B26,Crew tournaments,4,extend,Weekly cups per game,Crew-published presets/brackets,Bracket,screens/arena.gd,brackets,B16,byes/no-shows
-B27,Rival records,4,extend,Head-to-head via rivals,By ruleset and season,Record per ruleset,screens/arena.gd,h2h,E10,retries no duplicate
+B27,Rival records,4,built,Head-to-head via rivals (h2h),-,Records per pair by ruleset (game + rules) and season; each match counted once by id; GET /arena/rival; each duel card shows this season's record,screens/arena.gd,DB.rivals,E10,test_phase4 b27_rival_records_by_ruleset_and_season
 B28,Live championships,4,extend,Duel replay + live list,Ordered snapshots to spectators,Snapshot stream,screens/arena.gd,snapshots,A48,mid-match catch-up
 B29,Flower tables,4,new,Flower Garden (3D beds),Social seats,Table seats + presence,screens/garden.gd,tables,A12,leaving releases seat
 B30,Unstaked leagues,4,new,Practice + ribbons,-,Free league standings,screens/arena.gd,league,A30,no stake debit

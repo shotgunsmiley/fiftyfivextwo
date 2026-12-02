@@ -7332,6 +7332,10 @@ def h_worlds(q):
     return {'ok': True, 'worlds': worlds_view(), 'tick': LIVE_TICK}
 
 
+def live_default_busy(uid):
+    return ''
+
+
 def live_of(uid):
     with LIVE_LOCK:
         c = LIVE.get(uid)
@@ -7430,6 +7434,7 @@ def live_handle(c, msg):
         elif t == 'busy':
             b = str(msg.get('b', ''))[:20]
             b = b if re.match(r'^[a-z_]*$', b) else ''
+            b = b or live_default_busy(c.uid)      # B21: an open square challenge shows over you when idle
             if b != c.busy:
                 c.busy = b
                 c.ver['b'] += 1
@@ -7881,6 +7886,8 @@ import fault
 fault.install(globals())         # phase 3: Follow the Fault, a shared vein with a seeded fracture map
 import arena
 arena.install(globals())         # phase 4: queue occupancy, alerts, nearby stakes, meetups, wait estimates
+import duels
+duels.install(globals())         # phase 4: stake terms, rematches, the dueling square, rival records
 
 
 import wallet
