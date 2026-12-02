@@ -35,6 +35,7 @@ const SCREENS := {
 	"layout": preload("res://scripts/screens/layout.gd"),
 	"npc": preload("res://scripts/screens/npc.gd"),
 	"life": preload("res://scripts/screens/life.gd"),
+	"orders": preload("res://scripts/screens/orders.gd"),
 }
 const TutorialScript = preload("res://scripts/tutorial.gd")
 const GuideScript = preload("res://scripts/guide.gd")
@@ -45,19 +46,19 @@ const PopupStyle = preload("res://scripts/popup_style.gd")
 # or tall (up to the top bar). These always open short: the areas, and screens that show your adventurer.
 const FIXED_SHORT := ["mine", "expedition", "fishing", "cabin", "boss", "garden", "wardrobe", "tailor", "menu"]
 # these can be either; the player picks in LAYOUT or by dragging the sheet's handle
-const SHEET_PANELS := ["forge", "exchange", "market", "arena", "hall", "tavern", "board", "profile", "network", "layout", "npc", "life"]
+const SHEET_PANELS := ["forge", "exchange", "market", "arena", "hall", "tavern", "board", "profile", "network", "layout", "npc", "life", "orders"]
 const SHORT_DEFAULT := ["forge", "exchange", "market", "npc"]
 const SHEET_NAMES := {"forge": "Forge", "exchange": "Trade post", "market": "Market", "arena": "Sand Duel", "hall": "Gambit Hall",
 	"tavern": "Tavern", "board": "Notice Board", "profile": "Profile (ME)", "network": "Emblem Crystal", "layout": "Layout",
-	"npc": "Talking to someone", "life": "Town Life"}
+	"npc": "Talking to someone", "life": "Town Life", "orders": "Orders"}
 const SHORT_TOP := 0.52
 # everything the bottom bar or the MENU grid can take you to: key -> [icon, label]
 const DEST := {"town": ["house", "TOWN"], "mine": ["pickaxe", "MINE"], "forge": ["anvil", "FORGE"], "arena": ["swords", "DUEL"],
 	"hall": ["dice", "HALL"], "exchange": ["coin", "TRADE"], "tavern": ["bubble", "TAVERN"], "board": ["scroll", "BOARD"],
 	"garden": ["flower", "GARDEN"], "market": ["stall", "MARKET"], "tailor": ["scissors", "TAILOR"], "wardrobe": ["hanger", "WARDROBE"],
 	"network": ["emblem_crystal", "CRYSTAL"], "cabin": ["house", "HOME"], "settings": ["gear", "SETTINGS"], "layout": ["layout", "LAYOUT"],
-	"life": ["star", "TOWN LIFE"], "city": ["banner", "CITY WAR"]}
-const DEST_ORDER := ["town", "city", "life", "mine", "forge", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
+	"life": ["star", "TOWN LIFE"], "city": ["banner", "CITY WAR"], "orders": ["anvil", "ORDERS"]}
+const DEST_ORDER := ["town", "city", "life", "mine", "forge", "orders", "arena", "hall", "exchange", "tavern", "board", "garden", "market", "tailor", "wardrobe",
 	"network", "cabin", "settings", "layout"]
 const BAR_DEFAULT := ["town", "mine", "exchange", "tavern"]
 # Panels that are the whole UI of an area: closing one leaves that area instead of just the panel.
@@ -755,6 +756,9 @@ const LOOP_PLACES := ["mine", "fishing", "arena", "forge", "garden", "expedition
 
 
 func go(place: String) -> void:
+	if place == "orders":
+		open_panel("orders")
+		return
 	if place in LOOP_PLACES and api != null and api.token != "":
 		api.post("/loop/where", {"place": place})     # A39 resume, A38 repeat visits
 	if place == "boss":

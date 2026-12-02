@@ -58,6 +58,8 @@ func _render() -> void:
 		var name_slot: String = slot
 		nb.pressed.connect(func(): _name_gear(name_slot, nick))
 		UI.add_label(card, SLOT_HELP[slot] + ("   BROKEN - no bonus until repaired" if g["broken"] else ""), 18, UI.MUTED)
+		if str(g.get("maker", "")) != "":
+			UI.add_label(card, "Signed by %s. %s" % [str(g["maker"]), str(g.get("origin", ""))], 16, UI.GOLD)
 		var frac := float(g["dur"]) / maxf(1.0, float(g["max_dur"]))
 		UI.add_bar(card, frac, UI.GREEN if frac > 0.3 else UI.RED, 14)
 		UI.add_label(card, "Durability %s / %s" % [UI.n(g["dur"]), UI.n(g["max_dur"])], 18, UI.WHITE)

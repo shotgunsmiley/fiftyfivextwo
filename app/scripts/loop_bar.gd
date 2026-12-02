@@ -124,6 +124,8 @@ func render() -> void:
 		var pb := UI.add_button(box, "PIN A GOAL", "stone", 40, 15)
 		pb.pressed.connect(_pick)
 	if M.current == "":
+		var ob := UI.add_button(box, "ORDERS", "amber", 40, 15)
+		ob.pressed.connect(func(): M.open_panel("orders"))
 		if not notices.is_empty():
 			var n: Dictionary = notices[0]
 			var Arena = load("res://scripts/screens/arena.gd")

@@ -61,12 +61,12 @@ B09,Cooperative shortcuts,5,new,-,-,Two complementary switches open a route,worl
 B10,Fallen kingdoms,5,new,-,-,Retired territory as ruins,world.gd,snapshots,B02,old sites navigable
 B11,Branching mine expeditions,3,built,Cave expeditions with descend/exit (server.py),-,"Every cleared floor forks: the Seam (+15 oil) or the Rift (next ore up, tougher); floors keyed by trip seed + path (branches.py)",screens/expedition.gd,"expedition.path, node seeds",E01,test_combat b11_two_routes; tools/expedition_e2e.gd
 B12,Roles,5,new,Townsfolk roles (visual),-,Scout/miner/smith tasks,screens/expedition.gd,roles,B11,each contributes
-B13,Commissions,5,extend,Smith's commission (town_collect.py),"Reserve inputs, atomic delivery",Player-to-player commission,screens/npc.gd,escrow,E10,cancellation
+B13,Commissions,5,built,"Player order: buyer locks a reward in escrow, a miner delivers the recipe ore, cancel or a 3-day lapse returns both (livelihoods.py)",-,ORDERS on the town bar: post, bring ore, cancel,"screens/orders.gd, loop_bar.gd",DB.trades escrow,E10,"test_phase5 post_locks_and_cancel_refunds, fulfill_ore_once; tools/trade_e2e.gd"
 B14,Solo supply contracts,5,extend,/town/contract,Partial delivery terms,Partial deliver,screens/npc.gd,contracts,-,partial/complete
 B15,Craft auction,5,extend,Market for ore/gems/fish; gear rental,Equipment auction with bids,Bid escrow,screens/market.gd,auctions,B13,losing bids unlock
 B16,Crew workshops,5,extend,"Crews (create/join/leave, colour)",Permissions + stations,Crew roles,screens/tavern.gd,crew perms,-,departed lose access
 B17,Apprenticeships,5,extend,"Mentor/apprentice (town_collect.py, /mentor)",Teaching task + skill record,Teaching task,screens/profile.gd,-,-,one completion credit
-B18,Maker signatures,5,extend,Gear naming (/gear/name),Creator on instances,maker field,screens/forge.gd,gear.maker,B13,inspect after buy/equip
+B18,Maker signatures,5,built,Gear naming (/gear/name) plus a server-written maker and origin on a signed order,-,maker and origin on the piece; the forge shows them after equip,"screens/orders.gd, screens/forge.gd",gear.maker,B13,"test_phase5 sign_pays_once_and_names_the_maker, equip_records_museum_once"
 B19,Seasonal professions,5,new,Seasons (season_key),-,Season recipe data,screens/forge.gd,season data,-,rollover keeps work
 B20,Mining discoveries,5,extend,"Curio Book scraps, lore",Vein/location story fragments,Fragments per vein,screens/mine_panel.gd,discoveries,-,duplicate no double
 B21,Dueling square,4,built,"Sand Duel pits, KOTH",-,"Open challenges on the square (one per player, 30 min, refunded on withdraw or expiry); a banner shows over the poster in town; INSPECT shows the exact terms, pot, burn, max loss and hash before ACCEPT THESE TERMS","screens/arena.gd, remote_players.gd","DB.open_duels, /arena/square, /arena/open",A27,test_phase4 b21_square_inspect_then_accept; tools/rematch_e2e.gd
@@ -94,7 +94,7 @@ B42,Display stalls,5,new,-,-,Exhibit signed creations,screens/cabin.gd,displays,
 B43,Rotating festivals,5,new,-,-,Low-traffic activity festival,town_life.gd,schedule,A40,capped rewards
 B44,Neighborhood projects,5,extend,"Shared goals, world donations",District targets + excess policy,District targets,town_life.gd,targets,B07,excess rejected
 B45,Public notices,5,extend,Mod announcements,Player posts with expiry/moderation,Notice board,screens/board.gd,notices,-,expired vanish
-B46,Town museum,5,new,World firsts (rekindle),-,Exhibits from verified events,world.gd,exhibits,B18,links origin
+B46,Town museum,5,built,An exhibit is filed only when the buyer equips a signed piece; GET /museum shows that origin,-,MUSEUM tab on ORDERS,screens/orders.gd,DB.museum,B18,test_phase5 equip_records_museum_once; tools/trade_e2e.gd
 B47,Character ambitions,5,new,Skill cape road to 99,-,Multistage goal,screens/profile.gd,ambitions,A37,survives season
 B48,Rejoin crew mission,5,new,-,-,Restore mission + objective,screens/tavern.gd,missions,B16,finished shows outcome
 B49,Quest companions,5,new,Story quests (quests.py),-,"One companion, branching",screens/npc.gd,companion state,-,choice alters later

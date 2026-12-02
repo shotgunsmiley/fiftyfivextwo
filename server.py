@@ -7897,6 +7897,8 @@ competition.install(globals())   # phase 4: ranked seasons, divisions, team duel
 import deeds
 deeds.install(globals())   # phase 4: D06 promises kept (guides, reputation), D08 table rules (rule tiles)
 
+import livelihoods
+livelihoods.install(globals())   # phase 5: orders (escrow, maker, museum) before the wallet so retries wrap them
 
 import wallet
 wallet.install(globals())
