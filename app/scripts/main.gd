@@ -150,6 +150,7 @@ var boss_poll := 2.0
 var boss_banner: PanelContainer = null
 var alerts = null              # 1.8 arena alerts banner and queue chip (alerts.gd)
 var loop_bar = null            # 1.8 session loop: 5-minute run, resume, pinned goal (loop_bar.gd)
+var sheets = null              # 1.8 diary, watch and notice sheets (diary.gd)
 var award_since := 0.0         # A34: rewards after this server time are itemized at payday
 var timing := {}               # A40: how long earning 100 / qualifying 100 took this app session
 var boss_banner_label: Label = null
@@ -427,6 +428,9 @@ func _build_hud() -> void:
 		loop_bar = preload("res://scripts/loop_bar.gd").new()
 		ui_root.add_child(loop_bar)
 		loop_bar.setup(self)
+		sheets = preload("res://scripts/diary.gd").new()
+		ui_root.add_child(sheets)
+		sheets.setup(self)
 	UI.add_space(layout, int(safe_top))
 	top_bar = PanelContainer.new()
 	top_bar.add_theme_stylebox_override("panel", UI.box(Color("#2b2724"), UI.AMBER, 4, 4))
@@ -1311,6 +1315,8 @@ func _process(delta: float) -> void:
 		alerts.tick(delta)
 	if loop_bar != null:
 		loop_bar.tick(delta)
+	if sheets != null:
+		sheets.tick(delta)
 	_timing_tick(delta)
 	_crawler_tick(delta)
 	_follow_tick(delta)

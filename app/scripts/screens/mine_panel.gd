@@ -208,7 +208,7 @@ func _visit_recap(gems: int) -> void:
 		(", %d gem%s" % [gems, "" if gems == 1 else "s"]) if gems > 0 else ""]
 	M.log_msg(line, UI.TEAL_L)
 	if M.alerts != null:
-		M.alerts.note("MINING VISIT", line)
+		M.alerts.note("MINING VISIT", line, "WRITE IN DIARY", func(): M.sheets.open_diary(line))
 	else:
 		M.toast(line, UI.TEAL_L)
 

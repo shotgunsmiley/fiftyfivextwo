@@ -16,6 +16,7 @@ var busy := false
 var run := {}
 var run_at := 0.0           # ticks (s) when `run` arrived; the countdown runs locally from there
 var goal := {}
+var notices := []          # A47 rivalry matches and meetups, published to town
 var resume := {}
 var hints := {}
 var picking := false
@@ -61,7 +62,10 @@ func refresh() -> void:
 	var g: Dictionary = await M.api.get_json("/goal")
 	var rs: Dictionary = await M.api.get_json("/loop/resume")
 	var h: Dictionary = await M.api.get_json("/loop/hints")
+	var nt: Dictionary = await M.api.get_json("/town/notices")
 	busy = false
+	if nt.get("ok", false):
+		notices = nt.get("notices", [])
 	if r.get("ok", false):
 		run = r["run"] if typeof(r.get("run")) == TYPE_DICTIONARY else {}
 		run_at = Time.get_ticks_msec() / 1000.0
@@ -119,6 +123,19 @@ func render() -> void:
 	elif not goal.get("choices", []).is_empty():
 		var pb := UI.add_button(box, "PIN A GOAL", "stone", 40, 15)
 		pb.pressed.connect(_pick)
+	if M.current == "":
+		if not notices.is_empty():
+			var n: Dictionary = notices[0]
+			var Arena = load("res://scripts/screens/arena.gd")
+			var nb2 := UI.add_button(box, "%s: %s  %s" % ["RIVALRY" if str(n.get("kind", "")) == "rivalry" else "MEETUP", str(n.get("title", "")), Arena.local_when(int(n["t"]))], "dark", 40, 14)
+			nb2.pressed.connect(func(): M.sheets.open_notice(n))
+		var sr := UI.add_row(box, 4)
+		var wb := UI.add_button(sr, "WATCH DUELS", "stone", 40, 14)
+		wb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wb.pressed.connect(func(): M.sheets.open_watch())
+		var db := UI.add_button(sr, "DIARY", "stone", 40, 14)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.pressed.connect(func(): M.sheets.open_diary())
 	var sg = goal.get("suggest")
 	if typeof(sg) == TYPE_DICTIONARY and M.current == "":
 		var row := UI.add_row(box, 4)

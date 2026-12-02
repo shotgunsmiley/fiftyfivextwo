@@ -7890,6 +7890,8 @@ import duels
 duels.install(globals())         # phase 4: stake terms, rematches, the dueling square, rival records
 import loop
 loop.install(globals())          # phase 4: the session loop (5-minute run, recaps, goals, resume)
+import social
+social.install(globals())        # phase 4: friends in arena, rivalry notices, spectators, private diary
 
 
 import wallet

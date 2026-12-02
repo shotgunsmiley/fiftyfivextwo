@@ -38,6 +38,7 @@ var duel_stake := 10
 var queues := {}                  # 1.8 A21: who is waiting, by game and stake
 var meetups := []
 var square := []                # B21 open challenges on the dueling square
+var arena_friends := {}         # A46 friends in the arena (and whether I am hidden)
 var challenge_name := ""
 var poll := 0.0
 var open := false
@@ -113,6 +114,9 @@ func _refresh() -> void:
 			queues = qs
 		var mu: Dictionary = await M.api.get_json("/arena/meetups")     # A25
 		var sq: Dictionary = await M.api.get_json("/arena/square")      # B21
+		var af: Dictionary = await M.api.get_json("/arena/friends")     # A46
+		if af.get("ok", false):
+			arena_friends = af
 		if sq.get("ok", false):
 			square = sq.get("open", [])
 		if mu.get("ok", false):
@@ -341,6 +345,15 @@ func _render_duels() -> void:
 				if res.get("winner") != null:
 					var wb := UI.add_button(br, "REPLAY", "stone", 50, 18)
 					wb.pressed.connect(func(): _show_replay(mid2))
+				var rc2: Dictionary = m.get("record", {})
+				if int(rc2.get("wins", 0)) + int(rc2.get("losses", 0)) + int(rc2.get("draws", 0)) >= 3:
+					# A47: rivals can put a match on the town notices
+					var opp: String = m["opponent"]
+					var g3: String = m["game"]
+					var pv := UI.add_button(mc, "PLAN A RIVALRY MATCH (%s)" % local_when(next_local(20)), "stone", 44, 15)
+					pv.pressed.connect(func():
+						var t3 := next_local(20)
+						_post("/arena/rivalry", {"name": opp, "game": g3, "t": t3}, "Rivalry match posted to town for %s." % local_when(t3)))
 				if m.get("rematch_open", false):
 					UI.add_label(mc, "Rematch offered - waiting for an answer.", 15, UI.TEAL_L)
 				elif not m.get("rematch_done", false) and (res.get("winner") != null or str(res.get("reason", "")) == "draw"):
@@ -353,6 +366,7 @@ func _render_duels() -> void:
 						var rb := UI.add_button(rr, "OFFER %d" % up, "stone", 50, 16)
 						rb.pressed.connect(func(): _stake_post("/pvp/rematch", {"match_id": mid2, "stake": up}, up, "Raised rematch offered. They have 2 minutes to accept."))
 	_square_card()
+	_friends_card()
 	_meetups_card()
 
 
@@ -434,6 +448,20 @@ static func next_local(hour: int, min_ahead: int = 600) -> int:
 	while t < now + min_ahead:
 		t += 86400
 	return t
+
+
+# A46: friends who are in the arena right now (only fresh sessions, never someone who hides).
+func _friends_card() -> void:
+	var c := UI.add_card(body, "dark")
+	UI.add_label(c, "FRIENDS IN THE ARENA", 20, UI.AMBER)
+	var fl: Array = arena_friends.get("friends", [])
+	if fl.is_empty():
+		UI.add_label(c, "None of your friends are in the arena right now.", 16, UI.MUTED)
+	for f in fl:
+		UI.add_label(c, "%s - %s" % [str(f["username"]), str(f["text"])], 17, UI.TEAL_L)
+	var hidden := bool(arena_friends.get("hidden", false))
+	var hb := UI.add_button(c, "YOUR ARENA PRESENCE: %s (TAP TO %s)" % ["HIDDEN" if hidden else "SHOWN TO FRIENDS", "SHOW" if hidden else "HIDE"], "stone", 44, 15)
+	hb.pressed.connect(func(): _post("/arena/presence", {"hidden": not hidden}, "Friends can no longer see you in the arena." if not hidden else "Friends can see you in the arena again."))
 
 
 func _meetups_card() -> void:

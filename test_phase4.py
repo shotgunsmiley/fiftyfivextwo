@@ -1,7 +1,7 @@
 """fiftyfiveXtwo 1.8 master prompt phase 4 (arena queue, stakes, session loop, social, competition).
 Run:  python3 test_phase4.py
 """
-import os, sys, tempfile, importlib, time
+import os, sys, tempfile, importlib, time, json
 for k in list(os.environ):
     if k.startswith('FIFTYFIVEXTWO_'):
         del os.environ[k]
@@ -408,6 +408,7 @@ def t_a33_visit_recap_counts_each_strike_once():
 
 def t_a34_awards_itemized():
     u = duelist()
+    adv(1)
     t0 = S.now()
     adv(1)
     S.move('mint', S.U(u['uid']), 7, 'node reward', 'ep1')
@@ -485,6 +486,98 @@ def t_a40_timing_kept_per_device():
     t = G['/loop/timing'](u, q())['timing']
     eq(t['earn100']['SM-S711B'], {'n': 3, 'median_s': 600.0, 'low_s': 420.0, 'high_s': 900.0})
     eq(t['qualify100']['SM-S711B']['n'], 1, 'earn and qualify kept apart')
+
+
+
+# ------------------------------------------------------------------ A46-A50
+SO = importlib.import_module('social')
+
+
+def befriend(a, b):
+    S.DB['friends'].append({'a': a['uid'], 'b': b['uid']})
+
+
+def t_a46_friends_in_arena_respect_visibility_and_staleness():
+    clear_queues()
+    a, b, c = duelist(), duelist(), duelist()
+    befriend(a, b)
+    b['last_seen'] = S.now()
+    P['/pvp/queue'](b, {'game': 'sniper', 'stake': 10})
+    f = G['/arena/friends'](a, q())['friends']
+    eq([(x['username'], x['state'], x['stake']) for x in f], [(b['username'], 'queued', 10)])
+    fl = {x['username']: x for x in G['/friends'](a, q())['friends']}
+    assert 'queued' in fl[b['username']]['arena']
+    eq(G['/arena/friends'](c, q())['friends'], [], 'only friends see it')
+    P['/arena/presence'](b, {'hidden': True})
+    eq(G['/arena/friends'](a, q())['friends'], [], 'hidden means hidden')
+    P['/arena/presence'](b, {'hidden': False})
+    adv(SO.FRESH + 1)
+    b['activity'] = {'what': 'town', 't': S.now() - SO.FRESH - 1}
+    eq(G['/arena/friends'](a, q())['friends'], [], 'a stale session shows nothing')
+    clear_queues()
+
+
+def t_a47_rivalry_published_to_town():
+    clear_queues()
+    a, b = duelist(), duelist()
+    when = int(S.now()) + 3600
+    raises('not_rivals', lambda: P['/arena/rivalry'](a, {'name': b['username'], 'game': 'quickdraw', 't': when}))
+    for i in range(SO.RIVAL_MIN):
+        m = challenge_matched(a, b, 0)
+        play(m, 50, 20)
+    r = P['/arena/rivalry'](a, {'name': b['username'], 'game': 'quickdraw', 't': when})['rivalry']
+    eq((r['t'], r['game']), (when, 'quickdraw'))
+    c = duelist()
+    n = [x for x in G['/town/notices'](c, q())['notices'] if x['kind'] == 'rivalry']
+    eq((len(n), n[0]['title'], n[0]['t']), (1, '%s vs %s' % (a['username'], b['username']), when), 'everyone in town sees it, in server time')
+    assert '%s 3 - 0' % a['username'] in n[0]['record']
+    raises('bad_time', lambda: P['/arena/rivalry'](a, {'name': b['username'], 'game': 'quickdraw', 't': int(S.now()) + 60}))
+
+
+def t_a48_spectators_cannot_act_or_get_paid():
+    clear_queues()
+    a, b, v = duelist(), duelist(), duelist()
+    m = challenge_matched(a, b, 25)
+    live = G['/arena/watch'](v, q())['live']
+    assert any(x['id'] == m['id'] for x in live)
+    out = P['/arena/watch/join'](v, {'id': m['id']})
+    eq(out['viewers'], 1)
+    raises('playing', lambda: P['/arena/watch/join'](a, {'id': m['id']}))
+    bal = v['balance']
+    raises('spectator', lambda: P['/pvp/play'](v, {'match_id': m['id']}))
+    raises('spectator', lambda: P['/pvp/submit'](v, {'match_id': m['id'], 'score': 99}))
+    raises('spectator', lambda: P['/pvp/forfeit'](v, {'match_id': m['id']}))
+    play(m, 50, 20)
+    eq(v['balance'], bal, 'a viewer is never paid')
+    eq(sorted(m['players']), sorted([a['uid'], b['uid']]))
+
+
+def t_a49_diary_private_and_kept():
+    a, b = duelist(), duelist()
+    e = P['/diary'](a, {'text': '  Cleared my first iron vein   today ', 'mood': 'great'})['entry']
+    eq(e['text'], 'Cleared my first iron vein today')
+    raises('empty', lambda: P['/diary'](a, {'text': '   '}))
+    eq(G['/diary'](b, q())['entries'], [], 'another account sees nothing')
+    raises('bad_selection', lambda: P['/diary/feedback/preview'](b, {'ids': [e['id']]}))
+    got = G['/diary'](a, q())['entries']
+    eq([x['id'] for x in got], [e['id']], 'kept')
+    assert 'diary' not in S.profile_view(a) and 'diary' not in str(G['/player'](b, q(name=a['username'])))
+
+
+def t_a50_selected_feedback_only():
+    a = duelist()
+    e1 = P['/diary'](a, {'text': 'The lake is relaxing'})['entry']
+    e2 = P['/diary'](a, {'text': 'Private: I lost three duels in a row'})['entry']
+    pv = P['/diary/feedback/preview'](a, {'ids': [e1['id']]})
+    eq([c['text'] for c in pv['copy']], ['The lake is relaxing'])
+    raises('copy_changed', lambda: P['/diary/feedback'](a, {'ids': [e1['id'], e2['id']], 'copy_hash': pv['copy_hash']}))
+    out = P['/diary/feedback'](a, {'ids': [e1['id']], 'copy_hash': pv['copy_hash']})
+    eq(out['shared'], 1)
+    again = P['/diary/feedback'](a, {'ids': [e1['id']], 'copy_hash': pv['copy_hash']})
+    eq(again.get('already'), True, 'confirmed once')
+    sent = [f for f in S.DB['feedback'] if f['uid'] == a['uid']]
+    eq((len(sent), sent[0]['copy'][0]['text']), (1, 'The lake is relaxing'))
+    assert 'three duels' not in json.dumps(S.DB['feedback']), 'the other entry stays private'
 
 
 for name, fn in list(globals().items()):

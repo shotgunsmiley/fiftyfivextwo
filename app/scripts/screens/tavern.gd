@@ -269,6 +269,8 @@ func _friends_view() -> void:
 			doing = "in the %s" % str(f["doing"])
 		if f.get("world") != null:
 			doing = ("%s, " % doing if doing != "" else "") + "World %d" % int(f["world"])
+		if f.get("arena") != null:
+			doing = "ARENA: %s" % str(f["arena"])          # A46: only while fresh and not hidden
 		UI.add_label(fc, "%s  Lv%s  %s" % [f["username"], UI.n(f["level"]), doing if doing != "" else ("ONLINE" if f["online"] else "offline")], 20, UI.GOLD if f.get("mining", false) else (UI.GREEN if f["online"] else UI.WHITE))
 		var fr := UI.add_row(fc)
 		var fname: String = f["username"]

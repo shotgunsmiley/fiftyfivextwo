@@ -137,10 +137,15 @@ func _show_match(m: Dictionary) -> void:
 
 
 # A33 and other one-off notes: the same banner with a single OK.
-func note(title: String, text: String) -> void:
+func note(title: String, text: String, action: String = "", on_action: Callable = Callable()) -> void:
 	shown_id = ""
 	banner_text.text = title + "\n" + text
 	UI.clear(banner_row)
+	if action != "":
+		var ab := UI.add_button(banner_row, action, "teal", 46, 18)
+		ab.pressed.connect(func():
+			hide_banner()
+			on_action.call())
 	var ok := UI.add_button(banner_row, "OK", "stone", 46, 18)
 	ok.pressed.connect(hide_banner)
 	banner.visible = true
