@@ -146,6 +146,7 @@ func init(m) -> void:
 	steady_btn.pressed.connect(_toggle_steady)
 	fault_btn = UI.add_button(self, "FOLLOW THE FAULT (shared vein)", "red", 46, 17)
 	fault_btn.pressed.connect(func():
+		M.api.post("/loop/where", {"place": "fault"})
 		fault_ui = Fault.new()
 		fault_ui.open(M))
 	trial_btn = UI.add_button(self, "PROVE IT", "red", 52, 19)
@@ -187,16 +188,29 @@ func on_close() -> void:
 	challenge_id = ""
 	bar.setup({})
 	M.world.hero.set_glow(false)
-	# session recap
-	if int(sess.get("strikes", 0)) >= 5:
-		var mins := maxi(1, int((Time.get_ticks_msec() - int(sess["t0"])) / 60000))
-		var line := "Session: %d min, %d strikes (%d%% hits), %d veins, +%d xp" % [mins, sess["strikes"],
-			int(100.0 * float(sess["hits"]) / maxf(1.0, float(sess["strikes"]))), sess["veins"], sess["xp"]]
-		if int(sess["gems"]) > 0:
-			line += ", %d gem%s" % [sess["gems"], "" if int(sess["gems"]) == 1 else "s"]
-		M.log_msg(line, UI.TEAL_L)
-		M.toast(line, UI.TEAL_L)
+	# A33: the visit recap comes from the server, which counted each confirmed strike once
+	var gems := int(sess.get("gems", 0))
 	sess = {}
+	_visit_recap(gems)
+
+
+func _visit_recap(gems: int) -> void:
+	var r: Dictionary = await M.api.post("/mine/visit/end", {})
+	var rc = r.get("recap")
+	if not r.get("ok", false) or typeof(rc) != TYPE_DICTIONARY or int(rc.get("strikes", 0)) < 3:
+		return
+	var ores := []
+	for k in (rc.get("ore", {}) as Dictionary).keys():
+		ores.append("%d %s" % [int(rc["ore"][k]), str(k)])
+	var line := "Mining visit: %s, %d strikes (%d%% hits), %d vein%s, +%d xp%s%s%s" % [str(rc["time"]), int(rc["strikes"]),
+		int(100.0 * float(rc["hits"]) / maxf(1.0, float(rc["strikes"]))), int(rc["veins"]), "" if int(rc["veins"]) == 1 else "s", int(rc["xp"]),
+		(", " + ", ".join(ores)) if not ores.is_empty() else "", (", +%d Emblems" % int(rc["emblems"])) if int(rc.get("emblems", 0)) > 0 else "",
+		(", %d gem%s" % [gems, "" if gems == 1 else "s"]) if gems > 0 else ""]
+	M.log_msg(line, UI.TEAL_L)
+	if M.alerts != null:
+		M.alerts.note("MINING VISIT", line)
+	else:
+		M.toast(line, UI.TEAL_L)
 
 
 # One-thumb mode: the STRIKE button moves to the bottom of the panel, closest to the thumb.
@@ -554,6 +568,11 @@ func _show_result(r: Dictionary) -> void:
 	result.text = text
 	result.add_theme_color_override("font_color", colors.get(q, UI.WHITE))
 	hp_bar.value = float(r["vein_hp"]) / maxf(1.0, float(r["vein_max"]))
+	var vs = r.get("vein_state")          # A35: the bar and the next milestone are the server's vein state
+	if typeof(vs) == TYPE_DICTIONARY and vs.get("next_milestone") != null:
+		vein_label.text = "%s   %d%%  -  %d more to %d clears" % [str(vs["name"]), int(vs["pct"]), int(vs["to_milestone"]), int(vs["next_milestone"])]
+	if M.loop_bar != null:
+		M.loop_bar.on_strike(r)
 	if hp_bar.value < 0.25 and not crack_played and not r.get("cleared", false):
 		crack_played = true
 		M.play("thud", 0.55)          # the rock creaks: one or two more hits

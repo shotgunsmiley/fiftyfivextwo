@@ -149,6 +149,9 @@ var boss_log := []
 var boss_poll := 2.0
 var boss_banner: PanelContainer = null
 var alerts = null              # 1.8 arena alerts banner and queue chip (alerts.gd)
+var loop_bar = null            # 1.8 session loop: 5-minute run, resume, pinned goal (loop_bar.gd)
+var award_since := 0.0         # A34: rewards after this server time are itemized at payday
+var timing := {}               # A40: how long earning 100 / qualifying 100 took this app session
 var boss_banner_label: Label = null
 var boss_banner_btn: Button = null
 var boss_heard := {}          # "<k>:<what>" -> true, so each warning plays once
@@ -421,6 +424,9 @@ func _build_hud() -> void:
 		alerts = preload("res://scripts/alerts.gd").new()
 		ui_root.add_child(alerts)
 		alerts.setup(self)
+		loop_bar = preload("res://scripts/loop_bar.gd").new()
+		ui_root.add_child(loop_bar)
+		loop_bar.setup(self)
 	UI.add_space(layout, int(safe_top))
 	top_bar = PanelContainer.new()
 	top_bar.add_theme_stylebox_override("panel", UI.box(Color("#2b2724"), UI.AMBER, 4, 4))
@@ -741,7 +747,12 @@ func refresh_profile() -> void:
 
 
 # ---------------------------------------------------------------- travel + panels
+const LOOP_PLACES := ["mine", "fishing", "arena", "forge", "garden", "expedition", "market", "exchange", "cabin"]
+
+
 func go(place: String) -> void:
+	if place in LOOP_PLACES and api != null and api.token != "":
+		api.post("/loop/where", {"place": place})     # A39 resume, A38 repeat visits
 	if place == "boss":
 		open_boss()
 		return
@@ -1298,6 +1309,9 @@ func _process(delta: float) -> void:
 	_boss_tick(delta)
 	if alerts != null:
 		alerts.tick(delta)
+	if loop_bar != null:
+		loop_bar.tick(delta)
+	_timing_tick(delta)
 	_crawler_tick(delta)
 	_follow_tick(delta)
 	friends_t -= delta
@@ -1327,12 +1341,25 @@ func _check_payday() -> void:
 	update_hud()
 	_handle_me(r)
 	var gained := int(profile.get("balance", 0)) - before
-	if gained > 0 and node.ready_state == "ready":
-		toast("PAYDAY!  +%d Emblems from the network" % gained, UI.GOLD)
-		log_msg("Payday: the network paid you %d Emblems." % gained, UI.GOLD)
+	if gained <= 0:
+		return
+	# A34: each reward is its own line, so a network check-in never hides a mining award (or the reverse)
+	var aw: Dictionary = await api.get_json("/loop/awards?since=%s" % str(award_since))
+	var list: Array = aw.get("awards", []) if aw.get("ok", false) else []
+	award_since = float(aw.get("now", award_since))
+	var net := 0
+	for a in list:
+		var amt := int(a.get("amount", 0))
+		log_msg("%s: +%d Emblems" % [str(a.get("label", "Reward")), amt], UI.GOLD if str(a.get("kind", "")) == "checkin" else UI.TEAL_L)
+		if str(a.get("kind", "")) == "checkin":
+			net += amt
+	if net > 0:
+		toast("PAYDAY!  +%d Emblems from network check-ins%s" % [net, "" if list.size() == 1 else " (and %d more rewards, see the log)" % (list.size() - 1)], UI.GOLD)
 		play("payday")
 		vibrate(150)
 		world.coin_shower()
+	elif list.is_empty() and node.ready_state == "ready":
+		toast("PAYDAY!  +%d Emblems" % gained, UI.GOLD)
 
 
 # ---------------------------------------------------------------- settings
@@ -1994,3 +2021,26 @@ func _follow_tick(delta: float) -> void:
 		var goal: Vector3 = at + (me - at).normalized() * 1.3
 		world.walk_to_point(goal)
 
+
+
+# A40: wall-clock time (queue and animations included) from the first profile of this app session
+# until 100 Emblems were earned, and separately until 100 became eligible. Sent once each, with
+# the time spent in an arena queue reported apart.
+func _timing_tick(delta: float) -> void:
+	if profile.is_empty():
+		return
+	var w: Dictionary = profile.get("wallet", {}) if typeof(profile.get("wallet")) == TYPE_DICTIONARY else {}
+	var earned := 0
+	for v in (w.get("earned", {}) as Dictionary).values():
+		earned += int(v)
+	var elig := int(w.get("eligible", 0))
+	if timing.is_empty():
+		timing = {"t0": Time.get_ticks_msec(), "earned0": earned, "elig0": elig, "queue_ms": 0.0, "sent": {}}
+		award_since = Time.get_unix_time_from_system()
+		return
+	if alerts != null and alerts.chip.visible:
+		timing["queue_ms"] = float(timing["queue_ms"]) + delta * 1000.0
+	for k in [["earn100", earned - int(timing["earned0"])], ["qualify100", elig - int(timing["elig0"])]]:
+		if int(k[1]) >= 100 and not timing["sent"].has(k[0]):
+			timing["sent"][k[0]] = true
+			api.post("/loop/timing", {"kind": k[0], "ms": Time.get_ticks_msec() - int(timing["t0"]), "queue_ms": int(timing["queue_ms"]), "device": OS.get_model_name()})

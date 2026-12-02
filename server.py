@@ -7888,6 +7888,8 @@ import arena
 arena.install(globals())         # phase 4: queue occupancy, alerts, nearby stakes, meetups, wait estimates
 import duels
 duels.install(globals())         # phase 4: stake terms, rematches, the dueling square, rival records
+import loop
+loop.install(globals())          # phase 4: the session loop (5-minute run, recaps, goals, resume)
 
 
 import wallet

@@ -58,6 +58,32 @@ func on_open() -> void:
 
 func on_close() -> void:
 	polling = false
+	clock_label = null
+
+
+var srv := {}
+var srv_offset := 0.0
+var clock_label: Label = null
+var clock_t := 0.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and clock_label != null:
+		_load()                        # resync with the server after the phone sleeps
+
+
+func _process(delta: float) -> void:
+	clock_t -= delta
+	if clock_t <= 0.0 and clock_label != null and is_instance_valid(clock_label):
+		clock_t = 1.0
+		_tick_clock()
+
+
+func _tick_clock() -> void:
+	var now_s := Time.get_unix_time_from_system() + srv_offset
+	var ci := maxi(0, int(float(srv.get("next_checkin_at", 0)) - now_s))
+	var po := maxi(0, int(float(srv.get("next_payout_at", 0)) - now_s))
+	clock_label.text = "Next check-in counts in %d:%02d  -  next payout in %d:%02d" % [ci / 60, ci % 60, po / 60, po % 60]
 
 
 func _load() -> void:
@@ -93,6 +119,12 @@ func _load() -> void:
 		var mc := UI.add_card(body, "stone")
 		UI.add_label(mc, "YOUR PHONE", 20, UI.AMBER)
 		UI.add_label(mc, "Check-ins today: %s of %s  -  earned so far: %s Emblems" % [UI.n(me.get("units_today", 0)), UI.n(me.get("daily_cap", 0)), UI.n(me.get("total_earned", 0))], 18)
+		# A36: the countdown runs on the server's clock (offset taken now, again on every resume)
+		if me.has("server_now"):
+			srv = me
+			srv_offset = float(me["server_now"]) - Time.get_unix_time_from_system()
+			clock_label = UI.add_label(mc, "", 18, UI.TEAL_L)
+			_tick_clock()
 	# 1.7: the Solana test-network card is hidden. Emblems are for fun only, with no cash value.
 	UI.add_label(body, "Emblems are an in-game balance for fun. They have no cash value and cannot be cashed out.", 15, UI.MUTED, true)
 

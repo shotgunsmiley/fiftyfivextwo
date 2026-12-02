@@ -136,6 +136,17 @@ func _show_match(m: Dictionary) -> void:
 	M.vibrate(200)
 
 
+# A33 and other one-off notes: the same banner with a single OK.
+func note(title: String, text: String) -> void:
+	shown_id = ""
+	banner_text.text = title + "\n" + text
+	UI.clear(banner_row)
+	var ok := UI.add_button(banner_row, "OK", "stone", 46, 18)
+	ok.pressed.connect(hide_banner)
+	banner.visible = true
+	move_to_front()
+
+
 func hide_banner() -> void:
 	banner.visible = false
 	shown_id = ""

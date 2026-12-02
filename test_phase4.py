@@ -313,6 +313,180 @@ def t_b27_rival_records_by_ruleset_and_season():
     eq(st['matches'][0]['record']['wins'] >= 1, True)
 
 
+
+# ------------------------------------------------------------------ A31-A40 session loop
+LP = importlib.import_module('loop')
+
+
+def ideal(ch, after=200):
+    best = None
+    for target in (ch['zone_center'], 2 - ch['zone_center']):
+        t = ((target - ch['offset']) % 2.0) / ch['speed'] * 1000.0
+        while t < after:
+            t += 2.0 / ch['speed'] * 1000.0
+        best = t if best is None else min(best, t)
+    return best
+
+
+def strike(u, tier=1, aid=None):
+    adv(2.0)
+    st = S.h_mine_start(u, {'tier': tier})
+    tap = int(ideal(st['challenge']))
+    adv(tap / 1000.0 + 0.02)
+    b = {'id': st['id'], 'tap_ms': tap}
+    if aid:
+        b['action_id'] = aid
+    return P['/mine/strike'](u, b)
+
+
+def clear_vein(u, tier=1):
+    for _ in range(80):
+        if strike(u, tier)['cleared']:
+            return
+    raise AssertionError('vein never cleared')
+
+
+def t_a31_five_minute_run_has_a_finish():
+    u = duelist()
+    r = P['/loop/run/start'](u, {})['run']
+    eq((r['left'], r['target'], r['finished']), (LP.RUN_SECS, LP.RUN_TARGET, False))
+    raises('not_finished', lambda: P['/loop/run/claim'](u, {}))
+    strike(u)
+    adv(LP.RUN_SECS)
+    st = G['/loop/run'](u, q())['run']
+    eq((st['finished'], st['left']), (True, 0), 'the clock is the finish')
+    xp0 = u['xp']
+    c = P['/loop/run/claim'](u, {'run_id': r['id']})
+    eq(u['xp'] - xp0, c['got']['xp'])
+    c2 = P['/loop/run/claim'](u, {'run_id': r['id']})
+    eq((c2['replayed'], u['xp'] - xp0), (True, c['got']['xp']), 'claimed once')
+    # three veins also finish it, before the clock
+    r = P['/loop/run/start'](u, {})['run']
+    for _ in range(LP.RUN_TARGET):
+        clear_vein(u)
+    st = G['/loop/run'](u, q())['run']
+    eq((st['finished'], st['veins']), (True, LP.RUN_TARGET))
+    assert st['left'] > 0
+    assert P['/loop/run/claim'](u, {})['got']['xp'] >= LP.RUN_XP * LP.RUN_TARGET
+
+
+def t_a32_duration_hints_flag_estimates():
+    S.DB.pop('loop_durations', None)
+    h = G['/loop/hints'](duelist(), q())['hints']['run']
+    eq((h['estimate'], h['samples']), (True, 0))
+    assert 'estimate' in h['text']
+    for s in (240, 300, 200):
+        LP.record_duration('run', s)
+    h = LP.hint('run')
+    eq((h['estimate'], h['secs'], h['samples']), (False, 240, 3))
+    assert 'from 3 recent' in h['text']
+
+
+def t_a33_visit_recap_counts_each_strike_once():
+    u = duelist()
+    strike(u, aid='v-1')
+    st = S.h_mine_start(u, {'tier': 1})
+    adv(0.6)
+    body = {'id': st['id'], 'tap_ms': 400, 'action_id': 'v-2'}
+    P['/mine/strike'](u, dict(body))
+    P['/mine/strike'](u, dict(body))                     # retried after a dropped line
+    clear_vein(u)
+    v = G['/mine/visit'](u, q())['visit']
+    n = v['strikes']
+    eq(v['veins'], 1)
+    adv(120)                                           # the phone slept, then resumed: same visit
+    strike(u)
+    v2 = G['/mine/visit'](u, q())['visit']
+    eq((v2['id'], v2['strikes']), (v['id'], n + 1), 'resume continues the visit')
+    r = P['/mine/visit/end'](u, {'visit_id': v['id']})['recap']
+    eq((r['strikes'], r['veins']), (n + 1, 1))
+    assert r['ore'].get('coal', 0) > 0 and r['secs'] > 0
+    r2 = P['/mine/visit/end'](u, {'visit_id': v['id']})
+    eq((r2['recap'], r2['replayed']), (r, True), 'ending twice shows the same recap')
+    eq(G['/mine/visit'](u, q())['visit'], None)
+
+
+def t_a34_awards_itemized():
+    u = duelist()
+    t0 = S.now()
+    adv(1)
+    S.move('mint', S.U(u['uid']), 7, 'node reward', 'ep1')
+    S.move('mint', S.U(u['uid']), 5, 'vein_cleared', 'Coal Seam')
+    a = G['/loop/awards'](u, q(since=t0))['awards']
+    eq([(x['kind'], x['amount']) for x in a], [('checkin', 7), ('mining', 5)], 'two entries, received together')
+
+
+def t_a35_vein_progress_from_server():
+    u = duelist()
+    r = strike(u)
+    vs = r['vein_state']
+    eq(vs['hp_left'], r['vein_hp'])
+    other_phone = G['/mine/vein'](u, q(tier=1))
+    eq((other_phone['hp_left'], other_phone['pct']), (vs['hp_left'], vs['pct']), 'every phone sees the same clearance')
+    eq(other_phone['next_milestone'], LP.next_milestone(other_phone['clears']))
+
+
+def t_a36_countdown_from_server_time():
+    u = duelist()
+    t = LP.checkin_times(u)
+    eq(t['next_payout_at'] % S.EPOCH_SECONDS, 0)
+    assert t['next_payout_at'] > t['server_now']
+    eq(t['server_now'], round(S.now(), 3), 'server clock, not the phone')
+
+
+def t_a37_pinned_goal_and_new_choice():
+    u = duelist()
+    g = G['/goal'](u, q())
+    eq(g['pinned'], None)
+    assert len(g['choices']) >= 3
+    raises('no_goal', lambda: P['/goal/pin'](u, {'id': 'nope'}))
+    g = P['/goal/pin'](u, {'id': 'smith'})
+    eq((g['pinned']['id'], g['pinned']['done']), ('smith', False))
+    assert 'choices' not in g
+    S.bump(u, 'smith')
+    g = G['/goal'](u, q())
+    eq(g['pinned']['done'], True)
+    assert g['choices'] and all(c['id'] != 'smith' for c in g['choices']), 'finishing offers a new choice'
+
+
+def t_a38_next_goal_suggested_and_dismissed():
+    u = duelist()
+    for _ in range(LP.REPEAT_N):
+        P['/loop/where'](u, {'place': 'mine'})
+        adv(1900)
+    sg = G['/goal'](u, q())['suggest']
+    eq((sg['from'], sg['place']), ('mine', 'fault'))
+    P['/goal/suggest/dismiss'](u, {})
+    eq(G['/goal'](u, q())['suggest'], None)
+    eq(LP.resume_of(u)['place'], 'mine', 'dismissing leaves the current activity')
+
+
+def t_a39_resume_shortcut():
+    u = duelist()
+    eq(G['/loop/resume'](u, q())['place'], 'town')
+    P['/loop/where'](u, {'place': 'fishing'})
+    eq(G['/loop/resume'](u, q())['place'], 'fishing')
+    P['/loop/where'](u, {'place': 'expedition'})
+    eq(G['/loop/resume'](u, q())['place'], 'town', 'an ended expedition goes to town')
+    P['/loop/where'](u, {'place': 'arena'})
+    adv(LP.RESUME_FOR + 1)
+    eq(G['/loop/resume'](u, q())['place'], 'town', 'expired goes to town')
+    P['/loop/where'](u, {'place': 'nowhere'})
+    eq(G['/loop/resume'](u, q())['place'], 'town')
+
+
+def t_a40_timing_kept_per_device():
+    u = duelist()
+    S.DB.pop('loop_timing', None)
+    for ms in (600000, 420000, 900000):
+        P['/loop/timing'](u, {'kind': 'earn100', 'ms': ms, 'queue_ms': 30000, 'device': 'SM-S711B'})
+    P['/loop/timing'](u, {'kind': 'qualify100', 'ms': 1800000, 'device': 'SM-S711B'})
+    raises('bad_kind', lambda: P['/loop/timing'](u, {'kind': 'x', 'ms': 5000}))
+    t = G['/loop/timing'](u, q())['timing']
+    eq(t['earn100']['SM-S711B'], {'n': 3, 'median_s': 600.0, 'low_s': 420.0, 'high_s': 900.0})
+    eq(t['qualify100']['SM-S711B']['n'], 1, 'earn and qualify kept apart')
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)
