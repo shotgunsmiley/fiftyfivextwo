@@ -115,7 +115,7 @@ D03,Prove It,3,built,XP and levels,Trials,"Trial at levels 10..90: 5 strikes, 3 
 D04,Campfire Recipes,5,extend,/town/cook,Time bands + recipe credit,Shared recipe credit,screens/npc.gd,recipes,-,credited formula
 D05,One Good Pocket,3,built,-,-,Instant slot + rummage,main.gd HUD,pocket,E05,interrupt/reconnect
 D06,Promises Kept,4,new,-,-,Deed categories + guide visibility,town_life.gd,deeds,-,self-serving capped
-D07,Follow the Fault,3,new,Timed strike zone + perfect streaks,Fracture map cues,Seeded fracture map,screens/mine_panel.gd,vein seed,E01,simultaneous final once
+D07,Follow the Fault,3,built,Timed strike zone + perfect streaks,-,"Shared Fault Vein: seeded fault per face on a 5x5 grid, direction + distance cues with haptics, EXTRACT or SHORE, two finders on opposite faces open a pocket once (fault.py)","screens/fault.gd, screens/mine_panel.gd","DB.fault, vein seed",E01,"test_combat d07_cues_lead_to_the_fault_and_extract, d07_collapse_loses_loose_and_shoring_holds, d07_simultaneous_final_once; tools/fault_e2e.gd"
 D08,Table Rules,4,new,-,-,Rule tiles in free play,screens/arena.gd,rules,A30,conflicts validated
 D09,A Debt of Favors,5,new,-,-,NPC favors,screens/npc.gd,favors,E10,no repeat on reconnect
 D10,The Rally Bell,6,extend,War Call (city_war.py),Opt-in objective marker,Rally marker,war.gd,markers,B34,cooldown/expiry

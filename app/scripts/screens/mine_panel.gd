@@ -83,6 +83,9 @@ var steady_btn: Button
 var trial_btn: Button          # 1.7 D03: shown while a level trial holds you
 var trial_ui = null
 const Trial = preload("res://scripts/screens/trial.gd")
+var fault_btn: Button          # 1.7 D07: Follow the Fault
+var fault_ui = null
+const Fault = preload("res://scripts/screens/fault.gd")
 var steady_label: Label
 var steady_sid := ""
 var steady_t := 0.0
@@ -141,6 +144,10 @@ func init(m) -> void:
 	lk.pressed.connect(func(): M.open_lake())
 	steady_btn = UI.add_button(more, "STEADY SWING", "stone", 46, 17)
 	steady_btn.pressed.connect(_toggle_steady)
+	fault_btn = UI.add_button(self, "FOLLOW THE FAULT (shared vein)", "red", 46, 17)
+	fault_btn.pressed.connect(func():
+		fault_ui = Fault.new()
+		fault_ui.open(M))
 	trial_btn = UI.add_button(self, "PROVE IT", "red", 52, 19)
 	trial_btn.visible = false
 	trial_btn.pressed.connect(func():

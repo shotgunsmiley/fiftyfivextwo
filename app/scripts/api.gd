@@ -50,7 +50,8 @@ func get_json(path: String) -> Dictionary:
 # E10: taps that pay out (strikes, claims, sales) carry an action id; if the line drops, the same tap
 # is sent once more with the same id, and the server answers it without paying twice.
 const ONCE_ROUTES := ["/mine/strike", "/expedition/strike", "/boss/strike", "/war/strike", "/cart/claim", "/chest/claim",
-	"/stash/claim", "/quests/claim", "/world/season/claim", "/foreman/sell", "/market/sell", "/fish/reel", "/crawler/strike", "/fight/practice/strike"]
+	"/stash/claim", "/quests/claim", "/world/season/claim", "/foreman/sell", "/market/sell", "/fish/reel", "/crawler/strike", "/fight/practice/strike",
+	"/fault/strike", "/fault/extract", "/fault/shore", "/fault/pocket"]
 var _aid_n := 0
 
 

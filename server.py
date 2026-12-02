@@ -7877,6 +7877,8 @@ import loot
 loot.install(globals())          # phase 3: crawlers, drop tables, pity, group chests
 import branches
 branches.install(globals())      # phase 3: the cave forks below every floor (Seam or Rift)
+import fault
+fault.install(globals())         # phase 3: Follow the Fault, a shared vein with a seeded fracture map
 
 
 import wallet

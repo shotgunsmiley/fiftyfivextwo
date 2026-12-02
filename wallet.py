@@ -204,7 +204,8 @@ def _duel_stake_of(route, u, b):
 # E10 (mining and loot): a retried strike, claim or sale with the same action_id gets the first reply
 # back instead of paying twice. The client sends one id per tap and retries once on a dropped line.
 ONCE_ROUTES = ['/mine/strike', '/expedition/strike', '/boss/strike', '/war/strike', '/cart/claim', '/chest/claim',
-               '/stash/claim', '/quests/claim', '/world/season/claim', '/foreman/sell', '/market/sell', '/fish/reel', '/crawler/strike', '/fight/practice/strike']
+               '/stash/claim', '/quests/claim', '/world/season/claim', '/foreman/sell', '/market/sell', '/fish/reel', '/crawler/strike', '/fight/practice/strike',
+               '/fault/strike', '/fault/extract', '/fault/shore', '/fault/pocket']
 
 
 def _wrap_once(route, fn):

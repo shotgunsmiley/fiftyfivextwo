@@ -483,6 +483,96 @@ def t_b11_two_routes():
     eq(sorted(got['ore']), ['coal'], 'seam trip stays on coal')
 
 
+
+# ------------------------------------------------------------------ D07 Follow the Fault
+FT = importlib.import_module('fault')
+
+
+def fault_find(u, face):
+    """Walk the cues to the fault the way a player would; return the strikes it took."""
+    x, y, n = 2, 2, 0
+    while n < 25:
+        adv(1)
+        c = P['/fault/strike'](u, {'face': face, 'x': x, 'y': y})['cue']
+        n += 1
+        if c['dist'] == 0:
+            return n
+        x += -1 if 'left' in c['dir'] else 1 if 'right' in c['dir'] else 0
+        y += -1 if 'up' in c['dir'] else 1 if 'down' in c['dir'] else 0
+    raise AssertionError('never found the fault')
+
+
+def t_d07_cues_lead_to_the_fault_and_extract():
+    S.DB.pop('fault', None)
+    u = user()
+    v = FT.vein()
+    fx, fy = FT.fault_cell(v['n'], 'north')
+    eq(FT.fault_cell(v['n'], 'north'), (fx, fy), 'seeded')
+    c = FT.cue(v['n'], 'north', fx, fy)
+    eq((c['dist'], c['word']), (0, 'THE FAULT!'))
+    n = fault_find(u, 'north')
+    assert n <= 3, n                                  # cues point straight at it
+    loose = FT.view(u)['loose']
+    eq(loose, n - 1 + FT.FOUND_ORE, 'loose ore')
+    o = FT.ore_of(FT.vein())
+    before = u['ore'][o]
+    P['/fault/extract'](u, {})
+    eq(u['ore'][o], before + loose)
+    raises('nothing_loose', lambda: P['/fault/extract'](u, {}))
+
+
+def t_d07_collapse_loses_loose_and_shoring_holds():
+    S.DB.pop('fault', None)
+    u = user()
+    u['ore']['coal'] = 10
+    v = FT.vein()
+    fx, fy = FT.fault_cell(v['n'], 'south')
+    far = (4 if fx < 2 else 0, 4 if fy < 2 else 0)
+    for i in range(5):
+        adv(1)
+        P['/fault/strike'](u, {'face': 'south', 'x': far[0], 'y': far[1]})
+    eq(v['stability'], 100 - 5 * FT.STRIKE_COST)
+    P['/fault/shore'](u, {})
+    eq((v['stability'], u['ore']['coal']), (100 - 5 * FT.STRIKE_COST + FT.SHORE_GAIN, 8), 'shored')
+    out = {}
+    while not out.get('collapsed'):
+        adv(1)
+        out = P['/fault/strike'](u, {'face': 'south', 'x': far[0], 'y': far[1]})
+    assert out['lost'] > 0
+    eq(FT.view(u)['loose'], 0, 'loose ore lost')
+    raises('settling', lambda: P['/fault/strike'](u, {'face': 'south', 'x': 0, 'y': 0}))
+    adv(FT.SETTLE + 1)
+    eq(FT.vein()['n'], v['n'] + 1, 'a new vein after it settles')
+
+
+def t_d07_simultaneous_final_once():
+    import threading
+    S.DB.pop('fault', None)
+    a, b, c = user(), user(), user()
+    fault_find(a, 'north')
+    raises('no_pocket', lambda: P['/fault/pocket'](a, {}))      # one face is not enough
+    out = {}
+    x, y = FT.fault_cell(FT.vein()['n'], 'south')
+    adv(1)
+    out = P['/fault/strike'](b, {'face': 'south', 'x': x, 'y': y})
+    assert out.get('pocket_open'), out
+    raises('no_pocket', lambda: P['/fault/pocket'](c, {}))      # not a finder
+    gems = (a['gems'].get('sapphire', 0), b['gems'].get('sapphire', 0))
+    res = []
+    real = S.now
+    def go(u):
+        with S.DB_LOCK:
+            res.append(P['/fault/pocket'](u, {}))
+    ts = [threading.Thread(target=go, args=(w,)) for w in (a, b)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    eq(sorted(bool(r.get('opened')) for r in res), [False, True], 'opened once')
+    eq((a['gems']['sapphire'], b['gems']['sapphire']), (gems[0] + 1, gems[1] + 1), 'each finder paid once')
+    eq(P['/fault/pocket'](a, {}).get('already'), True)
+    adv(30)
+    assert FT.vein()['pocket'] is None, 'a fresh vein'
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)
