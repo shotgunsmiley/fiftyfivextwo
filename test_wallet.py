@@ -299,6 +299,124 @@ def t_testmode():
     assert books()
 
 
+# ---------------------------------------------------------------- duels (A08 A13 A14 A15 E10)
+def duelist(fresh=100):
+    u = fresh_user(fresh)
+    u['created'] = S.now() - 30 * 86400
+    u['practice_n'] = 99
+    u['ip_hist'] = {'ip-%s' % u['uid']: S.now()}
+    return u
+
+
+def play(m, a_score, b_score):
+    a, b = m['players']
+    if a_score is not None:
+        m['subs'][a] = {'score': a_score}
+    if b_score is not None:
+        m['subs'][b] = {'score': b_score}
+    S.pvp_housekeeping()
+
+
+def matched(a, b, stake=10, **fa):
+    ba = {'game': 'quickdraw', 'stake': stake}
+    ba.update(fa)
+    r1 = P['/pvp/queue'](a, ba)
+    eq(r1['status'], 'waiting')
+    r2 = P['/pvp/queue'](b, {'game': 'quickdraw', 'stake': stake})
+    eq(r2['status'], 'matched')
+    return S.DB['matches'][r2['match']['id']]
+
+
+def wv(u):
+    return G['/stakes'](u, q())['wallet']
+
+
+def t_duel_win_loss():
+    a, b = duelist(), duelist()
+    m = matched(a, b)
+    eq(wv(a)['reserved'], 10)
+    play(m, 50, 20)
+    eq((wv(a)['fresh'], wv(a)['eligible']), (90, 19), 'winner: 90 fresh / 19 eligible')
+    eq((wv(b)['fresh'], wv(b)['eligible']), (90, 0), 'loser: 90 / 0')
+    ra = G['/stakes/receipts'](a, q(game='duel'))['receipts'][0]
+    eq((ra['result'], ra['gross'], ra['net'], ra['burn']), ('win', 19, 9, 1), 'A08/A11: 19 gross, +9 net, 1 burned')
+    rb = G['/stakes/receipts'](b, q(game='duel'))['receipts'][0]
+    eq((rb['result'], rb['net']), ('loss', -10))
+    assert books()
+
+
+def t_duel_draw():
+    a, b = duelist(), duelist()
+    m = matched(a, b)
+    play(m, 30, 30)
+    eq((wv(a)['fresh'], wv(a)['eligible']), (100, 0), 'draw: 100 / 0')
+    r = G['/stakes/receipts'](a, q())['receipts'][0]
+    eq((r['result'], r['eligible_gained']), ('draw', 0))
+
+
+def t_duel_eligible_stake_refunds_to_eligible():
+    a, b, c = duelist(), duelist(), duelist()
+    m = matched(a, b)
+    play(m, 50, 20)                                  # a: 90 fresh / 19 eligible
+    S.move(S.U(a['uid']), 'burn', 85, 'test spend')  # a: 5 fresh / 19 eligible
+    raises('choose_funds', lambda: P['/pvp/queue'](a, {'game': 'quickdraw', 'stake': 10, 'fund': 'fresh'}))
+    eq(wv(a)['reserved'], 0, 'refused: nothing in escrow')
+    P['/pvp/queue'](a, {'game': 'quickdraw', 'stake': 10, 'fund': 'mixed', 'confirm_eligible': 5})
+    eq((wv(a)['fresh'], wv(a)['eligible']), (0, 14))
+    P['/pvp/cancel'](a, {})
+    eq((wv(a)['fresh'], wv(a)['eligible']), (5, 19), 'A15: cancel returns each Emblem to its pile')
+    r = G['/stakes/receipts'](a, q(result='refund'))['receipts'][0]
+    eq((r['from_fresh'], r['from_eligible'], r['eligible_returned']), (5, 5, 5))
+    assert books()
+
+
+def t_cancel_vs_match_one_terminal_state():
+    a, b = duelist(), duelist()
+    P['/pvp/queue'](a, {'game': 'quickdraw', 'stake': 10})
+    P['/pvp/queue'](b, {'game': 'quickdraw', 'stake': 10})      # matched first
+    raises('not_queued', lambda: P['/pvp/cancel'](a, {}))
+    eq(wv(a)['reserved'], 10, 'stake stays in the match')
+    eq(len(G['/stakes/receipts'](a, q(result='refund'))['receipts']), 0)
+
+
+def t_queue_timeout_refund():
+    a = duelist()
+    P['/pvp/queue'](a, {'game': 'sniper', 'stake': 25})
+    CLOCK[0] += S.QUEUE_TTL + 5
+    S.pvp_housekeeping()
+    eq((wv(a)['fresh'], wv(a)['reserved']), (100, 0))
+
+
+def t_challenge_decline_and_accept():
+    a, b = duelist(), duelist()
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'sequence', 'stake': 25})
+    P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': False})
+    eq(wv(a)['fresh'], 100, 'declined: refunded')
+    r = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'sequence', 'stake': 25, 'action_id': 'ch-1'})
+    r2 = P['/pvp/challenge'](a, {'username': b['username'], 'game': 'sequence', 'stake': 25, 'action_id': 'ch-1'})
+    eq(r2.get('replayed'), True, 'E10: retried challenge is not a second stake')
+    eq(wv(a)['reserved'], 25)
+    acc = P['/pvp/respond'](b, {'invite_id': r['invite_id'], 'accept': True})
+    m = S.DB['matches'][acc['match']['id']]
+    play(m, 10, 40)
+    eq((wv(b)['fresh'], wv(b)['eligible']), (75, 48), 'challenged winner: 50 pot, 2 burned, 48 eligible')
+
+
+def t_series_win():
+    a, b = duelist(), duelist()
+    sid = P['/series/challenge'](a, {'username': b['username'], 'game': 'quickdraw', 'stake': 50})['series']
+    P['/series/respond'](b, {'id': sid, 'accept': True})
+    for _ in range(2):
+        x = S.DB['series'][sid]
+        play(S.DB['matches'][x['matches'][-1]], 90, 10)
+        S.tick_series()
+    eq(S.DB['series'][sid]['state'], 'settled')
+    eq((wv(a)['fresh'], wv(a)['eligible']), (50, 95), 'series winner: 100 pot, 5 burned')
+    eq((wv(b)['fresh'], wv(b)['eligible']), (50, 0))
+    eq(G['/stakes/receipts'](b, q(game='series'))['receipts'][0]['result'], 'loss')
+    assert books()
+
+
 for name, fn in list(globals().items()):
     if name.startswith('t_') and callable(fn):
         check(name[2:], fn)

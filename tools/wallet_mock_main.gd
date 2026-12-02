@@ -9,6 +9,7 @@ var settings := {}
 var world = null
 var panel: VBoxContainer
 var toasts: Array = []
+var pending_challenge := ""
 
 
 func setup(url: String) -> void:
@@ -34,6 +35,31 @@ func open_flowers() -> void:
 	var f = load("res://scripts/screens/flowers.gd").new()
 	panel.add_child(f)
 	f.init(self)
+
+
+func open_arena():
+	var a = load("res://scripts/screens/arena.gd").new()
+	a.custom_minimum_size = Vector2(680, 1240)
+	panel.add_child(a)
+	a.init(self)
+	a.open = true
+	return a
+
+
+func go(_w = null) -> void:
+	pass
+
+
+func refresh_profile() -> void:
+	pass
+
+
+func share_card(_d = null) -> void:
+	pass
+
+
+func close_panel() -> void:
+	pass
 
 
 func toast(t: String, _c = null) -> void:

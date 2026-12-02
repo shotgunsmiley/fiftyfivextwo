@@ -101,7 +101,7 @@ func _run() -> void:
 	await wait(1.5)
 	await shot("05_receipts")
 	check("Page 1 of 1 (1)" in all_text(M.panel), "history lists the round")
-	tap("BACK TO THE FLOWERS")
+	tap("BACK")
 	await wait(1.0)
 	tap("ALL")
 	await wait(1.0)

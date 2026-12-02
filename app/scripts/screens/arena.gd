@@ -8,6 +8,7 @@ extends VBoxContainer
 #               the pot pays the top 3 (50/30/20) when the week ends.
 
 const UI = preload("res://scripts/ui.gd")
+const WUI = preload("res://scripts/screens/wallet_ui.gd")
 const SkillGame = preload("res://scripts/games/skill_game.gd")
 const GAMES := ["quickdraw", "sequence", "sniper", "strikeoff", "tempo", "cartrun", "oresort", "stack"]
 const ABOUT := {"quickdraw": "Reaction. Tap the moment the pad turns green. 5 rounds.",
@@ -41,6 +42,8 @@ var more := "thrones"
 var more_tabs := {}
 var ghost_game := "quickdraw"
 var bounty_game := "quickdraw"
+var sheet := false              # 1.7: a wallet sheet (rules card, fund choice, receipts) is showing; polling waits
+var hist_filter := {}
 
 
 func init(m) -> void:
@@ -96,13 +99,14 @@ func _process(delta: float) -> void:
 
 
 func _refresh() -> void:
-	if playing:
+	if playing or sheet:
 		return
 	if tab == "practice":
 		_render_practice()
 	elif tab == "duels":
 		var r: Dictionary = await M.api.get_json("/pvp/status")
-		if r.get("ok", false) and tab == "duels" and not playing:
+		await WUI.refresh(M, duel_stake)
+		if r.get("ok", false) and tab == "duels" and not playing and not sheet:
 			status = r
 			_render_duels()
 	elif tab == "more":
@@ -197,10 +201,14 @@ func _render_duels() -> void:
 	UI.add_label(rc, "YOUR RANKS", 20, UI.AMBER)
 	for g in GAMES:
 		UI.add_label(rc, "%s - %s (%s)" % [UI.game_name(g), str(ranks.get(g, "Bronze")), UI.n(elo.get(g, 1200))], 20)
+	_wallet_card()
 	var invites: Array = status.get("invites", [])
 	for inv in invites:
 		var ic := UI.add_card(body, "gold")
 		UI.add_label(ic, "%s challenges you: %s for %s Emblems" % [inv["from"], UI.game_name(inv["game"]), UI.n(inv["stake"])], 22, UI.GOLD)
+		if int(inv["stake"]) > 0:
+			var ql := UI.add_label(ic, _duel_quote(int(inv["stake"])), 15, UI.CREAM)
+			ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var row := UI.add_row(ic)
 		var acc := UI.add_button(row, "ACCEPT", "green", 56, 22)
 		var dec := UI.add_button(row, "DECLINE", "red", 56, 22)
@@ -227,9 +235,11 @@ func _render_duels() -> void:
 				duel_stake = sv
 				_render_duels()
 			)
+		var dq := UI.add_label(card, _duel_quote(duel_stake), 15, UI.CREAM)
+		dq.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var find := UI.add_button(card, "FIND OPPONENT", "amber", 62, 24)
 		find.pressed.connect(func(): _queue())
-		UI.add_label(card, "Winner takes the pot minus 5% (burned). Draws refund both. A stake of 0 is a friendly ranked match.", 16, UI.MUTED)
+		UI.add_label(card, "Winner takes the pot minus 5% (burned). Draws and cancels put every Emblem back in the pile it came from. A stake of 0 is a practice match: nothing is staked.", 16, UI.MUTED)
 		var cc := UI.add_card(body, "dark")
 		UI.add_label(cc, "CHALLENGE A PLAYER", 20, UI.AMBER)
 		var name_in := UI.add_input(cc, "Their username")
@@ -237,7 +247,7 @@ func _render_duels() -> void:
 		var send := UI.add_button(cc, "SEND CHALLENGE (%s, %d EMBLEMS)" % [UI.game_name(duel_game), duel_stake], "teal", 56, 20)
 		send.pressed.connect(func():
 			challenge_name = name_in.text.strip_edges()
-			_post("/pvp/challenge", {"username": challenge_name, "game": duel_game, "stake": duel_stake}, "Challenge sent!")
+			_stake_post("/pvp/challenge", {"username": challenge_name, "game": duel_game, "stake": duel_stake}, duel_stake, "Challenge sent!")
 		)
 	var sent: Array = status.get("sent", [])
 	for s in sent:
@@ -263,7 +273,7 @@ func _render_duels() -> void:
 			var col := UI.MUTED
 			if res != null:
 				if res.get("winner") == null:
-					txt = "Draw - stakes refunded." if str(res.get("reason", "")) == "draw" else "Nobody played - refunded."
+					txt = "Draw - each Emblem went back to its own pile." if str(res.get("reason", "")) == "draw" else "Nobody played - refunded to the same piles."
 				elif str(res["winner"]) == str(M.profile.get("username", "")):
 					txt = "WON +%s Emblems  (%s vs %s)" % [UI.n(res.get("payout", 0)), UI.n(m["my_score"]), UI.n(m["their_score"])]
 					col = UI.GREEN
@@ -285,12 +295,17 @@ func _render_duels() -> void:
 				wb.pressed.connect(func(): _show_replay(mid2))
 
 
-func _queue() -> void:
-	var r: Dictionary = await M.api.post("/pvp/queue", {"game": duel_game, "stake": duel_stake})
-	if not r.get("ok", false):
-		M.error_toast(r)
+func _queue(extra: Dictionary = {}) -> void:
+	if not _rules_ok(duel_stake):
 		return
-	M.apply({"balance": float(M.profile.get("balance", 0)) - duel_stake})
+	var b := {"game": duel_game, "stake": duel_stake, "fund": "fresh", "action_id": _aid()}
+	b.merge(extra, true)
+	var r: Dictionary = await M.api.post("/pvp/queue", b)
+	if not r.get("ok", false):
+		if not _fund_error(r, duel_stake, func(x: Dictionary): _queue(x)):
+			M.error_toast(r)
+		return
+	WUI.store(M, r)
 	if r["status"] == "matched":
 		M.toast("Opponent found: %s! Play your run." % str(r["match"]["opponent"]), UI.GOLD)
 		M.play("go")
@@ -300,7 +315,118 @@ func _queue() -> void:
 
 
 func _respond(iid: String, yes: bool) -> void:
-	await _post("/pvp/respond", {"invite_id": iid, "accept": yes}, "Duel on!" if yes else "Declined.")
+	var st := 0
+	for inv in status.get("invites", []):
+		if str(inv["id"]) == iid:
+			st = int(inv["stake"])
+	if yes:
+		await _stake_post("/pvp/respond", {"invite_id": iid, "accept": true}, st, "Duel on!")
+	else:
+		await _post("/pvp/respond", {"invite_id": iid, "accept": false}, "Declined.")
+
+
+# ------------------------------------------------------------------ 1.7 wallet in duels (A03 A05 A06 A08 A12 A15)
+func _aid() -> String:
+	return "%d-%d" % [int(Time.get_unix_time_from_system() * 1000.0), randi() % 1000000]
+
+
+func _wallet_card() -> void:
+	var w := WUI.wallet_of(M)
+	if w.is_empty():
+		return
+	var est := {"rounds": int(ceil(float(maxi(0, int(w.get("fresh", 0)))) / float(duel_stake))) if duel_stake > 0 else null,
+		"remainder": (int(w.get("fresh", 0)) % duel_stake) if duel_stake > 0 else 0}
+	WUI.strip(body, M, duel_stake, est, _show_receipts, _finish_session)
+	if int(w.get("reserved", 0)) > 0:
+		UI.add_label(body, "%d Emblems are held in open duels and challenges. They come back to their own pile if a duel is cancelled or drawn." % int(w["reserved"]), 15, UI.MUTED)
+
+
+# The pot, the burn and what each outcome leaves you with, before you stake (fresh pays first).
+func _duel_quote(stake: int) -> String:
+	if stake <= 0:
+		return "PRACTICE MATCH: nothing is staked, nothing is won. Rank only."
+	var w := WUI.wallet_of(M)
+	var f := int(w.get("fresh", M.profile.get("balance", 0)))
+	var e := int(w.get("eligible", 0))
+	var pot := stake * 2
+	var burn := int(pot * 0.05)
+	var gross := pot - burn
+	var ff := clampi(f, 0, stake)
+	var fe := stake - ff
+	var lines := ["POT %d (two stakes of %d). %d burns. Winner gets %d back (net +%d)." % [pot, stake, burn, gross, gross - stake], "MAX LOSS: %d" % stake]
+	if not w.is_empty():
+		lines.append("WIN  ->  %d fresh / %d eligible" % [f - ff, e - fe + gross])
+		lines.append("LOSS  ->  %d fresh / %d eligible" % [f - ff, e - fe])
+		lines.append("DRAW  ->  %d fresh / %d eligible (all back)" % [f, e])
+		if fe > 0:
+			lines.append("You only have %d fresh: you will be asked before any eligible Emblems are used." % maxi(f, 0))
+	return "\n".join(lines)
+
+
+func _rules_ok(stake: int) -> bool:
+	if stake <= 0 or not bool(WUI.wallet_of(M).get("needs_rules", false)):
+		return true
+	sheet = true
+	UI.clear(body)
+	WUI.lesson(body, M, _close_sheet)
+	return false
+
+
+func _close_sheet() -> void:
+	sheet = false
+	await _refresh()
+
+
+func _show_receipts() -> void:
+	sheet = true
+	UI.clear(body)
+	WUI.history(body, M, hist_filter, _close_sheet)
+
+
+func _finish_session() -> void:
+	sheet = true
+	UI.clear(body)
+	WUI.finish(body, M, _close_sheet)
+
+
+# Not enough fresh: offer the exact eligible top-up (or cancel) instead of a bare error.
+func _fund_error(r: Dictionary, stake: int, retry: Callable) -> bool:
+	if str(r.get("error", "")) not in ["choose_funds", "confirm_eligible"]:
+		return false
+	var w := WUI.wallet_of(M)
+	var f := maxi(0, int(w.get("fresh", 0)))
+	var e := int(w.get("eligible", 0))
+	var need := stake - f
+	sheet = true
+	UI.clear(body)
+	var card := UI.add_card(body, "dark")
+	UI.add_label(card, "NOT ENOUGH FRESH", 24, UI.AMBER)
+	UI.add_label(card, "You have %d fresh and %d eligible. This stake is %d." % [f, e, stake], 18)
+	if need <= e:
+		var use := UI.add_button(card, "USE %d ELIGIBLE FOR THE REST" % need, "amber", 52, 17)
+		use.pressed.connect(func():
+			sheet = false
+			retry.call({"fund": "mixed", "confirm_eligible": need}))
+	var no := UI.add_button(card, "CANCEL - KEEP BOTH PILES", "stone", 52, 17)
+	no.pressed.connect(_close_sheet)
+	return true
+
+
+func _stake_post(path: String, body_data: Dictionary, stake: int, ok_text: String, extra: Dictionary = {}) -> void:
+	if not _rules_ok(stake):
+		return
+	var b := body_data.duplicate()
+	b["fund"] = "fresh"
+	b["action_id"] = _aid()
+	b.merge(extra, true)
+	var r: Dictionary = await M.api.post(path, b)
+	if r.get("ok", false):
+		WUI.store(M, r)
+		M.toast(ok_text, UI.TEAL_L)
+		M.refresh_profile()
+	elif not _fund_error(r, stake, func(x: Dictionary): _stake_post(path, body_data, stake, ok_text, x)):
+		M.error_toast(r)
+	await _refresh()
 
 
 func _post(path: String, body_data: Dictionary, ok_text: String) -> void:
@@ -630,7 +756,8 @@ func _render_more() -> void:
 				var row := UI.add_row(ic)
 				var sid: String = inv["id"]
 				var a := UI.add_button(row, "ACCEPT", "green", 50, 18)
-				a.pressed.connect(func(): _post("/series/respond", {"id": sid, "accept": true}, "Series on! Play game 1 in DUELS."))
+				var sst := int(inv["stake"])
+				a.pressed.connect(func(): _stake_post("/series/respond", {"id": sid, "accept": true}, sst, "Series on! Play game 1 in DUELS."))
 				var d := UI.add_button(row, "DECLINE", "red", 50, 18)
 				d.pressed.connect(func(): _post("/series/respond", {"id": sid, "accept": false}, "Declined."))
 			var sc := UI.add_card(body, "stone")
@@ -638,7 +765,7 @@ func _render_more() -> void:
 			UI.add_label(sc, "Pick the game and stake in DUELS first.", 15, UI.MUTED)
 			var nm := UI.add_input(sc, "Their username")
 			var go_b := UI.add_button(sc, "SEND", "amber", 50, 18)
-			go_b.pressed.connect(func(): _post("/series/challenge", {"username": nm.text.strip_edges(), "game": duel_game, "stake": duel_stake}, "Best-of-3 challenge sent!"))
+			go_b.pressed.connect(func(): _stake_post("/series/challenge", {"username": nm.text.strip_edges(), "game": duel_game, "stake": duel_stake}, duel_stake, "Best-of-3 challenge sent!"))
 			for se in r4["series"]:
 				var c4 := UI.add_card(body, "dark")
 				var w: Dictionary = se["wins"]

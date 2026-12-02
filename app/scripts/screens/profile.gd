@@ -485,6 +485,18 @@ func _test_server_card() -> void:
 		else:
 			M.error_toast(r))
 	UI.add_label(tc, "Sets you to 100 fresh, 0 eligible, clears your receipts and shows the stakes card again.", 15, UI.MUTED)
+	UI.add_label(tc, "Shortcut for your newest active duel (instead of playing both runs):", 15, UI.MUTED)
+	var fr := UI.add_row(tc, 6)
+	for res in ["win", "loss", "draw"]:
+		var fb2 := UI.add_button(fr, res.to_upper(), "stone", 48, 17)
+		fb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fb2.pressed.connect(func():
+			var r2: Dictionary = await M.api.post("/test/finish_duel", {"result": res})
+			if r2.get("ok", false):
+				M.toast("Duel settled as a %s. See SAND DUEL > DUELS." % res, UI.TEAL_L)
+				M.refresh_profile()
+			else:
+				M.error_toast(r2))
 
 
 # The journal: everything you can find, with blanks for what you have not found yet.

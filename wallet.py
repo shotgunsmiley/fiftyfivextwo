@@ -32,7 +32,7 @@ import math, threading, datetime
 S = None
 MG = None
 RULES_VERSION = 1
-QUALIFYING = {'hotcold': 'Hot or Cold', 'fpoker': 'Flower Poker'}
+QUALIFYING = {'hotcold': 'Hot or Cold', 'fpoker': 'Flower Poker', 'duel': 'Duel', 'series': 'Best of 3'}
 WAGER_ROUTES = {'/luck/hotcold': 'hotcold', '/luck/fpoker': 'fpoker'}
 RECEIPTS_PER_USER = 500
 ACTION_TTL = 24 * 3600
@@ -58,7 +58,7 @@ def wallet_view(u):
     return {'balance': int(u['balance']), 'fresh': f, 'eligible': int(w['eligible']), 'ver': int(w.get('ver', 0)),
             'rules_version': RULES_VERSION, 'rules_ack': int(w.get('rules_ack', 0)),
             'needs_rules': int(w.get('rules_ack', 0)) < RULES_VERSION, 'label': LABEL,
-            'min_bet': S.MIN_BET, 'max_bet': S.MAX_BET, 'earned': dict(u.get('earn', {})),
+            'reserved': sum(int(l['amt']) for l in w.get('lots', [])), 'min_bet': S.MIN_BET, 'max_bet': S.MAX_BET, 'earned': dict(u.get('earn', {})),
             'session': _session_view(u) if ses else None}
 
 
@@ -73,29 +73,158 @@ def rounds_estimate(f, stake):
 
 
 # ------------------------------------------------------------------ money movement hooks
+# Duels and best-of-3 series hold stakes in escrow until they settle. Each stake leaves a "lot"
+# recording which piles paid it, so a refund, draw or cancel puts every Emblem back where it came
+# from, a win makes the whole return eligible, and a loss consumes the lot. (A08, A13-A15)
+STAKE_IN = {'duel_stake': 'duel', 'series_stake': 'series'}
+REFUNDS = {'duel_refund', 'queue_timeout', 'queue_cancel', 'invite_expired', 'invite_declined', 'invite_failed',
+           'series_declined', 'series_expired', 'test_reset_refund'}
+DRAWS = {'duel_draw', 'series_draw'}
+WINS = {'duel_win', 'series_win'}
+DUEL_NAMES = {'duel': 'Duel', 'series': 'Best of 3'}
+
+
+def _user(acct):
+    return S.DB['users'].get(acct[2:]) if acct.startswith('u:') else None
+
+
+def _lots(u):
+    return W(u).setdefault('lots', [])
+
+
+def _take_lot(u, kind, amt):
+    lots = _lots(u)
+    for i, l in enumerate(lots):
+        if l['kind'] == kind and l['amt'] == amt:
+            return lots.pop(i)
+    for i, l in enumerate(lots):
+        if l['kind'] == kind:
+            return lots.pop(i)
+    return {'kind': kind, 'amt': amt, 'fresh': amt, 'eligible': 0}      # staked before 1.7: all fresh
+
+
+def _duel_split(u, amt):
+    fund = getattr(CTX, 'duel_fund', None)
+    if fund:
+        try:
+            return _split(u, amt, {'fund': fund, 'confirm_eligible': getattr(CTX, 'duel_confirm', -1)})
+        except S.ApiError:
+            pass      # checked before the call; never strand an escrow move halfway
+    f = max(0, fresh(u))
+    ff = min(f, amt)
+    return {'fresh': ff, 'eligible': amt - ff}
+
+
+def _duel_receipt(u, lot, result, gross, burn, ref):
+    st = {'game': lot['kind'], 'stake': lot['amt'], 'src': {'fresh': lot['fresh'], 'eligible': lot['eligible']},
+          'result': result, 'gross': int(gross), 'net': int(gross) - lot['amt'], 'burn': burn,
+          'eligible_gained': int(gross) if result == 'win' else 0,
+          'eligible_returned': lot['eligible'] if result in ('draw', 'refund') else 0}
+    return make_receipt(u, st, ref=ref)
+
+
+def _escrow_out(u, amt, reason, ref):
+    kind = 'series' if reason.startswith('series') else 'duel'
+    w = W(u)
+    if reason in REFUNDS or reason in DRAWS:
+        lot = _take_lot(u, kind, amt)
+        w['eligible'] = int(w['eligible']) + lot['eligible']
+        _duel_receipt(u, lot, 'draw' if reason in DRAWS else 'refund', amt, 0, ref)
+    elif reason in WINS:
+        obj = (S.DB.get('series', {}) if kind == 'series' else S.DB.get('matches', {})).get(ref) or {}
+        stake = int(obj.get('stake', 0)) or amt
+        lot = _take_lot(u, kind, stake)
+        w['eligible'] = int(w['eligible']) + amt
+        burn = int(stake * 2 * S.RAKE)
+        _duel_receipt(u, lot, 'win', amt, burn, ref)
+        for p in obj.get('players', []):
+            if p != u['uid'] and p in S.DB['users']:
+                lu = S.DB['users'][p]
+                _duel_receipt(lu, _take_lot(lu, kind, stake), 'loss', 0, burn, ref)
+
+
 def _install_move(g):
     prev = g['move']
 
     def move(src, dst, amount, reason, ref=''):
-        prev(src, dst, amount, reason, ref)
         amount = int(amount)
+        su = _user(src)
+        if su is not None and dst == 'escrow' and reason in STAKE_IN and amount > 0:
+            split = _duel_split(su, amount)
+            w = W(su)
+            e0 = int(w['eligible'])
+            CTX.manual = True
+            try:
+                prev(src, dst, amount, reason, ref)
+            finally:
+                CTX.manual = False
+            w['eligible'] = e0 - split['eligible']
+            _lots(su).append({'kind': STAKE_IN[reason], 'amt': amount, 'fresh': split['fresh'], 'eligible': split['eligible'],
+                              't': round(S.now(), 3)})
+            return
+        prev(src, dst, amount, reason, ref)
         if amount <= 0:
             return
-        if src.startswith('u:') and not getattr(CTX, 'manual', False):
-            u = S.DB['users'].get(src[2:])
-            if u is not None:
-                w = W(u)
-                w['eligible'] = min(int(w['eligible']), int(u['balance']))    # fresh is spent first
-        if dst.startswith('u:') and src == 'mint':
-            u = S.DB['users'].get(dst[2:])
-            if u is not None:
-                e = u.setdefault('earn', {})
-                cat = EARN_CATS.get(reason, 'other')
-                e[cat] = e.get(cat, 0) + amount
-                ses = u.get('wallet_session')
-                if ses is not None:
-                    ses['earned'] = ses.get('earned', 0) + amount
+        if su is not None and not getattr(CTX, 'manual', False):
+            w = W(su)
+            w['eligible'] = min(int(w['eligible']), int(su['balance']))    # fresh is spent first
+        du = _user(dst)
+        if du is not None and src == 'escrow' and (reason in REFUNDS or reason in DRAWS or reason in WINS):
+            _escrow_out(du, amount, reason, ref)
+        if du is not None and src == 'mint':
+            e = du.setdefault('earn', {})
+            cat = EARN_CATS.get(reason, 'other')
+            e[cat] = e.get(cat, 0) + amount
+            ses = du.get('wallet_session')
+            if ses is not None:
+                ses['earned'] = ses.get('earned', 0) + amount
     g['move'] = move
+
+
+# The stake a duel route is about to put in escrow, so the fund choice is checked before any move.
+def _duel_stake_of(route, u, b):
+    if route in ('/pvp/queue', '/pvp/challenge', '/series/challenge'):
+        return S.to_int(b.get('stake'), 0)
+    if route == '/pvp/respond' and b.get('accept'):
+        inv = next((i for i in S.DB['invites'] if i['id'] == b.get('invite_id') and i['to'] == u['uid']), None)
+        return int(inv['stake']) if inv else 0
+    if route == '/series/respond' and b.get('accept'):
+        x = S.DB.get('series', {}).get(b.get('id'))
+        return int(x['stake']) if x else 0
+    if route == '/pvp/rematch':
+        m = S.DB['matches'].get(b.get('match_id')) or {}
+        return max(10, int(m.get('stake', 0)) * 2) if m else 0
+    return 0
+
+
+DUEL_ROUTES = ['/pvp/queue', '/pvp/challenge', '/pvp/respond', '/pvp/cancel', '/series/challenge', '/series/respond', '/pvp/rematch']
+
+
+def _wrap_duel(route, fn):
+    def handler(u, b):
+        aid = str(b.get('action_id', ''))[:64]
+        key = u['uid'] + ':' + aid
+        acts = S.DB.setdefault('actions', {})
+        if aid and key in acts:
+            out = dict(acts[key]['reply'])
+            out['replayed'] = True
+            out['wallet'] = wallet_view(u)
+            return out
+        fund = b.get('fund')
+        stake = _duel_stake_of(route, u, b)
+        if fund and stake > 0:
+            _split(u, stake, b)              # choose_funds / confirm_eligible before anything moves
+        CTX.duel_fund, CTX.duel_confirm = (str(fund) if fund else None), S.to_int(b.get('confirm_eligible'), -1)
+        try:
+            out = fn(u, b)
+        finally:
+            CTX.duel_fund = None
+        out['wallet'] = wallet_view(u)
+        if aid:
+            acts[key] = {'t': round(S.now(), 3), 'reply': {k: v for k, v in out.items() if k != 'wallet'}}
+            _purge_actions()
+        return out
+    return handler
 
 
 def _split(u, bet, b):
@@ -175,7 +304,7 @@ def make_receipt(u, st, ref='', action_id=''):
            'stake': st['stake'], 'from_fresh': st['src']['fresh'], 'from_eligible': st['src']['eligible'],
            'result': st['result'], 'gross': st['gross'], 'net': st['net'], 'burn': st.get('burn', 0),
            'eligible_gained': st['eligible_gained'], 'eligible_returned': st.get('eligible_returned', 0),
-           'fresh_consumed': st['src']['fresh'] if st['result'] != 'push' else 0,
+           'fresh_consumed': st['src']['fresh'] if st['result'] not in ('push', 'draw', 'refund') else 0,
            'fresh_after': fresh(u), 'eligible_after': int(w['eligible']), 'balance_after': int(u['balance']),
            'rules_version': RULES_VERSION, 'ref': ref, 'action_id': action_id}
     S.DB.setdefault('receipts', {})[rid] = rec
@@ -186,6 +315,8 @@ def make_receipt(u, st, ref='', action_id=''):
             S.DB['receipts'].pop(old, None)
         del ids[:-RECEIPTS_PER_USER]
     w['ver'] = int(w.get('ver', 0)) + 1
+    if st['result'] == 'refund':
+        return rec
     ses = u.get('wallet_session')
     if ses is None:
         ses = _session_start(u, before=st)
@@ -244,7 +375,7 @@ def _wrap_wager(route, game, fn):
 # ------------------------------------------------------------------ sessions (A16, A20)
 def _session_start(u, before=None):
     f, e = fresh(u), int(W(u)['eligible'])
-    if before is not None and before['result'] != 'push':     # started by a settlement: rewind to just before it
+    if before is not None and before['result'] not in ('push', 'draw', 'refund'):     # started by a settlement: rewind to just before it
         f += before['src']['fresh']
         e += before['src']['eligible'] - before['eligible_gained']
     ses = {'t0': round(S.now(), 3), 'fresh0': f, 'eligible0': e, 'rounds': 0, 'staked': 0, 'gross': 0, 'net': 0,
@@ -377,6 +508,9 @@ def install(g):
     _install_stakes(g)
     for route, game in WAGER_ROUTES.items():
         g['POST_AUTH'][route] = _wrap_wager(route, game, g['POST_AUTH'][route])
+    for route in DUEL_ROUTES:
+        if route in g['POST_AUTH']:
+            g['POST_AUTH'][route] = _wrap_duel(route, g['POST_AUTH'][route])
     g['GET_AUTH'].update({'/stakes': h_wallet, '/stakes/quote': h_quote, '/stakes/receipts': h_receipts, '/stakes/receipt': h_receipt})
     g['POST_AUTH'].update({'/stakes/ack': h_ack, '/stakes/finish': h_session_finish, '/stakes/start': h_session_start})
     prev_pv = g['profile_view']

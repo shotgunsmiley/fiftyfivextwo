@@ -6,7 +6,9 @@ these routes exist (they answer 404 like any unknown path) and /health is unchan
   GET  /health                 adds test_server: true and the rules/schema versions
   POST /test/reset_me          (signed in) resets YOUR account to a known start: 100 fresh Emblems,
                                0 eligible, no receipts, rules card not yet seen, no queue tickets
-  POST /test/seed              (public) makes or resets tester1..tester4 (password test1234) the same way
+  POST /test/finish_duel       (signed in) settle your newest active duel as a win, loss or draw
+  POST /test/seed              (public) makes or resets tester1..tester4 (password test1234) the same way;
+                               testers skip the new-account wait and may duel each other from one phone
 
 Every Emblem move still goes through the double-entry ledger (mint/burn), so the books balance.
 Test Emblems have no cash value.
@@ -53,6 +55,22 @@ def h_reset_me(u, b):
     return {'ok': True, 'message': 'Test account reset: 100 fresh, 0 eligible.', 'profile': S.profile_view(u)}
 
 
+def h_finish_duel(u, b):
+    """Test shortcut: score your newest active duel (you: 'win', 'loss' or 'draw') and settle it now."""
+    want = str(b.get('result', 'win'))
+    ms = sorted([m for m in S.DB['matches'].values() if m['state'] == 'active' and u['uid'] in m['players']], key=lambda m: -m['created'])
+    if not ms:
+        raise S.ApiError('no_duel', 'You have no active duel.')
+    m = ms[0]
+    other = [p for p in m['players'] if p != u['uid']][0]
+    mine, theirs = {'win': (60, 30), 'loss': (30, 60), 'draw': (40, 40)}.get(want, (60, 30))
+    m['subs'][u['uid']] = {'score': mine}
+    m['subs'][other] = {'score': theirs}
+    S.settle_match(m)
+    S.save()
+    return {'ok': True, 'match': m['id'], 'result': m['result']}
+
+
 def h_seed(b, ip):
     made = []
     for name in TESTERS:
@@ -66,6 +84,8 @@ def h_seed(b, ip):
             S.DB['names'][name] = u['uid']
         u = S.DB['users'][S.DB['names'][name]]
         S.user_fix(u)
+        u['created'] = min(u.get('created', S.now()), S.now() - 30 * 86400)   # past the new-account wait
+        u['practice_n'] = max(int(u.get('practice_n', 0)), 99)                 # past the practice-first rule
         reset_account(u)
         made.append(name)
     return {'ok': True, 'accounts': made, 'password': TEST_PASSWORD, 'fresh_each': START_FRESH}
@@ -85,5 +105,14 @@ def install(g):
         return out
     g['GET_PUBLIC']['/health'] = h_health
     if enabled():
+        # one phone, two test accounts: testers may duel each other from the same network
+        prev_linked = g['linked']
+
+        def linked(a, b):
+            if a and b and a.get('username') in TESTERS and b.get('username') in TESTERS:
+                return False
+            return prev_linked(a, b)
+        g['linked'] = linked
         g['POST_AUTH']['/test/reset_me'] = h_reset_me
+        g['POST_AUTH']['/test/finish_duel'] = h_finish_duel
         g['POST_PUBLIC']['/test/seed'] = h_seed

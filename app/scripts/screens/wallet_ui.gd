@@ -10,7 +10,7 @@ extends RefCounted
 
 const UI = preload("res://scripts/ui.gd")
 const RULES_VERSION := 1
-const RESULT_COL := {"win": Color("#7bd36a"), "loss": Color("#e0605a"), "push": Color("#e8b84a")}
+const RESULT_COL := {"win": Color("#7bd36a"), "loss": Color("#e0605a"), "push": Color("#e8b84a"), "draw": Color("#e8b84a"), "refund": Color("#9ab0c0")}
 
 
 static func wallet_of(M) -> Dictionary:
@@ -127,10 +127,14 @@ static func receipt(parent: Node, rc: Dictionary) -> void:
 		from += " + %d eligible" % int(rc.get("from_eligible", 0))
 	UI.add_label(card, "Staked %d (%s)" % [int(rc.get("stake", 0)), from], 16)
 	UI.add_label(card, "Returned %d   Net %s" % [int(rc.get("gross", 0)), _signed(int(rc.get("net", 0)))], 16)
-	if res == "push":
-		UI.add_label(card, "Push: every Emblem went back to its own pile. Nothing new became eligible.", 15, UI.AMBER)
+	if res in ["push", "draw", "refund"]:
+		UI.add_label(card, "%s: every Emblem went back to its own pile. Nothing new became eligible." % res.capitalize(), 15, UI.AMBER)
+		if int(rc.get("burn", 0)) > 0:
+			UI.add_label(card, "Burned from the pot: %d" % int(rc["burn"]), 15, UI.MUTED)
 	else:
 		UI.add_label(card, "Fresh used %d   Newly eligible %d" % [int(rc.get("fresh_consumed", 0)), int(rc.get("eligible_gained", 0))], 16)
+		if int(rc.get("burn", 0)) > 0:
+			UI.add_label(card, "Pot %d, burned %d" % [int(rc.get("stake", 0)) * 2, int(rc["burn"])], 15, UI.MUTED)
 	UI.add_label(card, "Now: %d fresh / %d eligible" % [int(rc.get("fresh_after", 0)), int(rc.get("eligible_after", 0))], 18, UI.GOLD)
 
 
@@ -139,7 +143,7 @@ static func history(parent: Node, M, filt: Dictionary, on_close: Callable) -> vo
 	var card := UI.add_card(parent, "dark")
 	UI.add_label(card, "YOUR RECEIPTS", 24, UI.AMBER)
 	var fr := UI.add_row(card, 4)
-	for k in ["", "win", "loss", "push"]:
+	for k in ["", "win", "loss", "push", "draw", "refund"]:
 		var b := UI.add_button(fr, "ALL" if k == "" else k.to_upper(), "amber" if str(filt.get("result", "")) == k else "stone", 40, 15)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
@@ -147,7 +151,7 @@ static func history(parent: Node, M, filt: Dictionary, on_close: Callable) -> vo
 			filt["page"] = 0
 			_rerender(parent, M, filt, on_close))
 	var gr := UI.add_row(card, 4)
-	for g in [["", "ANY GAME"], ["hotcold", "HOT/COLD"], ["fpoker", "POKER"]]:
+	for g in [["", "ANY"], ["hotcold", "HOT/COLD"], ["fpoker", "POKER"], ["duel", "DUEL"], ["series", "BEST OF 3"]]:
 		var b := UI.add_button(gr, g[1], "amber" if str(filt.get("game", "")) == g[0] else "stone", 40, 15)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
@@ -168,7 +172,7 @@ static func history(parent: Node, M, filt: Dictionary, on_close: Callable) -> vo
 	card.add_child(list)
 	UI.add_label(list, "Loading...", 16, UI.MUTED)
 	var nav := UI.add_row(card, 6)
-	var back := UI.add_button(card, "BACK TO THE FLOWERS", "amber", 50, 18)
+	var back := UI.add_button(card, "BACK", "amber", 50, 18)
 	back.pressed.connect(on_close)
 	var path := "/stakes/receipts?page=%d" % int(filt.get("page", 0))
 	if str(filt.get("result", "")) != "":
