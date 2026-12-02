@@ -7879,6 +7879,8 @@ import branches
 branches.install(globals())      # phase 3: the cave forks below every floor (Seam or Rift)
 import fault
 fault.install(globals())         # phase 3: Follow the Fault, a shared vein with a seeded fracture map
+import arena
+arena.install(globals())         # phase 4: queue occupancy, alerts, nearby stakes, meetups, wait estimates
 
 
 import wallet

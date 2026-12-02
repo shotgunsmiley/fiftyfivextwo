@@ -148,6 +148,7 @@ var bestiary := {}            # monster -> kills, fights, best damage, escapes
 var boss_log := []
 var boss_poll := 2.0
 var boss_banner: PanelContainer = null
+var alerts = null              # 1.8 arena alerts banner and queue chip (alerts.gd)
 var boss_banner_label: Label = null
 var boss_banner_btn: Button = null
 var boss_heard := {}          # "<k>:<what>" -> true, so each warning plays once
@@ -416,6 +417,10 @@ func _build_hud() -> void:
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_theme_constant_override("separation", 0)
 	ui_root.add_child(layout)
+	if alerts == null:
+		alerts = preload("res://scripts/alerts.gd").new()
+		ui_root.add_child(alerts)
+		alerts.setup(self)
 	UI.add_space(layout, int(safe_top))
 	top_bar = PanelContainer.new()
 	top_bar.add_theme_stylebox_override("panel", UI.box(Color("#2b2724"), UI.AMBER, 4, 4))
@@ -1291,6 +1296,8 @@ func _process(delta: float) -> void:
 	if api == null or api.token == "" or layout == null or not layout.visible:
 		return
 	_boss_tick(delta)
+	if alerts != null:
+		alerts.tick(delta)
 	_crawler_tick(delta)
 	_follow_tick(delta)
 	friends_t -= delta

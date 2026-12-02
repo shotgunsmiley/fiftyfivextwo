@@ -35,6 +35,8 @@ var playing := false
 var status := {}
 var duel_game := "quickdraw"
 var duel_stake := 10
+var queues := {}                  # 1.8 A21: who is waiting, by game and stake
+var meetups := []
 var challenge_name := ""
 var poll := 0.0
 var open := false
@@ -105,6 +107,12 @@ func _refresh() -> void:
 		_render_practice()
 	elif tab == "duels":
 		var r: Dictionary = await M.api.get_json("/pvp/status")
+		var qs: Dictionary = await M.api.get_json("/arena/queues")      # A21/A24/A26
+		if qs.get("ok", false):
+			queues = qs
+		var mu: Dictionary = await M.api.get_json("/arena/meetups")     # A25
+		if mu.get("ok", false):
+			meetups = mu.get("meetups", [])
 		await WUI.refresh(M, duel_stake)
 		if r.get("ok", false) and tab == "duels" and not playing and not sheet:
 			status = r
@@ -219,6 +227,15 @@ func _render_duels() -> void:
 	var card := UI.add_card(body, "stone")
 	if q != null:
 		UI.add_label(card, "Searching for a %s opponent at %s Emblems... (%ss)" % [UI.game_name(q["game"]), UI.n(q["stake"]), UI.n(q["waiting"])], 22, UI.TEAL_L)
+		var mine = queues.get("mine")
+		if typeof(mine) == TYPE_DICTIONARY:
+			UI.add_label(card, "Wait: " + str(mine.get("estimate", {}).get("text", "")) + " (estimate)", 16, UI.MUTED)
+		UI.add_label(card, "You can keep mining or fishing while you wait. A banner pops up the moment someone takes you on.", 15, UI.MUTED)
+		var sg = queues.get("suggest")
+		if typeof(sg) == TYPE_DICTIONARY:
+			var sv2 := int(sg["stake"])
+			var sw := UI.add_button(card, "%d WAITING AT %d EMBLEMS - SWITCH TO IT" % [int(sg["waiting"]), sv2], "amber", 52, 18)
+			sw.pressed.connect(func(): _stake_post("/arena/switch", {"stake": sv2}, sv2, "Switched to %d Emblems." % sv2))
 		var cancel := UI.add_button(card, "CANCEL SEARCH", "red", 56, 22)
 		cancel.pressed.connect(func(): _post("/pvp/cancel", {}, "Search cancelled. Stake returned."))
 	else:
@@ -230,13 +247,16 @@ func _render_duels() -> void:
 		var sr := UI.add_row(card, 4)
 		for s in status.get("stakes", [0, 10, 25, 50, 100, 250]):
 			var sv := int(s)
-			var sb := UI.add_button(sr, str(sv), "amber" if sv == duel_stake else "stone", 50, 18)
+			var waiting := int(queues.get("queues", {}).get(duel_game, {}).get(str(sv), 0))
+			var sb := UI.add_button(sr, str(sv) + ("  (%d)" % waiting if waiting > 0 else ""), "amber" if sv == duel_stake else ("teal" if waiting > 0 else "stone"), 50, 18)
 			sb.pressed.connect(func():
 				duel_stake = sv
 				_render_duels()
 			)
 		var dq := UI.add_label(card, _duel_quote(duel_stake), 15, UI.CREAM)
 		dq.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var occ := int(queues.get("queues", {}).get(duel_game, {}).get(str(duel_stake), 0))
+		UI.add_label(card, ("%d waiting at this stake now. " % occ if occ > 0 else "Nobody waiting at this stake yet. ") + str(queues.get("estimates", {}).get(duel_game, {}).get(str(duel_stake), {}).get("text", "")), 16, UI.TEAL_L if occ > 0 else UI.MUTED)
 		var find := UI.add_button(card, "FIND OPPONENT", "amber", 62, 24)
 		find.pressed.connect(func(): _queue())
 		UI.add_label(card, "Winner takes the pot minus 5% (burned). Draws and cancels put every Emblem back in the pile it came from. A stake of 0 is a practice match: nothing is staked.", 16, UI.MUTED)
@@ -293,6 +313,54 @@ func _render_duels() -> void:
 					rm.pressed.connect(func(): _post("/pvp/rematch", {"match_id": mid2}, "Rematch offered at double the stake!"))
 				var wb := UI.add_button(br, "REPLAY", "stone", 50, 18)
 				wb.pressed.connect(func(): _show_replay(mid2))
+	_meetups_card()
+
+
+# A25: arena meetups are kept in server time; each phone shows its own weekday and clock.
+static func local_when(t: int, bias_min: int = 999999) -> String:
+	if bias_min == 999999:
+		bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
+	var d := Time.get_datetime_dict_from_unix_time(t + bias_min * 60)
+	var days := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+	var h := int(d["hour"])
+	return "%s %d:%02d %s" % [days[int(d["weekday"])], 12 if h % 12 == 0 else h % 12, int(d["minute"]), "AM" if h < 12 else "PM"]
+
+
+# the next 8 PM on this phone, at least `min_ahead` seconds from now
+static func next_local(hour: int, min_ahead: int = 600) -> int:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var now := int(Time.get_unix_time_from_system())
+	var local := now + bias
+	var t := local - (local % 86400) + hour * 3600 - bias
+	while t < now + min_ahead:
+		t += 86400
+	return t
+
+
+func _meetups_card() -> void:
+	var mc := UI.add_card(body, "deep")
+	UI.add_label(mc, "ARENA MEETUPS", 20, UI.AMBER)
+	if meetups.is_empty():
+		UI.add_label(mc, "Nothing planned. Set one up and the town board shows it to everyone.", 16, UI.MUTED)
+	for x in meetups:
+		var row := UI.add_row(mc, 6)
+		UI.add_label(row, "%s  -  %s, %s (%d going)" % [local_when(int(x["t"])), str(x["title"]), UI.game_name(str(x["game"])), int(x["going"])], 16, UI.CREAM)
+		var xid := str(x["id"])
+		if bool(x.get("me", false)):
+			UI.add_label(row, "GOING", 15, UI.TEAL_L)
+		else:
+			var jb := UI.add_button(row, "I'M IN", "teal", 44, 15)
+			jb.custom_minimum_size.x = 110
+			jb.size_flags_horizontal = Control.SIZE_SHRINK_END
+			jb.pressed.connect(func(): _post("/arena/meetup/join", {"id": xid}, "See you there!"))
+	var pr := UI.add_row(mc, 6)
+	for opt in [["IN 1 HOUR", -1], ["8 PM", 20], ["TOMORROW 8 PM", 44]]:
+		var label: String = opt[0]
+		var hr: int = opt[1]
+		var b := UI.add_button(pr, label, "stone", 46, 15)
+		b.pressed.connect(func():
+			var t := int(Time.get_unix_time_from_system()) + 3600 if hr < 0 else next_local(hr % 24, 600 + (86400 if hr >= 24 else 0))
+			_post("/arena/meetup", {"title": "%s meetup" % UI.game_name(duel_game), "game": duel_game, "t": t}, "Meetup set for %s." % local_when(t)))
 
 
 func _queue(extra: Dictionary = {}) -> void:
