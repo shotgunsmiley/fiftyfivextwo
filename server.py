@@ -4,6 +4,7 @@
 # v4.1: phones register as nodes (signed handshake + heartbeats); node contribution is rewarded
 # through the internal Emblem ledger. Emblems are a for-fun game currency only: no token, no blockchain.
 # There is no purchase of Emblems, no cash-out and no transfer of Emblems to other players.
+import targeted_reset
 import os, json, hashlib, hmac, time, random, uuid, datetime, threading, secrets, re, traceback, math, signal, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -169,7 +170,9 @@ class PgStore:
                     raise
     def load(self):
         rows = self._exec('SELECT doc FROM fiftyfivextwo_state WHERE id = 1', fetch=True)
-        return json.loads(rows[0][0]) if rows else None
+        global STARTUP_PG_RAW
+        STARTUP_PG_RAW = rows[0][0] if rows else None
+        return json.loads(STARTUP_PG_RAW) if rows else None
     def save(self, text):
         self._exec('INSERT INTO fiftyfivextwo_state (id, doc) VALUES (1, %s) ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc', (text,))
 
@@ -188,6 +191,7 @@ def blank_db():
             'messages': [], 'friend_requests': [], 'friends': [], 'quests': {}, 'seq': 0,
             'nodes': {}, 'node_sessions': {}, 'node_rewards': [], 'node_settled': {}, 'node_carry': {}}
 
+STARTUP_PG_RAW = None
 STORE = make_store()
 DB = blank_db()
 _loaded = STORE.load()
@@ -205,8 +209,8 @@ def save():
 def flush():
     with DB_LOCK:
         text = json.dumps(DB, separators=(',', ':'))
+        STORE.save(text)
         DIRTY.clear()
-    STORE.save(text)
 
 def saver_loop():
     while True:
@@ -817,6 +821,8 @@ def h_register(b, ip):
     if name.lower() in DB['names']:
         raise ApiError('name_taken', 'That username is taken.')
     u = new_user(name, pw)
+    u['appearance'] = dict(targeted_reset.LOOK)
+    u['cosmetics'] = ['hair_color_4']
     DB['users'][u['uid']] = u
     DB['names'][name.lower()] = u['uid']
     if MINT_POLICY == 'classic':
@@ -7935,6 +7941,8 @@ progression.install(globals())
 # ---------------------------------------------------------------- owner grants for test accounts (admin_grant.py, env FIFTYFIVEXTWO_GRANTS)
 import admin_grant
 admin_grant.install(globals())
+import owner_tools
+owner_tools.install(globals())
 testmode.seed_on_boot()          # test server: tester1-4 exist from the first request
 
 
@@ -7942,6 +7950,7 @@ testmode.seed_on_boot()          # test server: tester1-4 exist from the first r
 # START
 # ---------------------------------------------------------------------------
 if __name__ == '__main__':
+    targeted_reset.maintenance(globals())
     port = int(os.environ.get('PORT', '10000'))
     threading.Thread(target=saver_loop, daemon=True).start()
     threading.Thread(target=node_loop, daemon=True).start()

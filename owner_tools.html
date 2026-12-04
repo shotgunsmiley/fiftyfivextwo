@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fiftyfiveXtwo Owner Tools</title><style>
+body{background:#211b16;color:#f9e9cf;font:17px system-ui;margin:2rem auto;max-width:29rem;padding:0 1rem}
+input,select,button{display:block;font:inherit;margin:.3rem 0 1rem;padding:.65rem;max-width:95%}button{background:#ecd09e;color:#261d15;border:0;border-radius:.45rem}[hidden]{display:none}
+</style><h1>Owner Tools</h1><p>Emblems are in-game only and have no cash value.</p>
+<form id="login"><label>Game username<input name="username" required autocomplete="username"></label>
+<label>Game password<input name="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form>
+<form id="grant" hidden><label>Action<select name="mode"><option value="create">Create for myself</option><option value="give">Give from my balance</option></select></label>
+<label id="recipient" hidden>Recipient’s game username<input name="username" maxlength="16" autocomplete="off"></label>
+<label>Emblems<input name="amount" type="number" min="1" max="1000" required></label>
+<label>Reason<input name="reason" minlength="4" maxlength="120" required></label><button>Review and submit</button></form>
+<p id="status" role="status"></p><script src="/owner-tools.js" defer></script></html>
