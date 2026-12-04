@@ -7950,7 +7950,7 @@ testmode.seed_on_boot()          # test server: tester1-4 exist from the first r
 # START
 # ---------------------------------------------------------------------------
 if __name__ == '__main__':
-    targeted_reset.maintenance(globals())
+    targeted_reset.boot(globals())
     port = int(os.environ.get('PORT', '10000'))
     threading.Thread(target=saver_loop, daemon=True).start()
     threading.Thread(target=node_loop, daemon=True).start()
