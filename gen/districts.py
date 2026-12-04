@@ -626,7 +626,7 @@ def build(g):
     # Ultimate Exchange: pavilion north of centre, name board and planting greens to the south
     ex, ez = EXCH_C
     put('exchange_hall', ex, ez - 3.0)
-    put('name_board', ex - 15.0, ez + 5.5, -90)      # greets you as you come in off the east road
+    put('name_board', ex - 10.5, ez + 5.5, -90, 0.86) # clear of the west cottage and road fence
     put('flower_green', ex - 5.0, ez + 12.0)
     put('flower_green', ex + 5.0, ez + 12.0)
     # 1.3: the planting green is its own place, the FLOWER GARDEN, fenced in with a gate that

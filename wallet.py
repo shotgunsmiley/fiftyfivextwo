@@ -81,7 +81,7 @@ def rounds_estimate(f, stake):
 # recording which piles paid it, so a refund, draw or cancel puts every Emblem back where it came
 # from, a win makes the whole return eligible, and a loss consumes the lot. (A08, A13-A15)
 STAKE_IN = {'duel_stake': 'duel', 'series_stake': 'series'}
-REFUNDS = {'duel_refund', 'queue_timeout', 'queue_cancel', 'invite_expired', 'invite_declined', 'invite_failed',
+REFUNDS = {'duel_refund', 'queue_timeout', 'queue_cancel', 'invite_expired', 'invite_declined', 'invite_failed', 'invite_edited',
            'series_declined', 'series_expired', 'test_reset_refund'}
 DRAWS = {'duel_draw', 'series_draw'}
 WINS = {'duel_win', 'series_win'}
@@ -196,8 +196,12 @@ def _duel_stake_of(route, u, b):
         x = S.DB.get('series', {}).get(b.get('id'))
         return int(x['stake']) if x else 0
     if route == '/pvp/rematch':
-        m = S.DB['matches'].get(b.get('match_id')) or {}
-        return max(10, int(m.get('stake', 0)) * 2) if m else 0
+        return S.duels.rematch_stake(b)
+    if route == '/arena/open':
+        return S.to_int(b.get('stake'), 0)
+    if route == '/arena/open/accept':
+        o = next((x for x in S.DB.get('open_duels', []) if x['id'] == b.get('id')), None)
+        return int(o['stake']) if o else 0
     return 0
 
 
@@ -229,7 +233,8 @@ def _wrap_once(route, fn):
     return handler
 
 
-DUEL_ROUTES = ['/pvp/queue', '/pvp/challenge', '/pvp/respond', '/pvp/cancel', '/series/challenge', '/series/respond', '/pvp/rematch']
+DUEL_ROUTES = ['/pvp/queue', '/pvp/challenge', '/pvp/respond', '/pvp/cancel', '/series/challenge', '/series/respond', '/pvp/rematch',
+               '/arena/open', '/arena/open/accept']
 
 
 def _wrap_duel(route, fn):

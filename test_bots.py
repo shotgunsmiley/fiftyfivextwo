@@ -169,44 +169,31 @@ def t_kept_company():
 
 
 def t_chat_reply():
-    calls = []
-
-    def fake(system, chat, name, why='room', to='', heard=''):
-        calls.append((system, chat, name, why, to, heard))
-        return '%s: lol yeah the crystal vein is rough today' % name
-    B._groq = fake
-    os.environ['GROQ_API_KEY'] = 'test'
+    # Exact-name question and unaddressed follow-up go through /chat/send,
+    # without queueing any private or public human text for the external model.
+    os.environ.pop('GROQ_API_KEY', None)
+    B.TOWN_DIALOGUE = B.Dialogue()
     g = human()
     S.live_join(g, {'w': 1, 'a': 'town', 'x': 0, 'z': 6.5}, 'poll')
-    name = next(b for b in B.BOTS.values() if b.rec['world'] == 1 and b.online()).name
+    bot = next(b for b in B.BOTS.values() if b.rec['world'] == 1 and b.online())
+    name = bot.name
     del B.BRAIN_Q[:]
+    def say(text):
+        S.DB['users'][g['uid']]['last_chat'] = 0
+        P['/chat/send'](g, {'channel': 'lobby', 'text': text})
+        run(6)
     before = len(S.DB['messages'])
-    S.DB['users'][g['uid']]['last_chat'] = 0
-    P['/chat/send'](g, {'channel': 'lobby', 'text': 'hey %s how is mining going?' % name})
-    job = [j for j in B.BRAIN_Q if j['why'] == 'named'][0]
-    assert job['uid'] == S.DB['names'][name.lower()] and job['to'] == g['username'] and 'mining' in job['heard'], job
-    # run the brain once by hand
-    import threading
-    th = threading.Thread(target=B.brain_loop, daemon=True)
-    th.start()
-    deadline = time.time() + 10
-    while B.BRAIN_Q and time.time() < deadline:
-        time.sleep(0.05)
-    time.sleep(0.3)
-    run(20)
-    said = [m for m in S.DB['messages'][before:] if m['from'] == name]
-    assert calls and said, (calls, said)
-    said = [m for m in said if m['text'] == 'lol yeah the crystal vein is rough today']
-    assert said, 'model line not posted'
-    named = [c for c in calls if c[3] == 'named']
-    assert named and 'Never say you are an AI' in named[0][0] and any('Gage55' in x for x in named[0][1])
-    # with the model off, a player still gets an answer that uses their name
-    os.environ['GROQ_API_KEY'] = ''
-    bot = B.BOTS[S.DB['names'][name.lower()]]
-    r = B.fallback_reply(bot, 'room', 'Gage55', 'hiii')
-    assert 'Gage55' in r, r
-    return '%s answered with the model: "%s"; %d model calls (replies, banter, greetings); fallback: "%s"' % (
-        name, said[-1]['text'], len(calls), r)
+    say('hey %s how do I mine iron?' % name)
+    say('how so?')
+    def heard():
+        return [m['text'] for m in S.DB['messages'][before:] if m['from'] == name]
+    assert any('check the vein list' in m and 'iron' in m for m in heard()), heard()
+    assert any('gold window' in m and 'iron' in m for m in heard()), heard()
+    say('@%s are you a bot?' % name)
+    assert any("I'm a town character" in m for m in heard())
+    assert not any(j.get('heard') or j.get('chat') for j in B.BRAIN_Q), 'player text queued for the model'
+    assert S.GET_AUTH['/player'](g, {'name':[name]})['player']['town_character']
+    return '%s carried the iron question across two turns and identified itself when asked' % name
 
 
 def t_duel_human():
@@ -275,7 +262,7 @@ if __name__ == '__main__':
     check('world 2 closed', t_world2_closed)
     check('weekday evening', t_play_evening)
     check('company for a real player', t_kept_company)
-    check('chat reply from the model', t_chat_reply)
+    check('natural chat and follow-up', t_chat_reply)
     check('staked duel with a real player', t_duel_human)
     check('saturday city war', t_saturday_war)
     check('off switch', t_switch_off)
