@@ -1394,6 +1394,13 @@ def h_appearance(u, b):
     if not isinstance(a, dict):
         raise ApiError('bad_appearance')
     new = dict(u['appearance'])
+    if 'paper_cast' in a:
+        # Fixed, free cosmetic presets. Keep custom fields intact when only
+        # this ID is submitted. Zero explicitly selects the custom avatar.
+        cast = a['paper_cast']
+        if type(cast) is not int or not 0 <= cast <= 14:
+            raise ApiError('bad_appearance')
+        new['paper_cast'] = cast
     for k, n in APPEARANCE_RANGES.items():
         if k in a:
             v = to_int(a[k], -1)
@@ -6664,9 +6671,10 @@ POST_AUTH.update({'/luck/hotcold': h_hotcold, '/luck/fpoker': h_fpoker})
 # ===========================================================================
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen'))
 import item_gen as IG
+import medieval_cosmetics
 import theme_sets as TS
 
-VERSION = '1.7.0'
+VERSION = '1.8.11'
 WEAR_SLOTS = ['head', 'back', 'neck', 'body', 'waist', 'hands', 'feet', 'tool']
 SLOT_NAMES = {'head': 'Head', 'back': 'Back', 'neck': 'Neck', 'body': 'Body', 'waist': 'Waist', 'hands': 'Hands',
               'feet': 'Feet', 'tool': 'Pickaxe look'}
@@ -6783,6 +6791,7 @@ def item_view(rec, short=False):
          'family': rec['family']}
     if rec['family'] == 'kit':
         v['kit'] = KIT_ITEMS[rec['kit']][4]
+    v.update(medieval_cosmetics.item_meta(rec))
     if short:
         return v
     v.update({'name': rec['name'], 'rarity': rec['rarity'], 'serial': rec.get('serial', 0), 'story': rec.get('story', ''),
@@ -6899,6 +6908,7 @@ def h_cos_mesh(u, q):
         rec = DB['items'].get(iid) or _virtual(iid)
         if rec:
             out[iid] = dict(mesh_for(rec, body), rev=rec.get('rev', 1), slot=rec['slot'], hides_hair=bool(rec.get('hides_hair')))
+            out[iid].update(medieval_cosmetics.item_meta(rec))
     return {'ok': True, 'meshes': out, 'body': body}
 
 
@@ -6947,7 +6957,7 @@ def h_wardrobe(u, q):
     items = [DB['items'][i] for i in u['wardrobe'] if i in DB['items']]
     fs = full_set(u)
     return {'ok': True, 'items': [item_view(r) for r in items], 'worn': {s: r['id'] for s, r in _worn_recs(u).items()},
-            'satchels': u['satchels'], 'commit': _commit_view(u), 'full_set': fs, 'slots': WEAR_SLOTS, 'slot_names': SLOT_NAMES}
+            'medieval': medieval_cosmetics.wardrobe_info(u), 'satchels': u['satchels'], 'commit': _commit_view(u), 'full_set': fs, 'slots': WEAR_SLOTS, 'slot_names': SLOT_NAMES}
 
 
 def h_wear(u, b):
@@ -7332,6 +7342,10 @@ def h_worlds(q):
     return {'ok': True, 'worlds': worlds_view(), 'tick': LIVE_TICK}
 
 
+def live_default_busy(uid):
+    return ''
+
+
 def live_of(uid):
     with LIVE_LOCK:
         c = LIVE.get(uid)
@@ -7430,6 +7444,7 @@ def live_handle(c, msg):
         elif t == 'busy':
             b = str(msg.get('b', ''))[:20]
             b = b if re.match(r'^[a-z_]*$', b) else ''
+            b = b or live_default_busy(c.uid)      # B21: an open square challenge shows over you when idle
             if b != c.busy:
                 c.busy = b
                 c.ver['b'] += 1
@@ -7589,7 +7604,7 @@ def h_player(u, q):
     return {'ok': True, 'player': {
         'username': x['username'], 'level': level_for(x['xp']), 'title': t if t in earned_titles(x) else '',
         'crew': c['tag'] if c else '', 'best_game': best[0], 'best_elo': best[1], 'rank': rank_for(best[1]),
-        'badges': len(x.get('badges') or {}), 'friend': fr, 'me': x['uid'] == u['uid'],
+        'badges': len(x.get('badges') or {}), 'town_character': x.get('city_how') == 'bot' or (lc is not None and lc.kind == 'bot'), 'friend': fr, 'me': x['uid'] == u['uid'],
         'world': lc.world if lc else None, 'online': lc is not None or now() - x.get('last_seen', 0) < 120,
         'since': time.strftime('%b %Y', time.gmtime(x.get('created', now())))}}
 
@@ -7879,10 +7894,27 @@ import branches
 branches.install(globals())      # phase 3: the cave forks below every floor (Seam or Rift)
 import fault
 fault.install(globals())         # phase 3: Follow the Fault, a shared vein with a seeded fracture map
+import arena
+arena.install(globals())         # phase 4: queue occupancy, alerts, nearby stakes, meetups, wait estimates
+import duels
+duels.install(globals())         # phase 4: stake terms, rematches, the dueling square, rival records
+import loop
+loop.install(globals())          # phase 4: the session loop (5-minute run, recaps, goals, resume)
+import social
+social.install(globals())        # phase 4: friends in arena, rivalry notices, spectators, private diary
+import competition
+competition.install(globals())   # phase 4: ranked seasons, divisions, team duels, crew cups, championships, flower tables, leagues
+import deeds
+deeds.install(globals())   # phase 4: D06 promises kept (guides, reputation), D08 table rules (rule tiles)
 
+import livelihoods
+livelihoods.install(globals())   # phase 5: orders (escrow, maker, museum) before the wallet so retries wrap them
+
+medieval_cosmetics.install(globals())
 
 import wallet
 wallet.install(globals())
+competition.after_wallet(globals())   # B29: flower receipts carry the table you sat at
 
 
 # ---------------------------------------------------------------- 1.7 test-server mode (testmode.py): only with FIFTYFIVEXTWO_TEST_SERVER=1
