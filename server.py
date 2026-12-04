@@ -8,6 +8,11 @@ import os, json, hashlib, hmac, time, random, uuid, datetime, threading, secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+if __name__ == '__main__':
+    import release_reset as _release_maintenance
+    if _release_maintenance.production():
+        _release_maintenance.maintenance(int(os.environ.get('PORT', '10000')))
+
 VERSION = 5.0
 DATA_FILE = os.environ.get('FIFTYFIVEXTWO_DATA_FILE', 'fiftyfivextwo_data.json')
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
