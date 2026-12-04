@@ -28,7 +28,7 @@ def run():
         B.BOTS.update({bot.uid:bot, other.uid:other})
         B._groq = lambda *_: (_ for _ in ()).throw(AssertionError("Direct chat must not use Groq"))
         S.live_join(who, {"w":1,"a":"town","x":0,"z":0}, "poll")
-        S.live_join(local, {"w":1,"a":"town","x":0,"z":0}, "bot")
+        S.live_join(local, {"w":1,"a":"town","x":45,"z":45}, "bot")
         S.live_join(far, {"w":2,"a":"town","x":0,"z":0}, "bot")
         t = [S.now()]
         S.now = lambda: t[0]
@@ -38,6 +38,9 @@ def run():
             r = S.POST_AUTH["/chat/send"](who,{"channel":"lobby","text":line})
             assert r["ok"]
             assert not other.pending, "Different world was invited into the conversation"
+            if bot.dialogue_pending:
+                bot.say("this is queued ambient chatter")
+                assert not any(m["text"]=="this is queued ambient chatter" for m in S.DB["messages"])
             pending, bot.pending = bot.pending, []
             assert len(pending) <= 1, "Multiple bot replies to one message"
             for scheduled, fn in pending:
@@ -47,8 +50,11 @@ def run():
 
         assert say("weather is quiet today") == []
         assert say("@QADistant where is the forge?") == []
-        assert "iron" in say("@QABrannoc how do I mine iron?")[-1]
+        assert "ore" in say("anyone here")[-1]
+        assert "Old Garrick" in say("how do I get started")[-1]
+        assert "iron" in say("how do I mine iron")[-1]
         assert "gold window" in say("how so?")[-1]
+        assert "rattle" in say("how are you")[-1]
         assert "town character" in say("@QABrannoc are you human?")[-1]
         assert not B.BRAIN_Q
         assert [who["balance"],local["balance"],far["balance"]] == balances

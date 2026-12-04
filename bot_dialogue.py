@@ -47,12 +47,15 @@ DETAILS = {
 PATTERNS = {
     "identity": r"\b(?:are (?:you|u) (?:an? )?(?:bot|npc|ai|real|human)|bot\s*\?|npc\s*\?|who controls you)\b|^(?:bot|npc|ai)\s*\?$",
     "farewell": r"\b(?:bye|later then|good night|gn|see you)\b",
+    "starter": r"\b(?:new here|new to this|just (?:started|joined)|get started|what (?:do|should) i do|first time|where do i start|help me start|how (?:do|does) (?:i|this|it) (?:start|work))\b",
+    "presence": r"^(?:hey )?(?:any(?:one|body) (?:here|around|on(?:line)?)|you (?:there|around)|is (?:anyone|anybody) here|anyone playing)\b",
+    "feeling": r"\b(?:how are (?:you|u|ya)|how(?: is| s) it going|how(?: is| s) your (?:day|night)|you good|hru)\b",
     "trade": r"\b(?:sell|buy|trade|price|exchange|worth|foreman)\b",
     "gear": r"\b(?:forge|repair|pickaxe|upgrade|gear|broken|haldor)\b",
     "mine": r"\b(?:mine|mining|ore|coal|iron|crystal|void|vein|swing|streak)\b",
     "duel": r"\b(?:duel|practice|quickdraw|sniper|sand)\b",
     "war": r"\b(?:war|saturday|hollow|tunnel|emberhold|tidemark)\b",
-    "town": r"\b(?:town|tavern|board|lake|fish|well|bench|quest|where)\b",
+    "town": r"\b(?:town|tavern|board|lake|fish|well|bench|quest)\b",
     "doing": r"\b(?:what are you doing|what are you up to|where are you going|where are you headed)\b",
     "about": r"\b(?:who are you|tell me about (?:yourself|you)|what do you do|why are you here)\b",
     "thanks": r"\b(?:thanks|thank you|cheers|thx|appreciate it)\b",
@@ -60,6 +63,8 @@ PATTERNS = {
 }
 TOPICS = {key: re.compile(p) for key, p in PATTERNS.items()}
 FOLLOW = re.compile(r"^(?:why\b|how(?: come| so)?\b|and\b|then\b|what about\b|really\b|yeah\b|okay\b|ok\b|tell me more\b|is it\b|does it\b)")
+QUESTION_START = re.compile(r"^(?:hey )?(?:what|where|why|how|when|which|can|could|should|does|do)\b")
+OPENERS = {"greet", "presence", "starter", "feeling", "doing", "about", "identity"}
 ORE = re.compile(r"\b(coal|iron|crystal|void)\b")
 
 
@@ -79,7 +84,8 @@ def topic_of(text, previous=""):
 
 def invites_reply(text):
     low = words(text)
-    return bool(TOPICS["greet"].search(low) or ("?" in low and topic_of(low) != "unknown"))
+    topic = topic_of(low)
+    return topic in OPENERS or (topic not in {"unknown", "farewell", "thanks"} and ("?" in low or QUESTION_START.search(low)))
 
 
 @dataclass
@@ -106,7 +112,7 @@ class Dialogue:
         seen = self.routes.get((room, player))
         if seen and now - seen[0] <= MEMORY_SECONDS:
             low = words(text)
-            if FOLLOW.search(low) or topic_of(low) in ("thanks", "farewell"):
+            if FOLLOW.search(low) or topic_of(low) in ("thanks", "farewell", "feeling", "about", "doing"):
                 return seen[1]
         return None
 
@@ -141,8 +147,29 @@ def line_for(name, persona, topic, ore, visit, activity=""):
     greeting, about, mining, gear = VOICES[persona % len(VOICES)]
     if topic == "identity":
         return "I'm a town character. You'll see me around the mine and the square."
-    if topic == "greet":
-        return greeting if visit == 1 else "Still here. Are you heading down to the mine or staying in town?"
+    if topic in ("greet", "presence"):
+        if visit > 1:
+            return "Still here. Heading underground, or feeling out the town?"
+        if topic == "presence":
+            return (
+                "I'm around. First time down here, or hunting a particular ore?",
+                "I'm here. Taking the long way past the lamps. Looking for somewhere in town?",
+                "Over by the Exchange. Need help finding a buyer or just saying hello?",
+                "Around the square. Going for a practice round or just getting your bearings?",
+                "Yep. Quiet night by the well. What brought you into town?",
+            )[persona % 5]
+        return greeting
+    if topic == "feeling":
+        return (
+            "Good, now that my pick doesn't rattle. Find anything worth keeping today?",
+            "Can't complain. The lamps are just coming on. Have you had a look around town?",
+            "Doing fine. The last tally finally adds up. Are you mining or trading today?",
+            "Better after a practice round. Still getting that first tap right. How's your run?",
+            "Quiet evening, which suits me. Did you come in from the mines?",
+        )[persona % 5] if visit == 1 else DETAILS.get(name, about)
+    if topic == "starter":
+        return ("Find Old Garrick by the crystal. His first route takes you to coal; you can try it with the iron pick you start with."
+                if visit == 1 else "Once the swing marker reaches gold, tap. If you miss, let it pass once rather than chasing it.")
     if topic == "doing":
         return {"mine": "I'm in the middle of a mining trip. I'll head back up when I've had a few more swings.",
                 "trade": "I'm checking the Exchange. I want to see what's listed before I head back.",

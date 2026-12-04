@@ -255,6 +255,7 @@ class Bot:
         self.mining_until = 0.0
         self.next_chat = 0.0
         self.dialogue_pending = 0
+        self.dialogue_quiet_until = 0.0
         self.pending = []             # (time, fn)
         self.war_next = 0.0
         self.ring = None
@@ -294,6 +295,8 @@ class Bot:
         self.pending.append((S.now() + secs, fn))
 
     def say(self, text, channel='lobby'):
+        if self.dialogue_pending or S.now() < self.dialogue_quiet_until:
+            return  # scheduled small talk must not consume a direct reply's chat slot
         text = (text or '').strip()
         if not text:
             return
@@ -404,6 +407,7 @@ class Bot:
         self.on_until = self.extra_until = 0.0
         self.plan, self.act, self.pending = [], None, []
         self.dialogue_pending = 0
+        self.dialogue_quiet_until = 0.0
 
     # ---- the main step, called by the loop
     def tick(self, t):
@@ -1044,6 +1048,7 @@ def greet_newcomers(t, world, here):
 
 def brain_loop():
     last = 0.0
+    model_auth_failed = False
     while True:
         BRAIN_EVT.wait(5.0)
         BRAIN_EVT.clear()
@@ -1059,7 +1064,7 @@ def brain_loop():
                 time.sleep(gap)
             with S.DB_LOCK:
                 bot = BOTS.get(job['uid'])
-                use = bot is not None and job['why'] in ('ambient', 'banter') and llm_ok()
+                use = not model_auth_failed and bot is not None and job['why'] in ('ambient', 'banter') and llm_ok()
                 if use:
                     state()['llm']['n'] += 1
                 name = bot.name if bot else ''
@@ -1069,7 +1074,11 @@ def brain_loop():
                 try:
                     text = clean(_groq(job['sys'], job['chat'], name, job['why'], job.get('to', ''), job.get('heard', '')), name)
                 except Exception as e:
-                    print('bots: model call failed: %r' % (e,), flush=True)
+                    if getattr(e, 'code', None) in (401, 403):
+                        model_auth_failed = True
+                        print('bots: ambient provider unavailable; using local lines for this run', flush=True)
+                    else:
+                        print('bots: ambient provider unavailable; using a local line', flush=True)
             if not text and bot is not None:
                 text = fallback_reply(bot, job['why'], job.get('to', ''), job.get('heard', ''))
             if bot is None or not text:
@@ -1104,7 +1113,10 @@ def _answer_player(bot, uid, room, text, channel):
     line = TOWN_DIALOGUE.reply(bot.uid, bot.name, bot.rec["persona"], room, uid, text, t, bot.act or "")
     if not line:
         return
-    delay = min(3.7, 1.1 + len(line) * 0.016 + bot.rng.uniform(0., .65))
+    delay = min(3.5, 1.0 + len(line) * 0.014 + bot.rng.uniform(0., .55))
+    delay = max(delay, float(bot.u.get("last_chat", 0)) + 2.6 - t)
+    bot.dialogue_quiet_until = t + delay + 8
+    bot.extra_until = max(bot.extra_until, t + delay + 15)
     bot.next_chat = max(bot.next_chat, t + delay + 15)
     world = bot.rec["world"]
     bot.dialogue_pending += 1
@@ -1151,18 +1163,20 @@ def on_chat(u, b, out):
     if not recipient:
         last = TOWN_DIALOGUE.previous_speaker(room, uid, text, S.now())
         recipient = next((bot for bot in here if bot.uid == last), None)
-    if not recipient and c and invites_reply(text):
-        mx, mz, _ = c.pos()
-        nearby = []
-        for bot in here:
+    if not recipient and invites_reply(text):
+        # The Tavern is a world channel; don't silently ignore a question
+        # just because nobody happens to be standing inside a small radius.
+        # Prefer nearby town walkers, then one person in the same world.
+        position = c.pos() if c else None
+        def priority(bot):
             xc = bot.conn()
-            if xc is not None and xc.area == c.area:
+            distance = 10000.0
+            if position is not None and xc is not None and c.area == xc.area:
                 px, pz, _ = xc.pos()
-                distance = math.hypot(px - mx, pz - mz)
-                if distance < 12:
-                    nearby.append((distance, bot.uid, bot))
-        if nearby:
-            recipient = min(nearby)[2]
+                distance = math.hypot(px - position[0], pz - position[1])
+            return (bot.dialogue_pending > 0, distance >= 12., xc is None or xc.area != "town",
+                    distance, bot.uid)
+        recipient = min(here, key=priority)
     if recipient:
         _answer_player(recipient, uid, room, text, "lobby")
 
@@ -1282,6 +1296,11 @@ def manage(t):
 def bot_loop():
     with S.DB_LOCK:
         try:
+            if os.environ.get('RENDER_EXTERNAL_HOSTNAME') == 'fiftyfivextwo.onrender.com':
+                known_bots = {r.get('uid') for r in state()['list']}
+                humans = sum(uid not in known_bots and u.get('city_how') != 'bot'
+                             for uid, u in S.DB['users'].items())
+                print('Existing accounts: %d non-bot, %d bots' % (humans, len(S.DB['users']) - humans), flush=True)
             ensure_accounts()
             for r in state()['list']:
                 BOTS[r['uid']] = Bot(r)

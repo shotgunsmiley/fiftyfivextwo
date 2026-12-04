@@ -24,6 +24,15 @@ class ConversationTests(unittest.TestCase):
         self.assertIn("mining trip",self.ask("what are you up to?",20,activity="mine"))
         self.assertIn("weatherproof", self.ask("tell me about yourself",25,persona=2))
 
+    def test_natural_openers_without_punctuation(self):
+        for line in ("anyone here", "how do i mine iron", "how do i get started", "how are you", "what are you doing"):
+            self.assertTrue(invites_reply(line), line)
+        self.assertFalse(invites_reply("i mined iron earlier"))
+        self.assertFalse(invites_reply("weather is quiet today"))
+        self.assertEqual(topic_of("where are you headed"), "doing")
+        self.assertEqual(len({self.ask("how are you", persona=i, bot=str(i)) for i in range(len(VOICES))}), 5)
+        self.assertIn("Old Garrick", self.ask("just joined", bot="new"))
+ 
     def test_bounds_privacy_and_truthful_identity(self):
         self.assertIn("town character",self.ask("Are you a bot?"))
         self.assertEqual(topic_of("bot?"),"identity")
