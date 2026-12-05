@@ -1,8 +1,10 @@
-# fiftyfiveXtwo 1.0
+# fiftyfiveXtwo
+
+> **Status (branch `client-v2`):** this branch keeps the Python game server, its tests, the website and the old download APKs. The old Godot client (`app/`) and its generators and tools were removed. A new Godot client is being built from scratch in `client/`; until it exists there is no client source in this branch. The live game (Android 1.8.11, server on Render) is not affected by this branch. The server's API is documented in [`BACKEND_API_CONTRACT.md`](BACKEND_API_CONTRACT.md).
 
 A free retro 3D mining, forging and duel game for Android. Your phone acts as a network node while you mine, and that node time earns **Emblems**, the in-game currency.
 
-**Download:** [fiftyfiveXtwo_v1.2.0.apk](https://shotgunsmiley.github.io/fiftyfivextwo/download/fiftyfiveXtwo_v1.2.0.apk) · **Website:** https://shotgunsmiley.github.io/fiftyfivextwo/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
+**Download:** [latest release (1.8.11)](https://github.com/shotgunsmiley/fiftyfivextwo/releases/tag/v1.8.11) · **Website:** https://shotgunsmiley.github.io/fiftyfivextwo/ · **Discord:** https://discord.gg/7586k5jCED · **Feedback:** https://forms.gle/qquXV7ohLNqy4Ee2A
 
 > **Emblems have no cash value.** It can't be bought, sold, sent to other players or cashed out. Players must be 18 or older. The cash-out code in `server.py` is a safety layer only: every switch is off and nothing in it can move money. Nothing cash-related gets switched on without the owner's lawyer clearing it in writing.
 
@@ -48,20 +50,19 @@ A free retro 3D mining, forging and duel game for Android. Your phone acts as a 
 
 | Path | What it is |
 |---|---|
-| `app/` | The Godot 4.4 project (GL Compatibility, 720x1280 portrait). `main.tscn` is the only scene. |
-| `app/scripts/` | All game code. `main.gd` runs the app, `api.gd` talks to the server, `ui.gd` holds the shared look, `world.gd` the 3D world, `screens/` one file per screen. `model_data.gd` is generated: don't hand-edit. |
-| `app/icons`, `app/sounds`, `app/textures`, `app/shaders` | Art, audio and shaders. |
-| `gen/` | Python generators for the 3D models, textures, pixel font and sounds. Rerun them to rebuild `model_data.gd` and the assets. |
-| `gen/districts.py` | 1.1 town: Sand Duel, the Ultimate Exchange, the roads, ground and town dressing. Rebuild with `cd gen && python3 models.py ../app/scripts/model_data.gd`. |
-| `tools/` | `shot.gd` renders the town for screenshots without a server; `ui_shot.gd` drives the real app against a local server. Run with `xvfb-run godot --path app --rendering-driver opengl3 --script res://../tools/shot.gd -- OUT_DIR`. |
-| `server.py` | The whole game server: Python standard library only. |
+| `client/` | Empty (`.gitkeep`). The new Godot client will live here. |
+| `BACKEND_API_CONTRACT.md` | The server's HTTP and WebSocket contract, written for the new client. |
+| `server.py` | The whole game server: Python standard library only. The other `*.py` files at the root (`economy.py`, `combat.py`, `wallet.py`, `town_*.py`, `city_war.py`, ...) are server modules it imports. |
+| `gen/` | `item_gen.py`, `theme_sets.py` and `hero_kit.py`: item, theme and hero data that the server imports. The old model, texture and sound generators were removed with the old client. |
 | `requirements.txt` | `psycopg2-binary`, only used when `DATABASE_URL` is set. |
-| `docs/` | The website (GitHub Pages): `index.html`, `terms.html`, `privacy.html`, and the APK in `docs/download/`. |
+| `docs/` | The website (GitHub Pages): `index.html`, `terms.html`, `privacy.html`, design notes, and old APKs in `docs/download/`. |
 | `test_*.py` | Server tests (see below). |
 | `sim_economy.py`, `sim_week.py` | Economy simulations with bot players on a fake clock. |
 | `boss_bots.py` | Helper that brings bot players to fight a town monster on a local server. |
 | `relaxed.env` | Looser rate limits for running the tests. Never use it on Render. |
-| `player_bots.py`, `bot_paths.json` | Server-run player bots (5 per city per world) and their walk paths. Rebuild the paths with `tools/bot_paths.gd`. |
+| `player_bots.py`, `bot_paths.json` | Server-run player bots (5 per city per world) and their walk paths. The paths file was made by a tool that went with the old client; it is kept as data. |
+| `tools/migrate_rehearsal.py` | Rehearses save migrations on a copy of a snapshot. |
+| `tools/apksign/Sign.java` | Signs an APK with a keystore (kept for signing the new client's Android builds). |
 
 ---
 
@@ -109,20 +110,20 @@ python3 test_v1_signup.py
 | `test_attacks.py` | Bots, farms, floods, forged scores, password guessing (every attack must fail) |
 | `test_games.py` | Luck games, payout rates, bad inputs (takes about 5 minutes) |
 | `test_balance.py`, `test_bosses.py`, `test_extras.py`, `test_mint_policy.py`, `test_nodes.py` | Economy balance, monsters, extras, minting rules, phone nodes |
-| `test_app_contract.py` | Every field the app reads is in the server's answers |
+| `test_app_contract.py` | Server answers keep the fields clients depend on |
 | `test_bots.py` | Player bots on a fake clock: accounts, routine, mining pay, no anti-cheat flags, chat replies, a staked duel, a Saturday war, the off switch (about 8 minutes) |
 
-Last full run (2026-11-28, 1.1.0): every suite passes. `test_games.py` checks payout rates on random seeds, so the high-risk Cart Drop sample can now and then land just outside its range; run it again if only that line fails.
+Known failing checks on this branch: `test_v1_signup.py` has 2 (the `/health` shape check, and a check that reads the deleted `app/scripts/screens/login.gd`). `test_games.py` checks payout rates on random seeds, so the high-risk Cart Drop sample can now and then land just outside its range; run it again if only that line fails.
 
 ---
 
 ## Building the APK
 
-1.0.0 was built with Godot 4.4.1 and its export templates, using the Android preset in `app/export_presets.cfg` (package `org.fiftyfivextwo.game`, arm64-v8a, Internet and Vibrate permissions).
+The old build setup (`app/export_presets.cfg`, `tools/build_apk.sh`) was removed with the old client. The new client will get its own export preset in `client/`, with its own app ID so a test build can sit beside the live app.
 
-- **Every update must be signed with the same key** (`fiftyfivextwo-release.jks`, alias `fiftyfivextwo`), or it won't install over the last version. 1.1.0 uses a new key (cert SHA-256 `a6fa2b8a…661e507a`) because the 1.0.0 key wasn't kept, so uninstall 1.0.0 before installing 1.1.0. `tools/build_apk.sh` builds and signs without a full Android SDK. The owner keeps the key and its password. **Never commit the keystore**: this repo is public.
-- Before each build, raise `version/code` (1.0.0 is code 10, 1.1.0 is code 11) and `version/name` in `app/export_presets.cfg`, and `config/version` in `app/project.godot`.
-- Put the signed APK at `docs/download/fiftyfiveXtwo_vX.Y.Z.apk` and update the download links in `docs/index.html`.
+- **Every update must be signed with the same key** (`fiftyfivextwo-release.jks`, alias `fiftyfivextwo`), or it won't install over the last version. The owner keeps the key and its password. **Never commit the keystore**: this repo is public.
+- `tools/apksign/Sign.java` signs and verifies an APK with apksig.
+- Live downloads are GitHub releases; the site links to the current one in `docs/index.html`.
 
 ---
 
