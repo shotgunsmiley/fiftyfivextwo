@@ -116,7 +116,7 @@ func _build_env() -> void:
 		e.ambient_light_color = Color("fff2d6")
 		e.ambient_light_energy = 0.55
 		e.fog_light_color = Color("cfe3e6")
-		e.fog_density = 0.007
+		e.fog_density = 0.004
 	else:
 		e.background_color = Color("2b2250")
 		e.ambient_light_color = Color("6a63a8")
@@ -131,67 +131,129 @@ func _build_env() -> void:
 	sun.light_energy = 1.35 if variant == "A" else 0.8
 	add_child(sun)
 	cam = Camera3D.new()
-	cam.fov = 72
+	cam.fov = 76
 	cam.far = 400
 	add_child(cam)
 	cam.make_current()
 
-# ---------- Direction A: cross plaza, sunny ----------
+# ---------- Direction A: cross plaza, sunny (matches Gage's village concept) ----------
+func cobble_mat(tint: Color, scale := 0.5) -> StandardMaterial3D:
+	var key := "cobble" + str(tint)
+	if mats.has(key):
+		return mats[key]
+	var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	img.fill(tint.darkened(0.35))
+	for row in 4:
+		for col in 4:
+			var off := 16 if row % 2 == 1 else 0
+			var c := tint.lightened(r.randf_range(-0.07, 0.07))
+			var x0 := col * 32 + off
+			for x in range(x0 + 2, x0 + 30):
+				for y in range(row * 32 + 2, row * 32 + 30):
+					img.set_pixel(x % 128, y, c)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(scale, scale, scale)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mats[key] = m
+	return m
+
+func slab(p: Vector3, size: Vector3, tint: Color) -> void:
+	var mi := box(p, size, tint)
+	mi.material_override = cobble_mat(tint)
+
 func _build_a() -> void:
-	route = [Vector2(0, 18), Vector2(0, -10), Vector2(2.0, -12.6)]
-	rock_pos = Vector3(4.4, 0, -13.2)
-	var grass := Color("8fb04a")
-	var sand := Color("e0b868")
-	var stone := Color("b9ad97")
-	box(Vector3(0, -0.25, -4), Vector3(120, 0.5, 130), grass)
-	# sandy dirt patches
-	for i in 14:
-		box(Vector3(rng.randf_range(-24, 24), -0.02, rng.randf_range(-30, 40)), Vector3(rng.randf_range(5, 11), 0.06, rng.randf_range(4, 9)), sand, Vector3(0, rng.randf_range(0, 90), 0))
-	# spine avenue + cross arms
-	box(Vector3(0, 0.03, -4), Vector3(5, 0.1, 74), stone)
-	box(Vector3(0, 0.04, 0), Vector3(46, 0.1, 5), stone)
-	# plaza disc + compass
-	cyl(Vector3(0, 0.0, 0), 5.6, 0.14, Color("cdbf9f"))
-	cyl(Vector3(0, 0.14, 0), 2.2, 0.04, Color("d9a441"))
-	# paving slabs in the corners (reference: empty plots)
+	route = [Vector2(0, 18), Vector2(0, -9), Vector2(1.7, -10.6)]
+	rock_pos = Vector3(3.5, 0, -11.2)
+	var grass := Color("86a83e")
+	var sand := Color("d9b266")
+	var stone := Color("b2a78f")
+	box(Vector3(0, -0.25, -4), Vector3(140, 0.5, 140), grass)
+	for i in 22:
+		var px := rng.randf_range(-20, 20)
+		if absf(px) < 6:
+			continue
+		box(Vector3(px, -0.02, rng.randf_range(-30, 42)), Vector3(rng.randf_range(5, 11), 0.06, rng.randf_range(4, 9)), sand.lightened(rng.randf_range(-0.06, 0.04)), Vector3(0, rng.randf_range(0, 90), 0))
+	# stone spine avenue + east/west cross road + plaza
+	slab(Vector3(0, 0.03, 4), Vector3(4.2, 0.1, 80), stone)
+	slab(Vector3(0, 0.04, 0), Vector3(54, 0.1, 4.2), stone)
+	var plaza := cyl(Vector3(0, 0.0, 0), 6.4, 0.12, stone)
+	plaza.material_override = cobble_mat(stone.lightened(0.05))
+	cyl(Vector3(0, 0.12, 0), 3.0, 0.03, Color("d8c9a6"))
+	cyl(Vector3(0, 0.15, 0), 2.4, 0.03, Color("b99a62"))
+	for ang in [0, 90]:
+		var st := box(Vector3(0, 0.19, 0), Vector3(0.45, 0.03, 6.0), Color("cfae6a"), Vector3(0, ang + 45, 0))
+	for ang in [0, 90]:
+		box(Vector3(0, 0.2, 0), Vector3(0.9, 0.03, 4.2), Color("e2cf9d"), Vector3(0, ang, 0))
+	# empty paved plots in the plaza corners, as on the concept
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
-			box(Vector3(sx * 11, 0.05, sz * 7.5), Vector3(7, 0.1, 5), Color("c3b69c"))
-	# market stalls around plaza
+			slab(Vector3(sx * 12.5, 0.05, sz * 8.5), Vector3(6.0, 0.1, 4.6), Color("b9ad98"))
+	# market stalls ringed around the plaza
 	var awn = [Color("c0463b"), Color("3b78b0"), Color("e0b23a"), Color("4c9a5a")]
-	for i in 8:
-		var side = -1 if i % 2 == 0 else 1
-		var z = [-7.0, -7.0, 7.0, 7.0, -2.0, -2.0, 12.0, 12.0][i]
-		_stall(Vector3(side * (7.0 + (i / 4) * 0.0), 0, z), awn[i % 4], side)
-	# colosseum behind (south), sunken ring
-	_colosseum(Vector3(0, 0, 48), Color("c9bfa8"))
-	# mine citadel: big cliff with gate
-	_cliffs(Color("8c7b66"), Color("6a5d4c"), 20.0, 28.0, -60, 55)
-	box(Vector3(0, 10, -40), Vector3(34, 20, 10), Color("857762"))
-	box(Vector3(-13, 12, -35), Vector3(7, 24, 7), Color("8f816b"))
-	box(Vector3(13, 12, -35), Vector3(7, 24, 7), Color("8f816b"))
-	for i in 7:
-		box(Vector3(-16 + i * 5.3, 20.5, -34.6), Vector3(2.4, 2, 2.4), Color("b6a88f"))
+	var spots = [Vector3(-5.6, 0, -4.2), Vector3(5.6, 0, -4.2), Vector3(-5.6, 0, 4.4), Vector3(5.6, 0, 4.4), Vector3(-9.5, 0, -2.6), Vector3(9.5, 0, -2.6), Vector3(-4.6, 0, 11.0), Vector3(4.6, 0, 11.0)]
+	for i in spots.size():
+		_stall(spots[i], awn[i % 4], -1 if spots[i].x < 0 else 1)
+	# bunting strings across the avenue (festival feel from the concept)
+	for bz in [7.0]:
+		_bunting(Vector3(-7.5, 0, bz), Vector3(7.5, 0, bz))
+	# colosseum, sunken, at the bottom of the spine
+	_colosseum(Vector3(0, 0, 50), Color("c9bfa8"))
+	# cliffs hugging the valley
+	_cliffs(Color("8e7d68"), Color("66594a"), 17.0, 26.0, -62, 55)
+	# mine citadel
+	var rockc := Color("7a6c58")
+	box(Vector3(0, 10, -41), Vector3(36, 20, 12), rockc)
+	box(Vector3(-14, 13, -36), Vector3(8, 26, 8), rockc.lightened(0.06))
+	box(Vector3(14, 13, -36), Vector3(8, 26, 8), rockc.lightened(0.06))
 	for i in 9:
-		box(Vector3(-16 + i * 4.0, 9, -34.6), Vector3(1.0, 18, 0.8), Color("6f624f"))
-	_mine_gate(Vector3(0, 0, -34.7), Color("6a4a2c"))
-	# glowing ore veins in cliff
-	for p in [Vector3(-9, 9, -34.4), Vector3(9, 11, -34.4), Vector3(-5, 15, -34.4)]:
-		box(p, Vector3(0.3, 1.8, 0.3), Color("ff9b3a") if p.x < 0 else Color("56c8ff"), Vector3(0, 0, 18), true)
-	# trees
-	for i in 26:
-		var tx = rng.randf_range(-20, 20)
-		if abs(tx) < 4.5:
+		box(Vector3(-17 + i * 4.25, 20.8, -34.8), Vector3(2.2, 1.8, 2.0), rockc.lightened(0.12))
+	for sx in [-14, 14]:
+		for k in 4:
+			box(Vector3(sx - 3.0 + k * 2.0, 27.0, -36), Vector3(1.4, 1.6, 1.4), rockc.lightened(0.14))
+	for i in 7:
+		box(Vector3(-12 + i * 4.0, 9, -34.9), Vector3(1.0, 18, 0.6), rockc.darkened(0.12))
+	_mine_gate(Vector3(0, 0, -34.9), Color("6a4a2c"))
+	# lookout scaffold tower, left of the gate
+	for dx in [-1.2, 1.2]:
+		for dz in [-1.2, 1.2]:
+			box(Vector3(-7.5 + dx, 4.5, -33.0 + dz), Vector3(0.25, 9, 0.25), Color("6a4a2c"))
+	for h in [3.0, 6.0, 9.0]:
+		box(Vector3(-7.5, h, -33.0), Vector3(2.8, 0.22, 2.8), Color("8a6238"))
+	# glowing veins (small, set into the rock)
+	for v in [Vector3(-10, 8, -34.7), Vector3(9, 10, -34.7), Vector3(-4, 14, -34.7), Vector3(12, 15, -34.7)]:
+		box(v, Vector3(0.28, 1.6, 0.2), Color("ff9b3a") if v.x < 0 else Color("56c8ff"), Vector3(0, 0, 16), true)
+	# trees on the grass between road and cliffs
+	for i in 34:
+		var tx := rng.randf_range(-17, 17)
+		if absf(tx) < 4.2:
 			continue
-		var tz = rng.randf_range(-30, 36)
-		if abs(tz) < 3.5:
+		var tz := rng.randf_range(-28, 40)
+		if absf(tz) < 4.2 or (tx > 2.0 and tx < 12.0 and tz < -9.0 and tz > -22.0):
 			continue
-		_tree(Vector3(tx, 0, tz), Color("5a8a34"))
-	# exit road: gate arch east of the path, leaving town
-	box(Vector3(10, 0.04, -25), Vector3(14, 0.1, 3.4), Color("cdbf9f"))
-	_exit_gate(Vector3(4.9, 0, -25.0), Color("d6cab0"), Color("3b78b0"))
+		_tree(Vector3(tx, 0, tz), Color("5f8f36"))
+	# way out: stone gate across the east road, branching off the avenue
+	slab(Vector3(9.5, 0.04, -19.0), Vector3(16, 0.1, 3.6), stone)
+	_exit_gate(Vector3(3.7, 0, -19.0), Color("d6cab0"), Color("3b78b0"))
 	_rock(rock_pos, Color("8c8378"))
 	_lanterns_line(Color("ffd89a"), false)
+
+func _bunting(a: Vector3, b: Vector3) -> void:
+	for p in [a, b]:
+		cyl(p, 0.09, 3.6, Color("5e3d22"))
+	var cols = [Color("c0463b"), Color("e0b23a"), Color("3b78b0"), Color("f2ead6"), Color("4c9a5a")]
+	var n := 16
+	for i in n:
+		var t := float(i) / (n - 1)
+		var x := lerpf(a.x, b.x, t)
+		var y := 3.4 - sin(t * PI) * 0.55
+		box(Vector3(x, y, a.z), Vector3(0.22, 0.24, 0.04), cols[i % cols.size()], Vector3(0, 0, 45))
 
 # ---------- Direction B: vertical spine, dusk canyon ----------
 func _build_b() -> void:
@@ -304,11 +366,11 @@ func _exit_gate(p: Vector3, stone: Color, accent: Color, in_wall := false) -> vo
 	box(p + Vector3(0, 3.85, 0), Vector3(1.1, 0.8, 4.4), stone)
 	box(p + Vector3(0, 3.0, 0), Vector3(0.3, 0.6, 2.2), accent, Vector3.ZERO, true)
 	# EXIT sign board
-	box(p + Vector3(0, 4.7, 0), Vector3(3.4, 1.0, 0.15), accent.darkened(0.25), Vector3.ZERO, true)
+	box(p + Vector3(0, 4.7, 0), Vector3(2.6, 0.8, 0.15), accent.darkened(0.25), Vector3.ZERO, true)
 	var lbl := Label3D.new()
 	lbl.text = "WAY OUT"
 	lbl.font_size = 64
-	lbl.pixel_size = 0.014
+	lbl.pixel_size = 0.010
 	lbl.modulate = Color("fff6dc")
 	lbl.outline_size = 12
 	lbl.position = p + Vector3(0, 4.7, 0.12)
@@ -342,11 +404,11 @@ func _lanterns_line(glow: Color, tall: bool) -> void:
 	var count := 0
 	for i in 9:
 		var z = 22.0 - i * 6.5
-		if not tall and z < -3.0 and z > -15.0:
+		if not tall and (absf(z) < 8.0 or (z < -3.0 and z > -15.0)):
 			continue
 		for x in xs:
 			cyl(Vector3(x, 0, z), 0.07, 3.0 if tall else 2.0, Color("2b2230"))
-			box(Vector3(x, 3.1 if tall else 2.1, z), Vector3(0.3, 0.4, 0.3), glow, Vector3.ZERO, true)
+			box(Vector3(x, 3.1 if tall else 2.1, z), Vector3(0.24, 0.32, 0.24), glow, Vector3.ZERO, true)
 			if tall and count < 4 and i in [1, 3, 5, 7] and x < 0:
 				var l := OmniLight3D.new()
 				l.position = Vector3(x, 3.2, z)
@@ -438,8 +500,8 @@ func _update_miner() -> void:
 	pick_pivot.rotation_degrees.z = (base + sw) * (pick_pivot.scale.x * 1.0)
 	# camera: above and behind, watching the miner run forward
 	var target := pos + Vector3(0, 1.1, 0)
-	cam.position = pos + Vector3(0, 4.0, 6.8)
-	cam.look_at(target + Vector3(0, 0.2, -4.5), Vector3.UP)
+	cam.position = pos + Vector3(0, 3.5, 5.8)
+	cam.look_at(target + Vector3(0, 0.3, -4.2), Vector3.UP)
 
 func _step(dt: float, speed: float, goal: Vector3) -> bool:
 	var to := Vector2(goal.x - pos.x, goal.z - pos.z)
