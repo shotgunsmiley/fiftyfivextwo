@@ -169,7 +169,7 @@ func slab(p: Vector3, size: Vector3, tint: Color) -> void:
 	mi.material_override = cobble_mat(tint)
 
 func _build_a() -> void:
-	route = [Vector2(0, 18), Vector2(0, -9), Vector2(1.7, -10.6)]
+	route = [Vector2(0, 18), Vector2(0, -9), Vector2(2.1, -10.9)]
 	rock_pos = Vector3(3.5, 0, -11.2)
 	var grass := Color("86a83e")
 	var sand := Color("d9b266")
@@ -450,7 +450,7 @@ func _build_miner() -> void:
 	var ps := Sprite3D.new()
 	ps.texture = textures["pickaxe"]
 	ps.pixel_size = 0.0062
-	ps.offset = Vector2(80.0 - 45.0, -(80.0 - 115.0) * -1.0)  # grip at pivot
+	ps.offset = Vector2(80.0 - 45.0, 115.0 - 80.0)  # grip at pivot
 	ps.shaded = false
 	ps.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 	ps.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -489,14 +489,15 @@ func _update_miner() -> void:
 		hx = 0.50 * w
 	if flip and which == "side":
 		hx = w - hx
-	var local := Vector3((hx - w / 2.0) * PS, (512.0 - hy) * PS, 0.08)
+	var zoff := 0.08 if which == "side" else -0.04
+	var local := Vector3((hx - w / 2.0) * PS, (512.0 - hy) * PS, zoff)
 	pick_pivot.position = local
-	var base := -30.0
+	var base := 32.0
 	if flip:
 		pick_pivot.scale.x = -1.0
 	else:
 		pick_pivot.scale.x = 1.0
-	var sw := -swing * 75.0 + sin(walk_t) * 3.0
+	var sw := -swing * 105.0 + sin(walk_t) * 3.0
 	pick_pivot.rotation_degrees.z = (base + sw) * (pick_pivot.scale.x * 1.0)
 	# camera: above and behind, watching the miner run forward
 	var target := pos + Vector3(0, 1.1, 0)
@@ -603,7 +604,7 @@ func _run_capture() -> void:
 	await _frame("4_turning")
 	_sim_to(Vector3(rp.x, 0, rp.y), 3.0)
 	heading = Vector2(rock_pos.x - pos.x, rock_pos.z - pos.z).normalized()
-	swing = 0.5
+	swing = 1.0
 	_update_miner()
 	await get_tree().process_frame
 	await _frame("5_strike")
