@@ -1,0 +1,19 @@
+{
+ "frame_w": 256,
+ "frame_h": 560,
+ "ground_y": 516,
+ "cols": 8,
+ "rows": 4,
+ "walk_frames": 24,
+ "cycle_m": 0.8438,
+ "px_per_m": 292.57142857142856,
+ "passing": [
+  7,
+  19
+ ],
+ "settle": [
+  24,
+  28
+ ],
+ "idle": 27
+}
