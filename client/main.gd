@@ -31,7 +31,7 @@ func _ready() -> void:
 		if a == "capture":
 			capture = true
 	rng.seed = 55 if variant == "A" else 52
-	for n in ["front", "side", "back", "pickaxe"]:
+	for n in ["front", "side", "back"]:
 		textures[n] = load("res://assets/miner/%s.png" % n)
 	_build_env()
 	if variant == "A":
@@ -306,6 +306,7 @@ func _build_b() -> void:
 
 # ---------- building blocks ----------
 func _stall(p: Vector3, awn: Color, side: int) -> void:
+	colliders.append(Vector3(p.x, p.z, 1.9))
 	box(p + Vector3(0, 0.55, 0), Vector3(2.4, 1.1, 1.5), Color("8a5a34"))
 	box(p + Vector3(0, 0.12, 0), Vector3(2.8, 0.1, 1.9), Color("5e3d22"))
 	for dx in [-1.1, 1.1]:
@@ -323,6 +324,7 @@ func _tree(p: Vector3, leaf: Color, dark := false) -> void:
 	ball(p + Vector3(0.4, 1.7 * s, 0.2), 0.8 * s, leaf, 1.0)
 
 func _rock(p: Vector3, base: Color) -> void:
+	colliders.append(Vector3(p.x, p.z, 1.5))
 	var r := Node3D.new()
 	r.position = p
 	add_child(r)
@@ -419,103 +421,169 @@ func _lanterns_line(glow: Color, tall: bool) -> void:
 				count += 1
 
 # ---------- miner (2D billboard in 3D world) ----------
+const SPEED := 4.2
+const STRIDE := 1.15          # metres per bob cycle: feet never slide
+var input_vec := Vector2.ZERO
+var cur_view := "back"
+var cur_flip := false
+var sprite2: Sprite3D
+var fade := 1.0               # 0..1 crossfade progress between views
+var joy_id := -1
+var joy_origin := Vector2.ZERO
+var joy_pos := Vector2.ZERO
+var colliders: Array = []
+var stride_t := 0.0
+var joy_draw: Control
+
+func _make_sprite() -> Sprite3D:
+	var sp := Sprite3D.new()
+	sp.pixel_size = PS
+	sp.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sp.shaded = false
+	sp.double_sided = true
+	sp.transparent = true
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	sp.texture = textures["back"]
+	sp.offset = Vector2(0, 256)
+	miner.add_child(sp)
+	return sp
+
 func _build_miner() -> void:
 	miner = Node3D.new()
 	add_child(miner)
-	# soft blob shadow
 	var sh := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.55
-	cm.bottom_radius = 0.55
+	cm.top_radius = 0.5
+	cm.bottom_radius = 0.5
 	cm.height = 0.02
 	sh.mesh = cm
 	var sm := StandardMaterial3D.new()
-	sm.albedo_color = Color(0, 0, 0, 0.35)
+	sm.albedo_color = Color(0, 0, 0, 0.3)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sh.material_override = sm
 	sh.position.y = 0.16
 	miner.add_child(sh)
-	sprite = Sprite3D.new()
-	sprite.pixel_size = PS
-	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
-	sprite.shaded = false
-	sprite.double_sided = true
-	sprite.texture = textures["back"]
-	miner.add_child(sprite)
-	pick_pivot = Node3D.new()
-	miner.add_child(pick_pivot)
-	var ps := Sprite3D.new()
-	ps.texture = textures["pickaxe"]
-	ps.pixel_size = 0.0062
-	ps.offset = Vector2(80.0 - 45.0, 115.0 - 80.0)  # grip at pivot
-	ps.shaded = false
-	ps.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
-	ps.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	pick_pivot.add_child(ps)
+	sprite = _make_sprite()    # current view
+	sprite2 = _make_sprite()   # outgoing view, fades away
+	sprite2.visible = false
+	sprite.render_priority = 2
+	sprite2.render_priority = 1
 	_update_miner()
 
-func _update_miner() -> void:
-	miner.position = pos + Vector3(0, absf(sin(walk_t * 2.0)) * 0.025 if walk_t > 0 else 0.0, 0)
+# which of the three drawn views to show, with hysteresis so it never flickers
+func _pick_view() -> void:
 	var cam_right := cam.global_transform.basis.x
 	var view := Vector2(-cam.global_transform.basis.z.x, -cam.global_transform.basis.z.z).normalized()
-	var d := heading.dot(view)
-	var which := "back"
-	var flip := false
-	var wd := 0.0
-	if d > 0.55:
-		which = "back"
-	elif d < -0.55:
-		which = "front"
-	else:
-		which = "side"
-		flip = heading.x * cam_right.x + heading.y * cam_right.z < 0.0
-	var tex: Texture2D = textures[which]
-	sprite.texture = tex
-	sprite.flip_h = flip
-	sprite.offset = Vector2(0, tex.get_height() / 2.0)
-	sprite.rotation.z = sin(walk_t) * 0.025 if walk_t > 0 else 0.0
-	# pickaxe: always in the character's RIGHT hand, held low while walking
-	var w := tex.get_width()
-	var hx := 0.0
-	var hy := 0.55 * 512.0
-	if which == "back":
-		hx = 0.88 * w
-	elif which == "front":
-		hx = 0.10 * w
-	else:
-		hx = 0.50 * w
-	if flip and which == "side":
-		hx = w - hx
-	var zoff := 0.08 if which == "side" else -0.04
-	var local := Vector3((hx - w / 2.0) * PS, (512.0 - hy) * PS, zoff)
-	pick_pivot.position = local
-	var base := 32.0
-	if flip:
-		pick_pivot.scale.x = -1.0
-	else:
-		pick_pivot.scale.x = 1.0
-	var sw := -swing * 105.0 + sin(walk_t) * 3.0
-	pick_pivot.rotation_degrees.z = (base + sw) * (pick_pivot.scale.x * 1.0)
-	# camera: above and behind, watching the miner run forward
-	var target := pos + Vector3(0, 1.1, 0)
-	cam.position = pos + Vector3(0, 3.5, 5.8)
-	cam.look_at(target + Vector3(0, 0.3, -4.2), Vector3.UP)
+	var d := heading.dot(view)            # +1 = walking away from camera
+	var side_x := heading.x * cam_right.x + heading.y * cam_right.z
+	var want := cur_view
+	match cur_view:
+		"back":
+			if d < 0.42:
+				want = "side"
+		"front":
+			if d > -0.42:
+				want = "side"
+		"side":
+			if d > 0.70:
+				want = "back"
+			elif d < -0.70:
+				want = "front"
+	var want_flip := cur_flip
+	if want == "side" and absf(side_x) > 0.15:
+		want_flip = side_x < 0.0
+	if want != cur_view or (want == "side" and want_flip != cur_flip):
+		# start a short crossfade: old view stays under, new view fades in
+		sprite2.texture = sprite.texture
+		sprite2.flip_h = sprite.flip_h
+		sprite2.offset = sprite.offset
+		sprite2.visible = true
+		cur_view = want
+		cur_flip = want_flip
+		sprite.texture = textures[cur_view]
+		sprite.flip_h = cur_flip and cur_view == "side"
+		sprite.offset = Vector2(0, 256)
+		fade = 0.0
 
-func _step(dt: float, speed: float, goal: Vector3) -> bool:
-	var to := Vector2(goal.x - pos.x, goal.z - pos.z)
-	var dist := to.length()
-	if dist < 0.05:
+func _update_miner() -> void:
+	_pick_view()
+	var moving := walk_t > 0.0
+	var bob := absf(sin(stride_t * PI)) * 0.03 if moving else 0.0
+	miner.position = pos + Vector3(0, bob, 0)
+	sprite.rotation.z = sin(stride_t * PI) * 0.018 if moving else 0.0
+	sprite2.rotation.z = sprite.rotation.z
+	sprite.modulate.a = fade
+	sprite2.modulate.a = 1.0 - fade
+	if fade >= 1.0:
+		sprite2.visible = false
+	var target := pos + Vector3(0, 1.1, 0)
+	var want_cam := pos + Vector3(0, 3.5, 5.8)
+	cam.position = cam.position.lerp(want_cam, 0.2) if cam_ready else want_cam
+	cam_ready = true
+	cam.look_at(cam.position + (target + Vector3(0, 0.3, -4.2) - want_cam), Vector3.UP)
+
+var cam_ready := false
+
+# one simulation step: move along input_vec, turn smoothly, collide, stay in town
+func _tick(dt: float) -> void:
+	var v := input_vec
+	if v.length() > 1.0:
+		v = v.normalized()
+	if v.length() > 0.08:
+		var target := v.normalized()
+		var ang := heading.angle_to(target)
+		var max_turn := 9.0 * dt
+		heading = heading.rotated(clampf(ang, -max_turn, max_turn)).normalized()
+		var step := Vector3(v.x, 0, v.y) * SPEED * dt
+		var np := pos + step
+		np.x = clampf(np.x, -15.0, 15.0)
+		np.z = clampf(np.z, -31.0, 40.0)
+		for c in colliders:
+			var off := Vector2(np.x - c.x, np.z - c.y)
+			if off.length() < c.z:
+				var push: Vector2 = off.normalized() * c.z if off.length() > 0.001 else Vector2(c.z, 0)
+				np.x = c.x + push.x
+				np.z = c.y + push.y
+		stride_t += (np - pos).length() / STRIDE
+		pos = np
+		walk_t = 1.0
+	else:
 		walk_t = 0.0
-		return true
-	var dir := to / dist
-	heading = heading.slerp(dir, minf(1.0, dt * 6.0)).normalized()
-	var mv := minf(speed * dt, dist)
-	pos += Vector3(dir.x, 0, dir.y) * mv
-	walk_t += dt * 9.0
-	return false
+		stride_t = roundf(stride_t)   # settle feet instead of freezing mid-stride
+	fade = minf(1.0, fade + dt / 0.12)
+	_update_miner()
+
+func _process(delta: float) -> void:
+	if capture:
+		return
+	var k := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
+	if joy_id != -2 and joy_pos != joy_origin and joy_id != -1:
+		k = (joy_pos - joy_origin) / 80.0
+	input_vec = k
+	_tick(delta)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventMouseButton:
+		var pressed: bool = e.pressed
+		var p: Vector2 = e.position
+		if pressed and p.y > 500:
+			joy_id = e.index if e is InputEventScreenTouch else 0
+			joy_origin = p
+			joy_pos = p
+		elif not pressed:
+			joy_id = -1
+			joy_pos = joy_origin
+			if joy_draw:
+				joy_draw.queue_redraw()
+	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and joy_id != -1:
+		joy_pos = e.position
+		var d := joy_pos - joy_origin
+		if d.length() > 80.0:
+			joy_pos = joy_origin + d.normalized() * 80.0
+		if joy_draw:
+			joy_draw.queue_redraw()
 
 # ---------- HUD (small, parchment on iron, first-loop boxes only) ----------
 func _build_hud() -> void:
@@ -554,65 +622,35 @@ func _build_hud() -> void:
 		bg.bg_color = Color("3a3436")
 		pb.add_theme_stylebox_override("background", bg)
 		bars.add_child(pb)
+	joy_draw = Control.new()
+	joy_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	joy_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	joy_draw.draw.connect(func():
+		if joy_id != -1:
+			joy_draw.draw_circle(joy_origin, 80, Color(1, 1, 1, 0.12))
+			joy_draw.draw_arc(joy_origin, 80, 0, TAU, 40, Color(1, 1, 1, 0.5), 3)
+			joy_draw.draw_circle(joy_pos, 30, Color(1, 1, 1, 0.5)))
+	cl.add_child(joy_draw)
 	var inv := Button.new()
 	inv.text = "INVENTORY"
 	inv.custom_minimum_size = Vector2(110, 40)
 	hb.add_child(inv)
 
-# ---------- capture ----------
-func _wait(sec: float) -> void:
-	await get_tree().create_timer(sec).timeout
-
-func _frame(name: String) -> void:
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	var dir := "/tmp/shots"
-	DirAccess.make_dir_recursive_absolute(dir)
-	img.save_png("%s/%s_%s.png" % [dir, variant, name])
-	print("saved ", name)
-
-func _sim_to(goal: Vector3, speed := 5.0) -> void:
-	var dt := 1.0 / 30.0
-	var guard := 0
-	while not _step(dt, speed, goal) and guard < 2000:
-		_update_miner()
-		guard += 1
+# ---------- capture: one scripted, uninterrupted run (use with --write-movie) ----------
+# Each entry: [seconds, input x, input y]. y<0 = away from camera.
+const SCRIPT_RUN := [
+	[0.6, 0, 0], [3.2, 0, -1], [1.4, 0.7, -0.7], [1.2, 0, -1], [1.6, -0.9, -0.45],
+	[1.2, 1, 0], [0.8, 0, 0], [1.6, 0.7, 0.7], [1.2, 0, 1], [0.6, 0, 0],
+	[1.8, 0, -1], [1.2, 0.8, -0.6], [1.0, 0, 0],
+]
 
 func _run_capture() -> void:
-	await get_tree().process_frame
-	_update_miner()
-	await get_tree().process_frame
-	await _frame("1_start")
-	_sim_to(Vector3(0, 0, 8))
-	_update_miner()
-	await get_tree().process_frame
-	await _frame("2_approach")
-	_sim_to(Vector3(0, 0, -2))
-	walk_t = 1.2
-	_update_miner()
-	await get_tree().process_frame
-	await _frame("3_plaza")
-	var r: Vector2 = route[1]
-	_sim_to(Vector3(r.x, 0, r.y))
-	var rp: Vector2 = route[2]
-	# turn toward the rock: mid-turn frame shows the sprite swap
-	for i in 6:
-		_step(1.0 / 30.0, 3.0, Vector3(rp.x, 0, rp.y))
-	walk_t = 0.8
-	_update_miner()
-	await get_tree().process_frame
-	await _frame("4_turning")
-	_sim_to(Vector3(rp.x, 0, rp.y), 3.0)
-	heading = Vector2(rock_pos.x - pos.x, rock_pos.z - pos.z).normalized()
-	swing = 1.0
-	_update_miner()
-	await get_tree().process_frame
-	await _frame("5_strike")
-	# overview: whole town from above, for layout comparison
-	get_node("WorldEnvironment").environment.fog_enabled = false
-	cam.fov = 50
-	cam.position = Vector3(0, 70, 85)
-	cam.look_at(Vector3(0, 0, 0), Vector3.UP)
-	await get_tree().process_frame
-	await _frame("0_overview")
+	set_physics_process(false)
+	var dt := 1.0 / 30.0
+	for seg in SCRIPT_RUN:
+		var frames := int(seg[0] / dt)
+		input_vec = Vector2(seg[1], seg[2])
+		for i in frames:
+			_tick(dt)
+			await get_tree().process_frame
 	get_tree().quit()
