@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
 .godot/
+
+# local Android test builds and keys
+/build/
+*.keystore
+*.jks
