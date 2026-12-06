@@ -39,6 +39,15 @@ func box(p: Vector3, s: Vector3, c: Color, rot := Vector3.ZERO, emit := false) -
 	mi.position = p
 	mi.rotation_degrees = rot
 	add_child(mi)
+	# solid if it stands in the walking band (not floor slabs, not roofs or flags overhead)
+	if s.y >= 0.5 and p.y + s.y / 2.0 > 0.3 and p.y - s.y / 2.0 < 1.6:
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = s
+		cs.shape = bs
+		sb.add_child(cs)
+		mi.add_child(sb)
 	return mi
 
 func cyl(p: Vector3, r: float, h: float, c: Color, emit := false, top_r := -1.0) -> MeshInstance3D:

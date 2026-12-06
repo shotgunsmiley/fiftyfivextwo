@@ -33,12 +33,26 @@ FW, FH, GY = 256, 560, 516
 COLS, ROWS = 8, 4
 N_WALK = 24
 STANCE = 14 / 24.0          # fraction of the cycle a foot is planted
-R = 72.0                    # px: planted foot travels from +R to -R (ankle, vs hip)
-LIFT = 24.0                 # px: peak foot lift in swing
+# ---- tuning (bake time). Re-run this script after changing any of these. ----
+# Two strides share one phase convention (contact at 0 / .5, passing at frames 7 / 19), so the
+# game can switch gait mid-walk without a hitch. Speed changes cadence (distance-driven).
+GAITS = {
+    #        R: px the planted ankle travels each side of the hip (half the step)
+    #        LIFT: px peak swing-foot lift; ACCEPT: px knee give after contact (~1% height)
+    "walk": {"R": 72.0, "LIFT": 30.0, "ACCEPT": 5.0, "SWAY": 3.0},
+    "slow": {"R": 50.0, "LIFT": 22.0, "ACCEPT": 3.0, "SWAY": 2.0},
+}
+ACCEPT_AT = 0.07            # phase of deepest knee give after each contact
+ARM_LAG = 0.04              # arms trail the legs slightly (own curve, not the leg curve)
+SETTLE_DIP = 3.0            # px small weight drop while the feet come together after a stop
+HEAD_STEADY = 230.0         # px pelvis-to-head: shoulders counter-roll so the head stays put
+R = GAITS["walk"]["R"]
+LIFT = GAITS["walk"]["LIFT"]
 PX_PER_M = 512.0 / 1.75
 CYCLE_PX = 2 * R / STANCE   # body travel per full cycle (two steps)
 CYCLE_M = CYCLE_PX / PX_PER_M
-BOB_AMP = 11.0              # px extra hip drop at double support
+ACCEPT = GAITS["walk"]["ACCEPT"]
+SWAY = GAITS["walk"]["SWAY"]
 DEPTH_K = 2.8 / 4.6           # chase camera height / distance (chase_camera.gd up / back): ground depth -> sprite y
 ARM_SIDE = 15.0             # deg arm swing in profile
 ARM_FB = 3.0                # deg arm swing in front/back
@@ -97,6 +111,14 @@ def leg_motion(q):
 BOB = None
 
 
+def set_gait(name):
+    global R, LIFT, ACCEPT, SWAY, CYCLE_PX, CYCLE_M
+    g = GAITS[name]
+    R, LIFT, ACCEPT, SWAY = g["R"], g["LIFT"], g["ACCEPT"], g["SWAY"]
+    CYCLE_PX = 2 * R / STANCE
+    CYCLE_M = CYCLE_PX / PX_PER_M
+
+
 def build_bob(side_rig):
     """Hip drop per walk frame: just enough for both legs to reach the ground (planted feet),
     smoothed so the body rides level, never bouncing."""
@@ -107,9 +129,15 @@ def build_bob(side_rig):
         fa, la, pa, _ = leg_motion(p)
         fb, lb, pb, _ = leg_motion(p + 0.5)
         need[i] = max(side_rig.need_bob(fa, la, pa), side_rig.need_bob(fb, lb, pb), 2.0)
-    k = np.array([1, 2, 3, 4, 3, 2, 1], float)
+    # designed curve: knee gives just after each contact (weight acceptance), body rises a
+    # little as it passes over the planted foot; then never less than the legs need
+    base = need.min()
+    design = np.array([base + ACCEPT * (0.5 + 0.5 * math.cos(4 * math.pi * (i / N_WALK - ACCEPT_AT)))
+                       for i in range(N_WALK)])
+    lo = np.maximum(design, need)
+    k = np.array([1, 2, 3, 2, 1], float)
     k /= k.sum()
-    sm = np.array([sum(k[j] * need[(i + j - 3) % N_WALK] for j in range(7)) for i in range(N_WALK)])
+    sm = np.array([sum(k[j] * lo[(i + j - 2) % N_WALK] for j in range(5)) for i in range(N_WALK)])
     BOB = np.maximum(sm, need)
     print("  bob px per frame:", np.round(BOB, 1).tolist())
 
@@ -118,12 +146,19 @@ def gait_pose(p):
     fa, la, pa, sa = leg_motion(p)
     fb, lb, pb, sb = leg_motion(p + 0.5)
     bob = float(BOB[int(round(p * N_WALK)) % N_WALK])
-    return {"L": (fa, la, pa), "R": (fb, lb, pb), "bob": bob, "swing": fa / R}
+    return {"L": (fa, la, pa), "R": (fb, lb, pb), "bob": bob,
+            # left arm back (+) when the left leg is forward; smooth, trailing the legs
+            "swing": math.cos(2 * math.pi * (p - ARM_LAG)),
+            # pelvis over the planted foot: +1 = over the left foot (mid-stance at ~.29)
+            "sway": math.cos(2 * math.pi * (p - STANCE / 2)),
+            "sway_px": SWAY}
 
 
 def blend(pose, t):
+    """Settle toward the rest pose (t = 1 pose, 0 rest) with a small weight drop on the way."""
     return {"L": tuple(v * t for v in pose["L"]), "R": tuple(v * t for v in pose["R"]),
-            "bob": pose["bob"] * t, "swing": pose["swing"] * t}
+            "bob": pose["bob"] * t + SETTLE_DIP * math.sin(math.pi * t) * (1.0 if t < 1 else 0.0),
+            "swing": pose["swing"] * t, "sway": pose["sway"] * t, "sway_px": pose["sway_px"]}
 
 
 # ---------------------------------------------------------------- image helpers
@@ -403,7 +438,7 @@ class FrontBackRig:
         self.boot = c["boot_top"] + self.oy
         self.sign = -1.0 if view == "back" else 1.0     # foot ahead: up on screen in back view
 
-    def leg(self, img, bob, f, lift, pitch):
+    def leg(self, img, bob, f, lift, pitch, sx=0.0):
         a = np.array(img).astype(np.float32)
         dy = self.sign * DEPTH_K * f - lift
         y0, y1 = self.top + bob, self.boot + dy
@@ -418,6 +453,18 @@ class FrontBackRig:
         fr = (src - s0)[:, None, None]
         rows = a[s0] * (1 - fr) + a[s1] * fr
         out[valid] = rows[valid]
+        if abs(sx) > 0.01:
+            # pelvis shift fades down the leg to zero at the boot: planted boot never moves
+            u = np.clip((yo - y0) / max(1.0, (y1 - y0)), 0, 1)
+            shift = sx * (1 - u)
+            res = np.zeros_like(out)
+            for y in np.where(np.abs(shift) > 0.01)[0]:
+                k0 = int(math.floor(shift[y]))
+                w = shift[y] - k0
+                res[y] = np.roll(out[y], k0, axis=0) * (1 - w) + np.roll(out[y], k0 + 1, axis=0) * w
+            keep = np.abs(shift) <= 0.01
+            res[keep] = out[keep]
+            out = res
         return Image.fromarray(out.clip(0, 255).astype(np.uint8))
 
     def render(self, pose):
@@ -425,15 +472,22 @@ class FrontBackRig:
         bob = pose["bob"]
         # the leg further from the camera is drawn first
         order = sorted(["L", "R"], key=lambda k: -self.sign * pose[k][0])
+        # pelvis over the planted foot; character's left is screen-left in back view
+        sx = pose.get("sway", 0.0) * pose.get("sway_px", 0.0) * (-1.0 if self.view == "back" else 1.0)
         for k in order:
-            cv.alpha_composite(self.leg(self.legs[k], bob, *pose[k]))
-        put(cv, self.body, (0, 0), 0, (0, bob))
-        for img, piv, leg in self.arms:
+            cv.alpha_composite(self.leg(self.legs[k], bob, *pose[k], sx=sx))
+        # upper body: carried by the pelvis, shoulders counter-roll so the head stays steady
+        pel = np.array([FW / 2.0, float(self.top)])
+        roll = math.degrees(sx / HEAD_STEADY)
+        put(cv, self.body, tuple(pel), roll, (pel[0] + sx, pel[1] + bob))
+        for img, piv0, leg in self.arms:
+            o = rot(np.array(piv0, float) - pel, roll)
+            piv = (pel[0] + sx + o[0], pel[1] + o[1])
             # arm swings opposite its own-side leg; tilt toward the body as it comes forward
             fwd = -(pose["swing"] if leg == "L" else -pose["swing"])
             inward = 1.0 if piv[0] < FW / 2 else -1.0
             ang = -inward * ARM_FB * fwd
-            put(cv, img, tuple(piv), ang, (piv[0], piv[1] + bob + self.sign * -2.0 * fwd))
+            put(cv, img, tuple(piv0), ang + roll, (piv[0], piv[1] + bob + self.sign * -2.0 * fwd))
         return outline(cv)
 
 
@@ -449,6 +503,30 @@ def frames_for(rig):
     return out
 
 
+def contacts():
+    """Per walk frame: [L ankle ahead of hip (m), R ahead (m), L planted, R planted]."""
+    rows = []
+    for i in range(N_WALK):
+        p = i / N_WALK
+        fa, _, _, sa = leg_motion(p)
+        fb, _, _, sb = leg_motion(p + 0.5)
+        rows.append([round(fa / PX_PER_M, 4), round(fb / PX_PER_M, 4), int(sa), int(sb)])
+    return rows
+
+
+def clearance(side_rig):
+    """Lowest swing-foot sole height (px) through mid-swing, to prove the toes clear."""
+    worst = 1e9
+    for i in range(200):
+        q = STANCE + (1 - STANCE) * (0.15 + 0.7 * i / 199)
+        f, lift, pitch, _ = leg_motion(q)
+        A = side_rig.ankle_target(f, lift, pitch)
+        for off in (side_rig.toe_off, side_rig.heel_off):
+            y = A[1] + rot(off, pitch)[1]
+            worst = min(worst, (GY - 4) - y)
+    return worst
+
+
 def sheet(frames):
     s = Image.new("RGBA", (FW * COLS, FH * ROWS), (0, 0, 0, 0))
     for i, f in enumerate(frames):
@@ -457,21 +535,30 @@ def sheet(frames):
 
 
 def main():
-    views = sys.argv[1:] or ["side", "front", "back"]
-    build_bob(SideRig())
-    for v in views:
-        rig = SideRig() if v == "side" else FrontBackRig(v)
-        fr = frames_for(rig)
-        if getattr(rig, "clamped", 0):
-            print("  leg reach clamped by up to %.1f px" % rig.clamped)
-        sheet(fr).save(os.path.join(ASSETS, f"walk_{v}.png"), optimize=True)
-        print("baked", v, len(fr), "frames")
+    views = ["side", "front", "back"]
     meta = {"frame_w": FW, "frame_h": FH, "ground_y": GY, "cols": COLS, "rows": ROWS,
-            "walk_frames": N_WALK, "cycle_m": round(CYCLE_M, 4), "px_per_m": PX_PER_M,
-            "passing": [7, 19], "settle": [24, 28], "idle": 27}
+            "walk_frames": N_WALK, "px_per_m": PX_PER_M, "depth_k": DEPTH_K,
+            "passing": [7, 19], "settle": [24, 28], "idle": 27, "gaits": {}}
+    side = SideRig()
+    for g in GAITS:
+        set_gait(g)
+        print("gait", g)
+        build_bob(side)
+        print("  swing clearance px (min, mid-swing):", round(clearance(side), 1))
+        for v in views:
+            rig = side if v == "side" else FrontBackRig(v)
+            rig.clamped = 0
+            fr = frames_for(rig)
+            if rig.clamped:
+                print("  %s leg reach clamped by up to %.1f px" % (v, rig.clamped))
+            name = f"walk_{v}.png" if g == "walk" else f"walk_{g}_{v}.png"
+            sheet(fr).save(os.path.join(ASSETS, name), optimize=True)
+            print("  baked", name)
+        meta["gaits"][g] = {"cycle_m": round(CYCLE_M, 4), "contacts": contacts(),
+                            "sheet": "walk_%s.png" if g == "walk" else "walk_" + g + "_%s.png"}
+    meta["cycle_m"] = meta["gaits"]["walk"]["cycle_m"]
     with open(os.path.join(ASSETS, "walk.json"), "w") as fh:
         json.dump(meta, fh, indent=1)
-    print(meta)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ var ref_yaw := 0.0
 var steering := false
 var goal := Vector3.ZERO
 var has_goal := false
+var steer_amount := 1.0
 
 const TAP_MOVE_PX := 22.0
 const START := Vector3(0, 0, 9)
@@ -43,6 +44,11 @@ const DEMO := [
 const DEMO_END := 17.5
 
 func _ready() -> void:
+	if "lab" in OS.get_cmdline_user_args():
+		set_process(false)
+		set_process_input(false)
+		add_child(preload("res://gait_lab.gd").new())
+		return
 	demo = "demo" in OS.get_cmdline_user_args()
 	village = Village.new()
 	add_child(village)
@@ -54,6 +60,7 @@ func _ready() -> void:
 	cam.make_current()
 	miner = Miner.new()
 	add_child(miner)
+	miner.setup()
 	miner.position = START
 	miner.cam = cam
 	cam.target = miner
@@ -69,6 +76,7 @@ func _process(dt: float) -> void:
 	t += dt
 	if demo:
 		_run_demo(dt)
+	steer_amount = 1.0
 	var dir := _stick_dir()
 	if dir != Vector2.ZERO:
 		has_goal = false
@@ -81,7 +89,7 @@ func _process(dt: float) -> void:
 			dir = to.normalized()
 		else:
 			has_goal = false
-	miner.steer(dir)
+	miner.steer(dir, steer_amount)
 	miner.tick(dt)
 	cam.tick(dt)
 	miner.place_card()
@@ -118,6 +126,7 @@ func _stick_dir() -> Vector2:
 	if not steering:
 		steering = true
 		ref_yaw = cam.cam_yaw
+	steer_amount = v.length()       # partial stick = slower, shorter steps
 	var fwd := Vector2(-sin(ref_yaw), -cos(ref_yaw))
 	var right := Vector2(cos(ref_yaw), -sin(ref_yaw))
 	return (right * v.x + fwd * -v.y).normalized()

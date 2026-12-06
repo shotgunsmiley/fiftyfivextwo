@@ -10,7 +10,7 @@ class_name ChaseCamera
 @export var look_ahead := 2.4
 @export var look_height := 0.95
 @export var follow_time := 0.55   # s, how far the camera yaw trails the heading
-@export var pos_time := 0.08
+@export var pos_time := 0.0       # no positional smoothing: camera and feet move together
 
 @export var hold_angle := deg_to_rad(100.0)  # walking toward the camera: don't swing round
 var zoom := 1.0                   # distance multiplier; pitch never changes with zoom
@@ -19,8 +19,18 @@ const ZOOM_MIN := 0.6
 const ZOOM_MAX := 1.8
 
 var target: Miner
+var fixed := false                # stationary camera (gait lab)
+
+func hold_at(pos: Vector3, look: Vector3) -> void:
+	fixed = true
+	global_position = pos
+	look_at(look, Vector3.UP)
 var cam_yaw := 0.0
 var focus := Vector3.ZERO
+
+func follow() -> void:
+	fixed = false
+	snap()
 
 func snap() -> void:
 	cam_yaw = target.yaw
@@ -36,7 +46,12 @@ func tick(dt: float) -> void:
 	if rel < hold_angle and target.speed > 0.05:
 		cam_yaw = lerp_angle(cam_yaw, target.yaw, 1.0 - exp(-dt / follow_time))
 	zoom = lerpf(zoom, zoom_goal, 1.0 - exp(-dt / 0.15))
-	focus = focus.lerp(target.global_position, 1.0 - exp(-dt / pos_time))
+	if pos_time > 0.0:
+		focus = focus.lerp(target.global_position, 1.0 - exp(-dt / pos_time))
+	else:
+		focus = target.global_position
+	if fixed:
+		return
 	_apply()
 
 func _apply() -> void:
