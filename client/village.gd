@@ -199,19 +199,19 @@ func _build_a() -> void:
 
 func _bunting(a: Vector3, b: Vector3) -> void:
 	for p in [a, b]:
-		cyl(p, 0.09, 3.6, Color("5e3d22"))
+		cyl(p, 0.09, 5.6, Color("5e3d22"))
 	var cols = [Color("c0463b"), Color("e0b23a"), Color("3b78b0"), Color("f2ead6"), Color("4c9a5a")]
 	var n := 16
 	for i in n:
 		var t := float(i) / (n - 1)
 		var x := lerpf(a.x, b.x, t)
-		var y := 3.4 - sin(t * PI) * 0.55
+		var y := 5.4 - sin(t * PI) * 0.55
 		box(Vector3(x, y - 0.14, a.z), Vector3(0.22, 0.24, 0.04), cols[i % cols.size()], Vector3(0, 0, 45))
 		if i < n - 1:
 			# rope segment to the next flag, so the pennants hang from something
 			var t2 := float(i + 1) / (n - 1)
 			var p1 := Vector3(x, y + 0.02, a.z)
-			var p2 := Vector3(lerpf(a.x, b.x, t2), 3.42 - sin(t2 * PI) * 0.55, a.z)
+			var p2 := Vector3(lerpf(a.x, b.x, t2), 5.42 - sin(t2 * PI) * 0.55, a.z)
 			var seg := box((p1 + p2) / 2.0, Vector3(p1.distance_to(p2) + 0.02, 0.035, 0.035), Color("4a3524"))
 			seg.rotation.z = atan2(p2.y - p1.y, p2.x - p1.x)
 

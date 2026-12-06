@@ -13,8 +13,9 @@ class_name Miner
 ##    then settles both feet together. Starting plays the settle in reverse.
 
 const HEIGHT_M := 1.75
-const WALK_SPEED := 1.7          # m/s
-const ACCEL := 6.0               # m/s^2 when starting
+const STEPS_PER_S := 7.0         # Gage, 2026-12-06: about 7 steps a second
+var walk_speed := 2.95           # m/s, set from cycle_m in _ready
+const ACCEL := 10.0              # m/s^2 when starting
 const TURN_RATE := 9.0           # 1/s, exponential approach to the wanted heading
 const SETTLE_TIME := 0.16        # s to bring the lifted foot down when stopping
 const VIEW_HYST := deg_to_rad(10.0)
@@ -45,6 +46,7 @@ func _ready() -> void:
 	meta = JSON.parse_string(f.get_as_text())
 	for v in ["back", "side", "front"]:
 		sheets[v] = load("res://assets/miner/walk_%s.png" % v)
+	walk_speed = STEPS_PER_S / 2.0 * float(meta["cycle_m"])
 	_build()
 	phase = float(meta["passing"][0]) / meta["walk_frames"]
 
@@ -102,7 +104,7 @@ func tick(dt: float) -> void:
 			if not want_move:
 				_begin_stop()
 			else:
-				speed = minf(WALK_SPEED, speed + ACCEL * dt)
+				speed = minf(walk_speed, speed + ACCEL * dt)
 				if state == STARTING and state_t > 0.12:
 					_go(WALKING)
 		STOPPING:
@@ -136,6 +138,17 @@ func tick(dt: float) -> void:
 func _go(s: int) -> void:
 	state = s
 	state_t = 0.0
+
+## Metres the miner still covers if told to stop now (he finishes the step).
+func stop_distance() -> float:
+	var n: int = meta["walk_frames"]
+	var best := 9.0
+	for pf in meta["passing"]:
+		var d := fposmod(float(pf) / n - phase, 1.0)
+		if d < 0.12:
+			d += 1.0
+		best = minf(best, d)
+	return best * float(meta["cycle_m"])
 
 func _begin_stop() -> void:
 	# finish the current step: next passing pose at least 0.12 of a loop ahead
